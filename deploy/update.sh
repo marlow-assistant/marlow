@@ -348,6 +348,12 @@ enforce_rollback_rule() {
     else
         echo "Usually the branch needs main merged in:" >&2
         echo "  git switch $DEPLOY_REF && git merge main && git push" >&2
+        # Mike, 2026-12-01: the box still ran a trial branch since squash-
+        # merged, and the new branch appended to the same changes.json tail.
+        # The squash check above refuses on that conflict, and merging main
+        # into the branch changes nothing; moving the box to main first does.
+        echo "If what this box runs has since been squash-merged, deploy main first:" >&2
+        echo "  update.sh --branch main, then this branch again." >&2
         echo "If going back is the point, re-run with --force." >&2
     fi
     exit 1

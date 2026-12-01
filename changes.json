@@ -1,5 +1,5 @@
 {
-  "_readme": "What the user is told changed. Policy and format: docs/tasks/whats-new.md. Add an entry in the same PR as the change; ids only go up and are never reused. 5 is skipped (a retired device test entry): the next id is 31.",
+  "_readme": "What the user is told changed. Policy and format: docs/tasks/whats-new.md. Add an entry in the same PR as the change; ids only go up and are never reused. 5 is skipped (a retired device test entry): the next id is 32.",
   "entries": [
     {
       "id": 1,
@@ -203,6 +203,13 @@
       "part": "server",
       "category": "fix",
       "text": "When a computer is set to a different timezone that shows the same time as your phone (a common workaround when a system doesn't know your area's rules), Marlow no longer thinks you've travelled. The timezone in your schedules is kept as long as the clocks agree."
+    },
+    {
+      "id": 31,
+      "date": "2026-12-01",
+      "part": "server",
+      "category": "fix",
+      "text": "After the computer Marlow runs on restarts, your phone can reach Marlow again on its own. Before, a restart could leave Marlow running but out of reach of the app until it was restarted again by hand."
     }
   ]
 }

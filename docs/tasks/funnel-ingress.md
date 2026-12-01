@@ -170,9 +170,10 @@ added later without auth fails the suite. This is what keeps steps 1–4 true.
   `tailscale funnel --bg --tcp=8443 tcp://127.0.0.1:8443`. `--no-funnel`:
   `tailscale funnel --tcp=8443 off`, then rebind to the tailscale IP. Write
   the order so a failed step leaves the box reachable over SSH.
-- `app.py` warns when `public_bind_host` falls back to `127.0.0.1`. On a
-  Funnel box loopback is intended, so the warning must tell the two cases
-  apart.
+- Loopback is only ever bound on purpose: a Funnel box or an explicit
+  `MARLOW_PUBLIC_BIND_HOST`. Without either, `app.main()` waits for a
+  tailscale address and refuses to start without one (the boot race,
+  2026-12-01), so there is no accidental loopback to tell apart.
 - Prereq the script checks but can't do: a `funnel` nodeAttr in that tailnet's
   policy, scoped to the box, not the console's `autogroup:member` default.
   That goes in INSTALL.md as an admin-console step.

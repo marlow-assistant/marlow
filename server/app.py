@@ -22,6 +22,7 @@ import base64
 import binascii
 import os
 import stat
+import time
 import unicodedata
 import uuid
 from contextlib import asynccontextmanager
@@ -48,7 +49,7 @@ from server.attachments import (
     write_attachments,
     write_files,
 )
-from server.config import settings
+from server.config import _detect_tailscale_ip, settings
 from server.identity import build_identity_context
 from server.todos import TODO_QUOTE_EMOJI, TodoError, TodoNotFound, todo_context, todo_store
 from server.idle_compaction import SOURCE as COMPACTION_SOURCE
@@ -1679,10 +1680,53 @@ PUBLIC_LIMIT_CONCURRENCY = 256
 PUBLIC_KEEP_ALIVE_SECONDS = 5
 
 
-def build_public_uvicorn_config() -> uvicorn.Config:
+# How long a boot waits for tailscale to hand out its address before the
+# server gives up and lets systemd restart it (RestartSec=5). Not measured:
+# on 2026-12-01 tailscaled reported started 2s before the server and had no
+# address yet; how long one takes is unknown, so this is a generous margin.
+PUBLIC_BIND_WAIT_SECONDS = 60
+PUBLIC_BIND_POLL_SECONDS = 2
+
+
+def resolve_public_bind_host(
+    configured: str | None,
+    *,
+    detect: Callable[[], str | None] = _detect_tailscale_ip,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+    wait_s: float = PUBLIC_BIND_WAIT_SECONDS,
+    poll_s: float = PUBLIC_BIND_POLL_SECONDS,
+) -> str:
+    """The public listener's address: the configured one (an explicit
+    MARLOW_PUBLIC_BIND_HOST, a Funnel box's loopback, or the tailscale IP seen
+    at import), else the tailscale IP once tailscale has one. Never a loopback
+    fallback — see public_bind_host in config.py for why."""
+    if configured:
+        return configured
+    deadline = clock() + wait_s
+    while True:
+        ip = detect()
+        if ip:
+            return ip
+        if clock() >= deadline:
+            break
+        sleep(poll_s)
+    raise RuntimeError(
+        f"tailscale has no IPv4 address after {wait_s:.0f}s (`tailscale ip -4` is empty). "
+        "Refusing to start the public listener anywhere else; systemd will retry. "
+        "Set MARLOW_PUBLIC_BIND_HOST to bind a specific address (local dev: 127.0.0.1)."
+    )
+
+
+def build_public_uvicorn_config(host: str | None = None) -> uvicorn.Config:
+    host = host or settings.public_bind_host
+    if not host:
+        # uvicorn passes host=None to loop.create_server, which binds every
+        # interface. Callers resolve the host first (main() does).
+        raise RuntimeError("no public bind host: call resolve_public_bind_host() first")
     return uvicorn.Config(
         public_app,
-        host=settings.public_bind_host,
+        host=host,
         port=settings.public_port,
         log_config=None,
         # Bounds on what an unauthenticated socket can hold open (funnel-
@@ -1760,25 +1804,25 @@ async def main() -> None:
     # /internal/cron/message before work_queue.start() has run would hit
     # WorkQueue.enqueue()'s "must run before enqueue()" RuntimeError as an
     # unhandled 500 instead of a clean failure.
+    #
+    # The bind address comes first, before the queue starts: a boot that is
+    # still waiting on tailscale should not run a cron turn and then exit.
+    # Blocking is fine here; nothing is serving yet.
+    public_host = resolve_public_bind_host(settings.public_bind_host)
     build_identity_context(settings)
     work_queue.start()
 
     prepare_internal_socket_dir()
     prepare_admin_socket_dir()
-    public_config = build_public_uvicorn_config()
+    public_config = build_public_uvicorn_config(host=public_host)
     internal_config = build_internal_uvicorn_config()
     admin_config = build_admin_uvicorn_config()
-    if settings.public_bind_host == "127.0.0.1" and settings.funnel:
+    if public_host == "127.0.0.1" and settings.funnel:
         # Intended: Tailscale Funnel forwards to loopback (deploy/install.sh
-        # --funnel). Said at info so the fallback warning below stays a
-        # warning only where loopback is a mistake.
+        # --funnel).
         logger.info("public listener on 127.0.0.1 (MARLOW_FUNNEL=1): reachable through Tailscale Funnel")
-    elif settings.public_bind_host == "127.0.0.1":
-        logger.warning(
-            "public_bind_host fell back to 127.0.0.1 — tailscale IP not detected. "
-            "The tailnet-facing API is NOT reachable from the phone until this is fixed "
-            "(no-public-ingress is intentional; this fallback is a fail-safe, not a fix)."
-        )
+    else:
+        logger.info("public listener on %s:%s", public_host, settings.public_port)
     await asyncio.gather(
         uvicorn.Server(public_config).serve(),
         uvicorn.Server(internal_config).serve(),

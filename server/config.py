@@ -96,19 +96,23 @@ class Settings:
     )
 
     # Public (tailnet) API — bind to the tailscale interface, never 0.0.0.0.
-    # Falls back to loopback + a loud warning if tailscale isn't detected, rather
-    # than silently binding every interface (no-public-ingress is a hard constraint).
+    # None when tailscale has no address: app.main() waits for one and refuses
+    # to start without it. Not a loopback fallback (2026-12-01): after a reboot
+    # tailscaled is "started" before it has an address, the loopback bind
+    # looked healthy to systemd and the watchdog, and every phone lost the box
+    # until someone restarted it by hand. A failed start is retried; a wrong
+    # bind is not. Resolved here, at import, only as a first guess: cron and
+    # the hook import this module and must never wait on tailscale.
     #
     # A Funnel box (docs/tasks/funnel-ingress.md) binds loopback on purpose:
     # `tailscale funnel` forwards to 127.0.0.1 and nothing else can reach it.
-    # MARLOW_FUNNEL=1 says so, so the fallback warning in app.main() can tell
-    # the intended loopback from the accidental one.
+    # MARLOW_FUNNEL=1 says so, and is what makes that loopback bind deliberate
+    # rather than a missing tailscale address.
     funnel: bool = field(default_factory=lambda: os.environ.get("MARLOW_FUNNEL") == "1")
-    public_bind_host: str = field(
+    public_bind_host: str | None = field(
         default_factory=lambda: os.environ.get("MARLOW_PUBLIC_BIND_HOST")
         or ("127.0.0.1" if os.environ.get("MARLOW_FUNNEL") == "1" else None)
         or _detect_tailscale_ip()
-        or "127.0.0.1"
     )
     public_port: int = field(default_factory=lambda: int(os.environ.get("MARLOW_PUBLIC_PORT", "8443")))
 

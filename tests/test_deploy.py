@@ -1678,6 +1678,16 @@ def test_rollback_refuses_without_force_and_deploys_with_it() -> None:
 
 
 @pytest.mark.skipif(shutil.which("bash") is None, reason="bash required")
+def test_a_branch_refusal_also_names_the_squash_merged_case() -> None:
+    """Mike, 2026-12-01: the box still ran a squash-merged trial branch, and a
+    new branch appending to the same changes.json tail was refused. Merging
+    main into the new branch changes nothing there; deploying main first does."""
+    r = _enforce("origin/feature does not contain the commit checked out now (abc1234)", force=0)
+    assert r.returncode == 1
+    assert "squash-merged" in r.stderr and "--branch main" in r.stderr
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="bash required")
 def test_leaving_an_unmerged_branch_for_main_gets_its_own_advice() -> None:
     r = _enforce("origin/main does not contain the commit checked out now (abc1234)", force=0, deploy_ref="main")
     assert r.returncode == 1

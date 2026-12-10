@@ -51,6 +51,14 @@ seeds an 08:00 brief, which would otherwise summarise Taylor's mail for L.
 Verify by asking her Marlow to list its tools. Not `--strict-mcp-config`;
 see `CLAUDE.md`.
 
+**Checked on the box 2026-12-10:** asked via ToolSearch for every
+`mcp__claude_ai` tool, her agent found the Gmail and Calendar ones gone, but
+also a Claude Docs connector on that login, which neither the shared policy
+nor her list named. It would have fallen through to an approval on L's
+device. **The list is a blocklist:** a connector Taylor adds later appears
+in L's agent unannounced. Re-run that check after any change to Taylor's
+connectors; L on her own plan ends it.
+
 ### Mail: an IMAP MCP of our own
 
 Read-only IMAP (`EXAMINE`, never `SELECT`), one entry per account, with

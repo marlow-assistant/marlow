@@ -176,7 +176,13 @@ async def dispatch(device_token: str, payload: PushPayload) -> None:
     wedged queue is worse)."""
     apns_token = pairing_store.apns_token_for(device_token)
     if not apns_token:
-        logger.info("no apns_token registered for device=%s...; skipping push", device_token[:8])
+        # A browser never has an APNs token; dispatch_web() carries its push.
+        # Logging the skip for one read as a phone that never registered: on
+        # 2026-12-10 every such line in the second instance's journal was a
+        # paired Chrome, and the phone was fine. The line stays for a device with
+        # no channel at all, the one case nothing else surfaces.
+        if not pairing_store.webpush_subscription_for(device_token):
+            logger.info("no apns_token registered for device=%s...; skipping push", device_token[:8])
         return
 
     client = _get_client()

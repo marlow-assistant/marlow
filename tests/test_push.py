@@ -559,3 +559,32 @@ def test_truncation_never_splits_a_multibyte_character() -> None:
     clamped = _clamp_alert_body("あ" * _MAX_ALERT_BODY_BYTES)
     clamped.encode("utf-8").decode("utf-8")
     assert "�" not in clamped
+
+
+_WEB_SUBSCRIPTION = {"endpoint": "https://push.example.test/abc", "keys": {"p256dh": "k", "auth": "a"}}
+
+
+def test_dispatch_is_silent_for_a_web_only_device(caplog, pair_device):
+    # A browser pairing never has an APNs token: its push goes through
+    # dispatch_web. broadcast() still calls dispatch() for it, and logging
+    # that as a skipped push read as a phone that never registered (the
+    # second instance's journal, 2026-12-10: every such line was a paired
+    # browser, and the phone was fine).
+    token = pair_device("Chrome on Mac")
+    pairing_store.set_webpush_subscription(token, _WEB_SUBSCRIPTION)
+
+    with caplog.at_level("INFO", logger="server.push"):
+        asyncio.run(dispatch(token, PushPayload(type=PushType.TURN_READY, ref="turn-1")))
+
+    assert "apns_token" not in caplog.text
+
+
+def test_dispatch_still_logs_a_device_with_no_push_channel_at_all(caplog, pair_device):
+    # The line is worth keeping for the case it describes: a phone that
+    # never sent its token, which nothing else surfaces.
+    token = pair_device("iPhone")
+
+    with caplog.at_level("INFO", logger="server.push"):
+        asyncio.run(dispatch(token, PushPayload(type=PushType.TURN_READY, ref="turn-1")))
+
+    assert "no apns_token registered" in caplog.text

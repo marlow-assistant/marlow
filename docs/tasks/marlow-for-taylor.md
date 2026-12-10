@@ -1,6 +1,10 @@
 # Marlow for Taylor: a second Marlow on the box
 
-**Status: live.** Still open: a push to that phone hasn't been observed. Taylor
+**Status: live, push included.** Pushes reach her phone (checked 2026-12-10):
+her iPhone's pairing holds an APNs token, two weeks of scheduled pushes
+logged no APNs error for it, and she gets her reminders. The "no apns_token
+registered" lines in her journal are a paired Chrome, which is web push only;
+the APNs step logged a skip for every web-only device before trying web push. Taylor
 has her own Claude Pro account, paid by Mike, and her instance runs in
 subscription mode like his: Sonnet at Medium, the claude.ai connectors on her
 login. Pieces 2–4 are gone: API-key mode was built and then
@@ -212,7 +216,7 @@ Mike, 2026-10-16). That steers the build:
 3. A week of her using it. **Started 2026-10-17:** her iPhone runs a Debug
    build of the `ios-paired-host` branch (USB, registered to the team), APNs is
    in her `20-local.conf`, and pairing to `:8444` worked; first run is hers.
-   Push to her phone is not yet observed. Neither the unattended WebFetch rule nor egress
+   Push to her phone confirmed 2026-12-10 (Status). Neither the unattended WebFetch rule nor egress
    enforcement is a gate (Mike, 2026-10-17).
 
 ## Decided: a Pro subscription for her (Mike, 2026-10-17)

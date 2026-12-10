@@ -81,7 +81,6 @@ these. Each task doc lists exactly what is unseen.
   (`message-location.md`), faces (`marlow-faces.md`), What's New
   (`whats-new.md`), the Usage panel being found (`usage-visibility.md`).
 - The Usage panel's ≥90% yellow row, either client (`usage-visibility.md`).
-- A push to the second instance's phone (`marlow-for-taylor.md`).
 - Funnel on real hardware (`funnel-ingress.md`), when a box turns it on.
 - The next real first run (`onboarding-v2.md`).
 

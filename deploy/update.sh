@@ -561,6 +561,21 @@ if ! sudo -u "$MARLOW_USER" -H bash -c 'sed "s|/home/marlow/|/home/$1/|g" "$2" >
     echo "could not render the permission policy" >&2
     exit 1
 fi
+# An instance's own denies, on top of the shared policy: one signed in to
+# another person's Claude account inherits that account's connectors, and
+# this is what hides them (docs/tasks/marlow-for-l.md). Root-owned in the
+# instance's own dir and read by this (root) shell, so the agent can neither
+# edit it nor needs to read it. A list that doesn't parse stops the update
+# rather than install a policy without its denies.
+POLICY_DENY="$OPT_DIR/policy-deny.json"
+if [[ -e "$POLICY_DENY" ]]; then
+    if ! sudo -u "$MARLOW_USER" -H python3 -I "$REPO_DIR/deploy/merge-policy-deny.py" \
+        "$RENDERED_POLICY" < "$POLICY_DENY"; then
+        sudo -u "$MARLOW_USER" -H rm -f "$RENDERED_POLICY"
+        echo "could not merge $POLICY_DENY into the permission policy" >&2
+        exit 1
+    fi
+fi
 if sudo -u "$MARLOW_USER" -H cmp -s "$RENDERED_POLICY" "$LIVE_POLICY"; then
     sudo -u "$MARLOW_USER" -H rm -f "$RENDERED_POLICY"
     echo "   policy unchanged"

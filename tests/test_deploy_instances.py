@@ -104,6 +104,78 @@ def test_an_instance_policy_names_only_its_own_home(tmp_path) -> None:
     assert "cd /home/taylor/marlow-server && /home/taylor/.venvs/marlow-server/bin/python -m hooks.pretooluse" in hook
 
 
+MERGE_DENY = DEPLOY / "merge-policy-deny.py"
+
+
+def _merge_deny(policy: Path, deny_json: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ["python3", "-I", str(MERGE_DENY), str(policy)],
+        input=deny_json, capture_output=True, text=True,
+    )
+
+
+def test_an_instance_deny_list_is_merged_into_its_policy(tmp_path) -> None:
+    """An instance on someone else's Claude login inherits that account's
+    connectors; its own deny list is what hides them (docs/tasks/marlow-for-l.md).
+    Everything else in the rendered policy stays as it was."""
+    rendered = tmp_path / "rendered.json"
+    rendered.write_text(_render_policy("l", tmp_path))
+    before = json.loads(rendered.read_text())
+    extra = ["mcp__claude_ai_Gmail", "mcp__claude_ai_Google_Calendar"]
+
+    r = _merge_deny(rendered, json.dumps(extra))
+    assert r.returncode == 0, r.stderr
+
+    after = json.loads(rendered.read_text())
+    assert after["permissions"]["deny"] == before["permissions"]["deny"] + extra
+    after["permissions"]["deny"] = before["permissions"]["deny"]
+    assert after == before
+
+
+def test_a_deny_already_in_the_policy_is_not_added_twice(tmp_path) -> None:
+    rendered = tmp_path / "rendered.json"
+    rendered.write_text(_render_policy("l", tmp_path))
+    existing = json.loads(rendered.read_text())["permissions"]["deny"][0]
+
+    r = _merge_deny(rendered, json.dumps([existing, existing]))
+    assert r.returncode == 0, r.stderr
+    deny = json.loads(rendered.read_text())["permissions"]["deny"]
+    assert deny.count(existing) == 1
+
+
+@pytest.mark.parametrize("bad", [
+    "not json",
+    '{"deny": ["mcp__claude_ai_Gmail"]}',
+    '["mcp__claude_ai_Gmail", 3]',
+    '["mcp__claude_ai_Gmail", ""]',
+    '["  "]',
+])
+def test_a_malformed_deny_list_fails_and_leaves_the_policy_alone(tmp_path, bad) -> None:
+    """Fail closed: a deny list that doesn't parse must stop the update, not
+    install a policy without it."""
+    rendered = tmp_path / "rendered.json"
+    rendered.write_text(_render_policy("l", tmp_path))
+    before = rendered.read_text()
+
+    r = _merge_deny(rendered, bad)
+    assert r.returncode != 0
+    assert rendered.read_text() == before
+
+
+def test_update_merges_the_deny_list_before_installing_the_policy() -> None:
+    """The list lives in the instance's root-owned dir, which the agent can't
+    write, and is read by root's shell (stdin), so the instance user needs no
+    access to it. A failed merge exits before the live policy is replaced."""
+    update = UPDATE.read_text()
+    section = update[update.index('echo "== syncing the permission policy'):update.index('echo "== syncing systemd units')]
+    merge = section.index("merge-policy-deny.py")
+    assert 'POLICY_DENY="$OPT_DIR/policy-deny.json"' in section
+    assert '< "$POLICY_DENY"' in section
+    assert merge < section.index('cmp -s "$RENDERED_POLICY" "$LIVE_POLICY"')
+    after_merge = section[merge:section.index('cmp -s "$RENDERED_POLICY"')]
+    assert "exit 1" in after_merge
+
+
 @pytest.mark.parametrize("user", ["Taylor", "x y", "a;b", "-rf", ""])
 def test_update_refuses_a_user_name_that_is_not_plain(user) -> None:
     r = subprocess.run(["bash", str(UPDATE)], capture_output=True, text=True,

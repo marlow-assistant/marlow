@@ -42,9 +42,14 @@ Her instance signs the CLI in with Taylor's account. claude.ai connectors are
 per account, so Taylor's Gmail and Calendar come along. **Deny them in L's
 own policy** (`mcp__claude_ai_Gmail`, `mcp__claude_ai_Google_Calendar`, and
 any others on that login): a deny in the instance's settings removes the
-tool's name from the listing entirely, probed 2026-08-24. Verify after setup
-by asking her Marlow to list its tools. Not `--strict-mcp-config`; see
-`CLAUDE.md`.
+tool's name from the listing entirely, probed 2026-08-24. The shared policy
+*allows* the Gmail and Calendar read tools, and `update.sh` rewrites each
+instance's policy from it on every deploy, so the denies live in a root-owned
+per-instance list that `update.sh` merges in (`deploy/README.md` §12). Her
+server stays stopped from install until that list is deployed: the installer
+seeds an 08:00 brief, which would otherwise summarise Taylor's mail for L.
+Verify by asking her Marlow to list its tools. Not `--strict-mcp-config`;
+see `CLAUDE.md`.
 
 ### Mail: an IMAP MCP of our own
 

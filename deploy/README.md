@@ -916,7 +916,7 @@ other person's own account (their connectors come with it). What it sets up:
   `/etc/systemd/system/marlow-server@taylor.service.d/10-instance.conf`,
   which a rerun rewrites. Put hand-added settings in a `20-local.conf`.
 - **Its own policy**: `marlow-settings.json` with `/home/marlow/` rewritten
-  to its home.
+  to its home, plus any denies of its own (below).
 - **Its own root-owned copies** of the cron entrypoint, watchdog and cert
   renewal, in `/opt/marlow/instances/taylor/`. Her crontab, watchdog line and
   cert timer run those, never `/opt/marlow`'s.
@@ -931,6 +931,23 @@ Update it by naming its user:
 ```sh
 sudo MARLOW_USER=taylor ~taylor/marlow-server/deploy/update.sh --branch <branch>
 ```
+
+**Denies of its own.** An instance signed in to someone else's Claude
+account (`docs/tasks/marlow-for-l.md`) inherits that account's claude.ai
+connectors. Hide them with a JSON array of permission rules in
+`/opt/marlow/instances/<user>/policy-deny.json`, root-owned:
+
+```sh
+echo '["mcp__claude_ai_Gmail", "mcp__claude_ai_Google_Calendar"]' \
+    | sudo tee /opt/marlow/instances/l/policy-deny.json
+sudo MARLOW_USER=l ~l/marlow-server/deploy/update.sh
+```
+
+`update.sh` merges it into the rendered policy on every run and prints each
+rule it adds; a list that doesn't parse stops the update. Hand-editing the
+live `~/.claude/settings.json` doesn't last: every update overwrites it. A
+server-scope deny takes the connector's tools out of the agent's listing
+entirely, so check by asking that instance's Marlow to list its tools.
 
 **The two update independently.** Nothing either instance's update writes is
 the other's, so a branch deployed to the first (`update.sh --branch ...`)

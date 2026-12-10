@@ -1,0 +1,158 @@
+# Marlow for L: a third instance, with messaging
+
+**Status: designing.** The Beeper Server trial on the install-trial VM went
+well (2026-12-10, below). Nothing is built. "L" is a code name for a family
+member of Mike's in the UK; the repo names no one else.
+
+## What L wants
+
+From a conversation with Mike's Marlow, 2026-12-10:
+
+- **Three mail accounts**, probably all Gmail.
+- **WhatsApp and Facebook Messenger**, which matter most to her.
+- **SMS**, which no iPhone app can read. Out.
+- **Olio and Trash Nothing**, which have no API but send mail notifications,
+  so mail covers them.
+- The rest is what Marlow already does: reminders, a morning brief,
+  calendar.
+- She is wary of giving Meta her data. That rules out Meta's own assistant
+  inside WhatsApp, and it argues for bridges that run on the box rather than
+  on a third party's servers.
+
+## Decided (Mike, 2026-12-10)
+
+- **Her own instance on the box** under a new Linux user, like Taylor's
+  (`install.sh --instance`). The cost and blast-radius notes in
+  `friends-alpha.md` and `marlow-for-taylor.md` apply: Mike has root and can
+  read everything, and she should agree to that knowingly.
+- **For now, on Taylor's Claude login.** A stopgap, see Risks.
+- **Our own mail MCP** in place of the claude.ai Gmail connector, which takes
+  one account and would be Taylor's anyway.
+- **Marlow never sends** a WhatsApp or Messenger message. A "switch to
+  WhatsApp" affordance that opens the right chat is wanted instead.
+- **Web first, iOS later.** Build and set up on the web client; cut over to
+  the native app once it works. Web and iOS share the server transcript, so
+  the cutover is pairing.
+
+## Shape
+
+### Claude login and connectors
+
+Her instance signs the CLI in with Taylor's account. claude.ai connectors are
+per account, so Taylor's Gmail and Calendar come along. **Deny them in L's
+own policy** (`mcp__claude_ai_Gmail`, `mcp__claude_ai_Google_Calendar`, and
+any others on that login): a deny in the instance's settings removes the
+tool's name from the listing entirely, probed 2026-08-24. Verify after setup
+by asking her Marlow to list its tools. Not `--strict-mcp-config`; see
+`CLAUDE.md`.
+
+### Mail: an IMAP MCP of our own
+
+Read-only IMAP (`EXAMINE`, never `SELECT`), one entry per account, with
+Gmail app passwords. App passwords need 2-Step Verification on each account.
+Why IMAP over the Gmail API: a Google OAuth app in Testing status has
+refresh tokens that expire after 7 days, and publishing one with the
+restricted Gmail scopes needs a security assessment. IMAP also takes any
+non-Gmail account she adds later. Tools: search, read a message, list recent
+per account, each result tagged with its account.
+
+Calendar: each Google calendar's secret iCal address, read-only, fetched by
+the server. Enough for the brief and for "what's on Thursday".
+
+The app passwords are secrets on the box: held where the agent's sandbox
+can't read them, like the Beeper token below.
+
+### Messaging: Beeper Server, behind a read-only MCP of ours
+
+Beeper's official CLI (`beeper-cli` on npm) installs a headless **Beeper
+Server** on `127.0.0.1:23373`, no desktop app needed. It runs the
+open-source mautrix bridges **on the box** (`local-whatsapp`,
+`local-facebook`), so messages go from WhatsApp or Messenger to the box and
+stop there. There is a Beeper account underneath (a `beeper.com` Matrix
+login, with an encrypted note-to-self room), which L should know about.
+
+**The agent never gets the Beeper credential or the CLI.** The CLI has
+`send`, `messages edit/delete`, `presence` and a raw `api` passthrough, and
+`auth` has only `status` and `logout`: there is no token with limited scope,
+and the CLI's `--read-only` flag is enforced by the client that sets it. So:
+
+- The Beeper Server runs as **its own Linux user**, as a system unit with
+  `User=` (the CLI's own `targets enable server` writes a systemd *user*
+  unit, which needs linger to start at boot). Its data dir and token are
+  out of the agent's reach.
+- Marlow exposes a **read-only MCP of our own**: list chats (unread first),
+  read a chat's recent messages, search. The server holds the token and
+  calls the Beeper API; the agent asks, the trusted side decides. Sending is
+  missing from the tool set, not switched off.
+- Port 23373 is reachable by every user on the box. Without the token it is
+  useless, which is why the token is the thing to guard.
+
+### "Switch to WhatsApp / Messenger"
+
+A chip on a Marlow reply that opens the native app at the right chat, in
+**both clients**.
+
+- WhatsApp single chats: `https://wa.me/<number>`. Participant ids are
+  opaque hashes, but contacts carry `phoneNumber`; the server joins a chat's
+  participant to its contact. Unverified that the ids match.
+- Messenger: `https://m.me/<id>`, from the numeric Facebook id the bridge
+  reports.
+- Groups (WhatsApp has no group deep link): open the app and name the chat.
+- The server sends structure (network, a link or none, the chat's title);
+  the clients word and draw it.
+
+### Clients
+
+Web first. Before L moves to iOS, **push state must be visible remotely**:
+whether permission was granted, a token registered and uploaded, and which
+paired devices hold which channel. Taylor's push looked broken on
+2026-12-10 until the pairing file showed otherwise, and L is in another
+country. The iOS registrar fails silently today. Then a USB install while
+Mike is in the UK (the dev profile lasts about a year); TestFlight for
+updates after that, which means production APNs for her instance.
+
+## Beeper trial (2026-12-10, install-trial VM, Mike's own accounts)
+
+- `npm install -g beeper-cli` (0.6.2, `linux-arm64` on the VM; an x86_64
+  build for the box is unconfirmed), `beeper setup --server --install
+  --email` with an emailed code. No browser.
+- `beeper accounts add whatsapp` fails as ambiguous between `whatsapp` and
+  `local-whatsapp`, even though the first is an exact id. Name the local
+  one. WhatsApp links by QR in the terminal.
+- `local-facebook` offers two sign-ins: **Messenger Android** (username,
+  password, then an SMS code) and messenger.com cookies. Android worked. It
+  looks like a new phone signing in, where cookies used from another IP look
+  like a stolen session. **The CLI echoed the password as it was typed**:
+  whoever signs L in should clear the terminal afterwards, and L should type
+  it herself.
+- Chat JSON: `network`, `type`, `title`, `unreadCount`, `preview`,
+  `isReadOnly`, participants. Enough for a morning summary.
+- The server came back after a VM restart. `Linger=no`, so it most likely
+  started on login rather than at boot; moot for the box (above).
+
+## Risks
+
+- **Taylor's login.** Shared Pro limits across Taylor, her Marlow and L's.
+  Anthropic's consumer terms treat a Pro account as one person's, so this
+  is a stopgap until L has her own plan. The monthly re-login needs
+  Taylor's credentials.
+- **Messenger from the box's IP.** L signs in from the UK; the bridge then
+  talks to Facebook from a home IP in another country. A security
+  checkpoint is likely at some point, and clearing it may need her phone or
+  Mike's hands. The trial ran from a UK laptop, so it says nothing about
+  this. Watch the first week.
+- **WhatsApp linked device** lapses if her phone is offline about 14 days.
+  Low risk.
+- **Mail app passwords** are revoked when she changes her Google password.
+- **Root on the box** reads her messages too. Say it to her plainly.
+
+## Order
+
+1. Instance on the box, Taylor's login, her connectors denied; web client
+   paired. Tool listing checked.
+2. IMAP MCP and iCal calendar; morning brief over her three accounts.
+3. Beeper Server as its own user on the box; L links WhatsApp, then
+   Messenger. Watch the Facebook session for a week.
+4. Read-only messaging MCP.
+5. The switch-to chip, both clients.
+6. Push-state visibility; then iOS.

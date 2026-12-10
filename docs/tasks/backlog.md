@@ -22,6 +22,8 @@ Tags: *not started*, *specced* (ready for an implementor), *in progress*,
 
 - **Friends alpha** (`friends-alpha.md`): the polish pass, then invite the
   first one or two friends. *in progress*
+- **Marlow for L** (`marlow-for-l.md`): a third instance with three mail
+  accounts and read-only WhatsApp and Messenger. *not started*
 - **Image viewer** (`image-viewer.md`): full-screen image view. *specced*
 - **Message retention setting** (`message-retention-setting.md`). *specced*
 - **Drive in the approval card** (`tool-approval-ux.md` pieces 2–3): show

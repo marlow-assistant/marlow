@@ -56,6 +56,12 @@ Taylor's mail for L.
 Verify with ToolSearch as her user: asked for every `mcp__claude_ai` tool,
 her agent must find none (`deploy/README.md` §12).
 
+**Identity follow-up:** `identity/FIRST-RUN.md` offers to read Gmail and
+Calendar through the account's connectors, and says to connect one at
+claude.ai → Settings → Connectors. On L's instance that is Taylor's account,
+and under strict mode nothing connected there would load anyway. Her
+onboarding should point at her own mail MCP once it exists.
+
 ### Mail: an IMAP MCP of our own
 
 Read-only IMAP (`EXAMINE`, never `SELECT`), one entry per account, with

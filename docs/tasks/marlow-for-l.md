@@ -39,12 +39,22 @@ From a conversation with Mike's Marlow, 2026-12-10:
 ### Claude login and connectors
 
 Her instance signs the CLI in with Taylor's account. claude.ai connectors are
-per account, so Taylor's Gmail and Calendar come along. **Deny them in L's
-own policy** (`mcp__claude_ai_Gmail`, `mcp__claude_ai_Google_Calendar`, and
-any others on that login): a deny in the instance's settings removes the
-tool's name from the listing entirely, probed 2026-08-24. Verify after setup
-by asking her Marlow to list its tools. Not `--strict-mcp-config`; see
-`CLAUDE.md`.
+per account, so all of Taylor's come along: Gmail, Calendar, and on the box
+2026-12-10 a Claude Docs connector too. L wants none of them, so **her
+instance runs with `MARLOW_ACCOUNT_CONNECTORS=0`**, and `invoke.py` passes
+`--strict-mcp-config`: only the servers it names load (weather, to-dos,
+onboarding, later her mail and messaging). An allowlist by construction, so
+a connector Taylor adds later never reaches L.
+
+A deny list in her policy was tried first and dropped the same day: the
+shared policy *allows* the Gmail and Calendar read tools, a deny only hides
+what it names, and the first check found the Claude Docs connector nobody
+had named. Her server stayed stopped from install until the denies were in,
+because the installer seeds an 08:00 brief that would have summarised
+Taylor's mail for L.
+
+Verify with ToolSearch as her user: asked for every `mcp__claude_ai` tool,
+her agent must find none (`deploy/README.md` §12).
 
 ### Mail: an IMAP MCP of our own
 

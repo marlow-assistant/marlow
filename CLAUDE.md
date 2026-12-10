@@ -15,14 +15,18 @@ from `docs/marlow-v2-implementation-plan.md`.
 - **`server/invoke.py` is the only module that shells out to `claude -p`,** in a
   **scrubbed env** (strip `CLAUDE_CODE_*`, `CLAUDECODE`, `AI_AGENT`; stdin
   `</dev/null`). Children inherit the toolset otherwise.
-  - **No `--strict-mcp-config`.** It also strips the account's Claude.ai
-    connectors, where Gmail and Calendar live, so the morning jobs can't run
-    with it; there is no middle path (`docs/tasks/v2-dogfood-parity.md`). The
+  - **No `--strict-mcp-config` on an instance that uses its account's
+    connectors.** It also strips the account's Claude.ai connectors, where
+    Gmail and Calendar live, so the morning jobs can't run with it; there is
+    no middle path (`docs/tasks/v2-dogfood-parity.md`). The one exception is
+    an instance signed in to someone else's account, which wants none of
+    them: `MARLOW_ACCOUNT_CONNECTORS=0` turns the flag on for it alone
+    (`docs/tasks/marlow-for-l.md`). The
     guard instead is **`boundaries.AGENT_CONFIG_PATHS`**: without the flag the
     CLI honours every MCP config source, and an `mcpServers` entry is a command
     that runs at CLI *startup* — before the first tool call, so before the hook
     exists to object. Those files being unwritable is the constraint. Don't
-    re-add the flag, and don't weaken the config denies.
+    make the flag the default, and don't weaken the config denies.
 - **Detect tool denials via a non-empty `permission_denials` array — not exit
   code.** A denied tool still reports `exit=0` / `is_error=false`.
 - **Permission round-trip = fall-through to the PreToolUse hook, not

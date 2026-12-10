@@ -297,6 +297,17 @@ class Settings:
     # would reach argv as `--effort ""` and fail every turn from every source
     # until someone thought to read the unit file. Same guard as
     # public_bind_host above.
+    # The Claude account's own claude.ai connectors (Gmail, Calendar, and
+    # whatever else it has connected). On for an instance that uses them,
+    # which is every instance signed in to its own person's account.
+    # MARLOW_ACCOUNT_CONNECTORS=0 is for one signed in to SOMEONE ELSE'S
+    # account (docs/tasks/marlow-for-l.md): invoke.py then passes
+    # --strict-mcp-config, so only the servers it names load. Off only on an
+    # exact "0", so an empty or mistyped value keeps today's behaviour.
+    account_connectors: bool = field(
+        default_factory=lambda: os.environ.get("MARLOW_ACCOUNT_CONNECTORS", "1") != "0"
+    )
+
     model: str = field(default_factory=lambda: os.environ.get("MARLOW_MODEL") or "sonnet")
     effort: str = field(default_factory=lambda: os.environ.get("MARLOW_EFFORT") or "medium")
 

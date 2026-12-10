@@ -17,7 +17,8 @@ Hard constraints validated in gate #1, enforced here:
     by exact name, not an `ANTHROPIC_` prefix: the CLI may grow other
     ANTHROPIC_* knobs (e.g. logging/model overrides) that are fine to
     inherit, and a blanket prefix would silently swallow those too.
-  - stdin `</dev/null`. NOT `--strict-mcp-config`: it was dropped 2026-08-06
+  - stdin `</dev/null`. NOT `--strict-mcp-config` (except on an instance with
+    MARLOW_ACCOUNT_CONNECTORS=0, see run args): it was dropped 2026-08-06
     because it also strips the account's Claude.ai connectors, where Gmail and
     Calendar live, so v1's morning jobs cannot be ported with it set. Standing
     in its place is `boundaries.AGENT_CONFIG_PATHS` — without the flag the CLI
@@ -1719,6 +1720,16 @@ async def _invoke_once(
         # to rewrite and nothing to add to AGENT_CONFIG_PATHS. Single token
         # for the --tools= reason above: the option is variadic.
         f"--mcp-config={weather_mcp_config(onboarding_steps)}",
+        # The exception to the removal above, per instance (2026-12-10,
+        # docs/tasks/marlow-for-l.md). An instance signed in to someone else's
+        # Claude account inherits all of that account's connectors, and a deny
+        # list in its policy only hides the ones it names: on the box it missed
+        # a Claude Docs connector nobody had listed. Strict mode is an allowlist
+        # by construction -- only the --mcp-config servers above load -- and
+        # such an instance wants none of the account's connectors anyway.
+        # Q4 of the second instance's probe (docs/tasks/marlow-for-taylor.md)
+        # showed our own stdio servers connect and list under it.
+        *([] if settings.account_connectors else ["--strict-mcp-config"]),
     ]
 
     # Model/effort pin (docs/tasks/model-and-effort-config.md, pieces 1 and 3).

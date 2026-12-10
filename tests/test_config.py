@@ -155,3 +155,14 @@ def test_cron_entrypoint_must_be_a_plain_absolute_path(monkeypatch, bad) -> None
     monkeypatch.setenv("MARLOW_CRON_ENTRYPOINT", bad)
     with pytest.raises(ValueError, match="MARLOW_CRON_ENTRYPOINT"):
         Settings()
+
+
+def test_account_connectors_are_on_unless_an_instance_turns_them_off(monkeypatch) -> None:
+    """Off only on an exact "0", like MARLOW_TELEMETRY_ENABLED: Mike's and
+    Taylor's instances need their account's Gmail and Calendar."""
+    monkeypatch.delenv("MARLOW_ACCOUNT_CONNECTORS", raising=False)
+    assert Settings().account_connectors is True
+    monkeypatch.setenv("MARLOW_ACCOUNT_CONNECTORS", "")
+    assert Settings().account_connectors is True
+    monkeypatch.setenv("MARLOW_ACCOUNT_CONNECTORS", "0")
+    assert Settings().account_connectors is False

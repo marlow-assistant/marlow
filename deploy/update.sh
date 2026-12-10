@@ -568,7 +568,7 @@ fi
 # edit it nor needs to read it. A list that doesn't parse stops the update
 # rather than install a policy without its denies.
 POLICY_DENY="$OPT_DIR/policy-deny.json"
-if [[ -e "$POLICY_DENY" ]]; then
+if [[ -e "$POLICY_DENY" || -L "$POLICY_DENY" ]]; then
     if ! sudo -u "$MARLOW_USER" -H python3 -I "$REPO_DIR/deploy/merge-policy-deny.py" \
         "$RENDERED_POLICY" < "$POLICY_DENY"; then
         sudo -u "$MARLOW_USER" -H rm -f "$RENDERED_POLICY"

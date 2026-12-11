@@ -235,7 +235,10 @@ A chip on a Marlow reply that opens the native app at the right chat, in
 
 ### Clients
 
-Web first. Before L moves to iOS, **push state must be visible remotely**:
+Web first, and likely web for good (Mike, 2026-12-11): the web app updates
+with every deploy, so no cable or TestFlight, and it has voice mode too.
+Push state is visible remotely for the web client (`push-status.md`); the
+iOS half waits for an iOS install. The reasoning that asked for it:
 whether permission was granted, a token registered and uploaded, and which
 paired devices hold which channel. Taylor's push looked broken on
 2026-12-10 until the pairing file showed otherwise, and L is in another

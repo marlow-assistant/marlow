@@ -33,8 +33,9 @@ is live and its findings are folded back.
 ## 0. Where things stand (check first)
 
 - Merged on main: mail (IMAP), chats (Beeper), calendar (Google), the
-  approval-card fix. **Open: #35**, per-instance strict mode. Merge it before
-  the deploy (ask Mike), so one deploy of main carries everything.
+  approval-card fix. **Open:** #35 (per-instance strict mode) and push
+  status (branch `push-status`). Merge both before the deploy (ask Mike),
+  so one deploy of main carries everything.
 - L's instance was last deployed from the deny-list branch (#34, closed),
   and may have a `policy-deny.json`. Its server may be stopped, with the
   watchdog moved aside. Check:
@@ -69,6 +70,19 @@ sudo -iu l bash -c 'cd ~ && ~/.local/bin/claude -p --strict-mcp-config "Use Tool
 
 From Mike's paired browser: ask the weather, add a to-do. Both should work.
 
+**Push contact address.** Apple's push service refuses every web push from a
+box without a real `mailto:` (Mike's box, 2026-10-25), and L's iPhone uses
+it. Check the unit has one:
+
+```sh
+systemctl show marlow-server@l -p Environment | tr ' ' '\n' | grep WEBPUSH_SUBJECT
+```
+
+Missing, or `mailto:marlow@localhost`: the installer writes it to
+`15-push-contact.conf` when given `--email`; by hand, add
+`Environment=MARLOW_WEBPUSH_SUBJECT=mailto:<Mike's address>` to the
+`20-local.conf` drop-in above, then `daemon-reload` and restart.
+
 ## 2. Her phone reaches the box
 
 L's instance is on Mike's box, reachable only over Tailscale (Funnel is
@@ -92,7 +106,20 @@ sudo -u l ~l/marlow-server/deploy/pair-device.sh "L's phone"
 ```
 
 It prints a one-use link and a QR, valid 10 minutes. She opens it on her
-phone, adds the page to her home screen, and allows notifications.
+phone, adds the page to her home screen, opens it from there (push on an
+iPhone only works from the home-screen app), and allows notifications.
+
+Check push from the box, then send her a message that needs a reply and
+lock her phone:
+
+```sh
+sudo -u l ~l/marlow-server/deploy/devices.sh
+```
+
+Under her phone: `notifications allowed, registered (web, ...)`, and after
+a reply `last push: delivered`. Anything else names the cause
+(`docs/tasks/push-status.md`). The same command answers "why didn't I get
+a notification?" from anywhere later.
 
 Onboarding starts on its own. **At the step about connecting Gmail and
 Calendar in her Claude account, say "skip that"**: her mail and calendar are
@@ -218,6 +245,10 @@ Calendar), then move it, then delete it.
 
 ## 7. Before leaving
 
+- Voice on her iPhone: the web app's dictation (the box transcribes) and
+  voice mode have never been used on an iPhone through Marlow. Try one
+  dictated message and one voice-mode exchange; note how fast and how
+  accurate (`docs/tasks/voice-mode-android.md`).
 - Ask Marlow for a morning brief now and check it covers her mail and
   calendar and doesn't mention Gmail connectors.
 - Check her schedules in Settings: Your day (when she wakes and sleeps, in

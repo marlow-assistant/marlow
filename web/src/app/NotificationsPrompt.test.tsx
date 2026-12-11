@@ -35,6 +35,7 @@ function api(over: Partial<Api> = {}): Api {
   return {
     webPushKey: vi.fn(async () => "BAAA"),
     registerWebPush: vi.fn(async () => undefined),
+    reportPushState: vi.fn(async () => undefined),
     ...over,
   } as unknown as Api;
 }

@@ -43,6 +43,14 @@ export class TransportError extends Error {
   }
 }
 
+/** Mirrors the server's PushStateReport. */
+export type PushStateReport = {
+  client: "web";
+  permission: NotificationPermission | "unsupported";
+  subscribed: boolean;
+  error: string | null;
+};
+
 export class HttpError extends Error {
   readonly status: number;
   readonly detail: string | null;
@@ -527,6 +535,12 @@ export class Api {
 
   async webPushKey(): Promise<string> {
     return field(await this.json("/v1/webpush/key"), "public_key");
+  }
+
+  /** Push status (docs/tasks/push-status.md): what this browser knows about
+   * its own push, for deploy/devices.sh. */
+  async reportPushState(report: PushStateReport): Promise<void> {
+    await this.json("/v1/device/push-state", { method: "POST", body: report });
   }
 
   async registerWebPush(sub: PushSubscriptionJSON): Promise<void> {

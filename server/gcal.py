@@ -9,6 +9,7 @@ deleting an event ask the user's phone each time (boundaries.py).
 """
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import re
@@ -92,7 +93,7 @@ TRANSPORT: Callable[[str, str, dict, bytes | None, float], tuple[int, Any]] = _u
 def _send(method: str, url: str, headers: dict, body: bytes | None) -> tuple[int, Any]:
     try:
         return TRANSPORT(method, url, headers, body, TIMEOUT_SECONDS)
-    except (OSError, ValueError) as e:
+    except (OSError, ValueError, http.client.HTTPException) as e:
         raise CalendarError(f"couldn't reach Google ({type(e).__name__})") from None
 
 
@@ -432,7 +433,10 @@ def _tool_update(args: dict) -> str:
     if "start" in args or "end" in args:
         start = _moment(args["start"], "start") if "start" in args else None
         end = _moment(args["end"], "end") if "end" in args else None
-        if start is not None and end is None:
+        if start is None:
+            # Only the end moves: the start stays as it is, in the same form.
+            start = _current_start(event, zone)
+        elif end is None:
             old_start, old_end = _event_start(event, zone), _event_end(event, zone)
             if isinstance(start, datetime) and old_end is not None:
                 end = start + (old_end - old_start)
@@ -440,6 +444,21 @@ def _tool_update(args: dict) -> str:
     updated = _api(account, "PATCH", _event_path(calendar, event),
                    {"sendUpdates": "all" if args.get("notify_guests") is True else "none"}, patch)
     return "Changed: " + _event_line(account, {"id": calendar, "summary": calendar}, updated, zone).removeprefix("- ")
+
+
+def _current_start(event: dict, zone: tzinfo) -> date | datetime:
+    """The event's start as `_moment` would give it: a date for an all-day
+    event, else a local time in the user's zone."""
+    start = event.get("start") if isinstance(event.get("start"), dict) else {}
+    try:
+        if isinstance(start.get("date"), str):
+            return date.fromisoformat(start["date"])
+        if isinstance(start.get("dateTime"), str):
+            moment = datetime.fromisoformat(start["dateTime"].replace("Z", "+00:00"))
+            return moment.astimezone(zone).replace(tzinfo=None)
+    except ValueError:
+        pass
+    raise CalendarError("that event's start isn't one this can keep; give start as well")
 
 
 def _event_end(event: dict, zone: tzinfo) -> datetime | None:

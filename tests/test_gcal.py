@@ -511,3 +511,34 @@ def test_the_change_and_delete_cards_name_the_event() -> None:
     assert "event: Dentist" in lines and "guests are emailed about the change" in lines
     lines = _card("cal_delete", {"id": "c1:a@b.com:x", "event_title": "Dentist"})
     assert lines[0] == "calendar: delete a calendar event" and "event: Dentist" in lines
+
+
+# --- review fixes --------------------------------------------------------------------
+
+@pytest.mark.parametrize("end, expected", [
+    ("2026-12-12T11:00", {"dateTime": "2026-12-12T11:00:00", "timeZone": "Europe/London"}),
+])
+def test_update_with_only_a_new_end_keeps_the_start(google, end, expected) -> None:
+    text, is_error = gcal.call("cal_update", {"id": "c1:l.one@gmail.com:ev1", "event_title": "Dentist", "end": end})
+    assert not is_error, text
+    patch = google.patched[0][2]
+    assert patch["end"] == expected
+    assert patch["start"] == {"dateTime": "2026-12-12T09:30:00", "timeZone": "Europe/London"}
+
+
+def test_an_all_day_event_can_be_lengthened(google) -> None:
+    text, is_error = gcal.call("cal_update", {"id": "c1:l.one@gmail.com:ev2", "event_title": "Market",
+                                              "end": "2026-12-13"})
+    assert not is_error, text
+    assert google.patched[0][2] == {"start": {"date": "2026-12-12"}, "end": {"date": "2026-12-14"}}
+
+
+def test_a_broken_response_is_an_error_not_a_crash(google, monkeypatch) -> None:
+    import http.client
+
+    def cut_short(*a):
+        raise http.client.IncompleteRead(b"{")
+
+    monkeypatch.setattr(gcal, "TRANSPORT", cut_short)
+    text, is_error = gcal.call("cal_events", {})
+    assert is_error and "Google" in text

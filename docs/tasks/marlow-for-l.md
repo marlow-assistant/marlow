@@ -278,6 +278,15 @@ updates after that, which means production APNs for her instance.
 - **Mail app passwords** are revoked when she changes her Google password.
 - **Root on the box** reads her messages too. Say it to her plainly.
 
+## Onboarding (parked, Mike 2026-12-11)
+
+First-run setup has a step that sends the user to claude.ai to connect Gmail
+and Calendar. On L's instance that is wrong (her mail and calendar are our
+tools, and the Claude login is Taylor's). Not fixed: Mike supervises her
+onboarding and skips that step ("skip that" marks it done). Fix it when an
+unsupervised user runs without account connectors: the onboarding step and
+`identity/FIRST-RUN.md` would check for our tools instead.
+
 ## On the box: Mike's checklist
 
 In order; each part assumes the one before it. L is needed from part 3 on.

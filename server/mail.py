@@ -123,24 +123,33 @@ def _parse_accounts(raw: Any) -> list[Account]:
     return accounts
 
 
-def load_accounts() -> list[Account]:
-    path = accounts_path()
+def _read_accounts() -> list[Account]:
+    """The file's accounts; [] when there is no file. Raises on a bad file."""
     try:
-        text = path.read_text()
+        text = accounts_path().read_text()
     except FileNotFoundError:
-        raise MailError("No mail accounts are set up on this box.") from None
+        return []
     try:
         raw = json.loads(text)
     except ValueError:
         raise MailError("the mail accounts file is not valid JSON") from None
-    accounts = _parse_accounts(raw)
+    return _parse_accounts(raw)
+
+
+def load_accounts() -> list[Account]:
+    accounts = _read_accounts()
     if not accounts:
         raise MailError("No mail accounts are set up on this box.")
     return accounts
 
 
 def _write_accounts(accounts: list[Account]) -> None:
+    """Replace the file. With no accounts left it goes: invoke.py offers the
+    mail tools only while it exists."""
     path = accounts_path()
+    if not accounts:
+        path.unlink(missing_ok=True)
+        return
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
     tmp.unlink(missing_ok=True)
@@ -203,7 +212,8 @@ def _examine(imap: Any, mailbox: str) -> None:
 
 
 def _search(imap: Any, account: Account, query: str | None) -> list[int]:
-    if "X-GM-EXT-1" in getattr(imap, "capabilities", ()):
+    # By host, like _mailbox: imaplib reads CAPABILITY once, before login.
+    if account.is_gmail:
         args = ("X-GM-RAW", _quote(query or GMAIL_DEFAULT_QUERY))
     else:
         days = OTHER_QUERY_DAYS if query else OTHER_DEFAULT_DAYS
@@ -225,12 +235,17 @@ def _fetch(imap: Any, uids: list[int], part: str) -> dict[int, tuple[bool, email
     if status != "OK":
         raise MailError("fetching mail was refused")
     out: dict[int, tuple[bool, email.message.EmailMessage]] = {}
-    for item in data or []:
+    items = list(data or [])
+    for i, item in enumerate(items):
         if not isinstance(item, tuple) or len(item) < 2:
             continue
         uid_m, flags_m = _UID.search(item[0]), _FLAGS.search(item[0])
         if not uid_m:
             continue
+        # A server may send FLAGS after the literal, in the bytes that follow.
+        after = items[i + 1] if i + 1 < len(items) else None
+        if not flags_m and isinstance(after, bytes):
+            flags_m = _FLAGS.search(after)
         unread = not (flags_m and b"\\Seen" in flags_m.group(1).split())
         out[int(uid_m.group(1))] = (unread, email.message_from_bytes(item[1], policy=email.policy.default))
     return out
@@ -286,7 +301,8 @@ def _pick_accounts(accounts: list[Account], wanted: Any) -> list[Account]:
         return accounts
     if not isinstance(wanted, str):
         raise MailError("account must be an id from mail_accounts, like a1")
-    picked = [a for a in accounts if wanted in (a.id, a.address)]
+    wanted = wanted.strip()
+    picked = [a for a in accounts if wanted in (a.id, a.address) or wanted.lower() == a.address]
     if not picked:
         raise MailError(f"no account {wanted!r}; mail_accounts lists them")
     return picked
@@ -400,12 +416,7 @@ def add_account(address: str, password: str, host: str | None = None, port: int 
     host = host or GMAIL_HOSTS.get(address.rsplit("@", 1)[1])
     if not host:
         raise MailError(f"not a Gmail address: give its IMAP host (for {address})")
-    try:
-        existing = load_accounts()
-    except MailError:
-        if accounts_path().exists():
-            raise
-        existing = []
+    existing = _read_accounts()
     if any(a.address == address for a in existing):
         raise MailError(f"{address} is already set up")
     next_n = max((int(a.id[1:]) for a in existing), default=0) + 1
@@ -416,7 +427,7 @@ def add_account(address: str, password: str, host: str | None = None, port: int 
 
 
 def remove_account(acc_id: str) -> None:
-    accounts = load_accounts()
+    accounts = _read_accounts()
     kept = [a for a in accounts if a.id != acc_id]
     if len(kept) == len(accounts):
         raise MailError(f"no account {acc_id!r}")

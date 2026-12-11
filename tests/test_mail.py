@@ -379,3 +379,49 @@ def test_search_and_accounts_are_vetted_but_reading_a_message_asks() -> None:
         assert tool in VETTED_PATHLESS_TOOLS and tool in allow
     assert "mcp__mail__mail_read" not in VETTED_PATHLESS_TOOLS
     assert "mcp__mail__mail_read" not in allow
+
+
+def test_removing_the_last_account_removes_the_file_and_add_works_again(accounts) -> None:
+    mail.remove_account("a1")
+    mail.remove_account("a2")
+    assert not accounts.exists(), "no file means no mail tools on the next turn"
+    mail.add_account("owner@gmail.com", "pw")
+    assert [a.id for a in mail.load_accounts()] == ["a1"]
+
+
+def test_an_empty_accounts_file_does_not_block_adding(accounts) -> None:
+    accounts.write_text('{"accounts": []}')
+    mail.add_account("owner@gmail.com", "pw")
+    assert len(mail.load_accounts()) == 1
+
+
+def test_an_account_can_be_named_by_address_in_any_case(accounts) -> None:
+    text, is_error = mail.call("mail_search", {"account": " Owner@Gmail.com "})
+    assert not is_error and "a1-42" in text
+
+
+def test_gmail_is_decided_by_host_not_by_capability(accounts, monkeypatch) -> None:
+    real = FakeIMAP.__init__
+
+    def init(self, host, port, timeout=None):
+        real(self, host, port, timeout)
+        self.capabilities = ("IMAP4REV1",)
+
+    monkeypatch.setattr(FakeIMAP, "__init__", init)
+    mail.call("mail_search", {"account": "a1"})
+    search = next(c for c in _sent("UID") if c[1] == "SEARCH")
+    assert search[2] == "X-GM-RAW"
+
+
+def test_flags_after_the_literal_are_still_read(accounts, monkeypatch) -> None:
+    def uid(self, command, *args):
+        self.commands.append(("UID", command, *args))
+        if command == "SEARCH":
+            return "OK", [b"41"]
+        flags, raw = self.messages[41]
+        return "OK", [(b"41 (UID 41 BODY[] {%d}" % len(raw), raw), b" FLAGS (\\Seen))"]
+
+    monkeypatch.setattr(FakeIMAP, "uid", uid)
+    text, _ = mail.call("mail_search", {"account": "a1"})
+    line = next(l for l in text.splitlines() if "a1-41" in l)
+    assert "unread" not in line

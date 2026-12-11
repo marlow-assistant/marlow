@@ -67,6 +67,11 @@ IMAP also takes any non-Gmail account she adds later.
   `mail_search` (sender, subject, a snippet) are a standing grant, so the
   scheduled brief can use them; `mail_read` asks each time, and a
   scheduled run can't open a message.
+  The prompt is the CLI's, though, not the server's:
+  `/internal/mail/tool` answers any call that reaches the socket, so a Bash
+  call that got past `bash_policy` could read a body without one. Accepted
+  for now, since it's her own mail; the to-do tools trust the socket the
+  same way.
 - **Passwords:** `~/.marlow/data/mail_accounts.json` (0600), in the data dir
   every turn's sandbox replaces with an empty tmpfs. The MCP relay inside
   the sandbox holds no password; it posts to `/internal/mail/tool` and the

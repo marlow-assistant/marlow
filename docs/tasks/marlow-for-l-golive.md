@@ -117,6 +117,15 @@ rules):
 sudo MARLOW_USER=l ~l/marlow-server/scripts/reset-onboarding.sh "$(hostname)"
 ```
 
+The reset puts `cron/morning.md` and `cron/week-ahead.md` back to the copies
+from her install, and `update.sh` never replaces them (they are hers to
+change). Her install predates the versions that use her own mail, calendar
+and chats tools, so copy the current ones in once, after the reset:
+
+```sh
+sudo -u l cp ~l/marlow-server/identity/cron/morning.md ~l/marlow-server/identity/cron/week-ahead.md ~l/marlow-identity/cron/
+```
+
 Then:
 
 ```sh

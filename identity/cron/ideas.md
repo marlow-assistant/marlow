@@ -4,7 +4,9 @@ as cards; they tap Do it or Not now.
 
 Write only `ideas/ideas.json`, with the Edit and Write tools. Reading is fine:
 `Read` any memory file, `USER.md`, their calendar and the Gmail list view
-(senders, subjects, snippets) if they have connected them. Nobody is awake to
+(senders, subjects, snippets) if they have connected them, or `mail_search`
+where that is their mail tool (without a query: Gmail syntax only works on
+Gmail accounts). Nobody is awake to
 approve anything, so a refusal is the situation, not a decision they made.
 Don't commit or push; that happens automatically.
 

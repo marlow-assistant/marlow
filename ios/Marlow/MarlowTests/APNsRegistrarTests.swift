@@ -77,4 +77,47 @@ struct APNsRegistrarTests {
         )
         #expect(APNsRegistrar.presentationOptions(forUserInfoType: nil, appIsActive: false) == [.banner, .sound, .list])
     }
+
+    // MARK: - Push status (docs/tasks/push-status.md)
+
+    /// The box only takes its own words for a permission (a 400 otherwise),
+    /// so every status iOS can report has to land on one of them.
+    @Test func everyAuthorizationStatusMapsToTheServersWord() {
+        #expect(PushStateReport.permission(for: .authorized) == "granted")
+        #expect(PushStateReport.permission(for: .denied) == "denied")
+        #expect(PushStateReport.permission(for: .notDetermined) == "not_determined")
+        #expect(PushStateReport.permission(for: .provisional) == "provisional")
+        #expect(PushStateReport.permission(for: .ephemeral) == "granted")
+    }
+
+    /// Permission is asked at launch, which can come before the first
+    /// pairing: what was found then is sent once there is a box to send it to.
+    @Test @MainActor func aStateFoundBeforePairingIsSentOncePaired() async {
+        var token: String?
+        var sent: [(PushStateReport, String)] = []
+        let reporter = PushStateReporter(deviceToken: { token }, send: { sent.append(($0, $1)) })
+        let refused = PushStateReport(permission: "denied", subscribed: false, error: nil)
+
+        await reporter.update(refused)
+        #expect(sent.isEmpty)
+
+        token = "tok"
+        await reporter.flush()
+        #expect(sent.count == 1)
+        #expect(sent.first?.0 == refused)
+        #expect(sent.first?.1 == "tok")
+    }
+
+    /// The usual path: the phone is already paired, so each report goes out
+    /// as soon as it is made.
+    @Test @MainActor func aStateFoundWhilePairedIsSentAtOnce() async {
+        var sent: [(PushStateReport, String)] = []
+        let reporter = PushStateReporter(deviceToken: { "tok" }, send: { sent.append(($0, $1)) })
+        let registered = PushStateReport(permission: "granted", subscribed: true, error: nil)
+
+        await reporter.update(registered)
+
+        #expect(sent.count == 1)
+        #expect(sent.first?.0 == registered)
+    }
 }

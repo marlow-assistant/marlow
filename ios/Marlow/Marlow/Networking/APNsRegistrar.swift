@@ -78,13 +78,31 @@ final class APNsRegistrar: NSObject, UNUserNotificationCenterDelegate {
     private var latestAPNsToken: String?
     private var client = APIClient()
 
+    /// Tells the box whether this phone can be notified, so `devices.sh` can
+    /// say why one isn't (docs/tasks/push-status.md). Reported at each step
+    /// that can fail: permission, Apple's registration, the box's.
+    private lazy var pushState = PushStateReporter(
+        deviceToken: { KeychainStore.load() },
+        send: { [unowned self] report, token in
+            do {
+                try await self.client.reportPushState(report, deviceToken: token)
+            } catch {
+                print("Marlow: failed to report push state: \(error.localizedDescription)")
+            }
+        }
+    )
+
     func requestAuthorizationAndRegister() {
         UNUserNotificationCenter.current().delegate = self
         registerPermissionCategories()
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
-            guard granted else { return }
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, error in
+            let detail = error.map { "asking for permission failed: \($0.localizedDescription)" }
             Task { @MainActor in
-                UIApplication.shared.registerForRemoteNotifications()
+                if granted {
+                    UIApplication.shared.registerForRemoteNotifications()
+                } else {
+                    await self.reportPushState(subscribed: false, error: detail)
+                }
             }
         }
     }
@@ -97,18 +115,40 @@ final class APNsRegistrar: NSObject, UNUserNotificationCenterDelegate {
 
     func didFailToRegister(error: Error) {
         print("Marlow: APNs registration failed: \(error.localizedDescription)")
+        Task {
+            await reportPushState(subscribed: false, error: "Apple registration failed: \(error.localizedDescription)")
+        }
     }
 
     /// Call again once pairing completes, in case the APNs token arrived first.
+    /// Without an APNs token there is nothing to register, but a refusal found
+    /// before pairing still has to reach the box.
     func syncIfPossible() {
-        guard let apnsToken = latestAPNsToken, let deviceToken = KeychainStore.load() else { return }
+        guard let deviceToken = KeychainStore.load() else { return }
+        guard let apnsToken = latestAPNsToken else {
+            Task { await pushState.flush() }
+            return
+        }
         Task {
             do {
                 try await client.registerAPNsToken(apnsToken, deviceToken: deviceToken)
+                await reportPushState(subscribed: true, error: nil)
             } catch {
                 print("Marlow: failed to register APNs token with server: \(error.localizedDescription)")
+                await reportPushState(
+                    subscribed: false, error: "the box didn't take the token: \(error.localizedDescription)"
+                )
             }
         }
+    }
+
+    /// Permission is read fresh each time: it can be changed in Settings
+    /// between launches without the app being told.
+    private func reportPushState(subscribed: Bool, error: String?) async {
+        let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        await pushState.update(
+            PushStateReport(permission: PushStateReport.permission(for: status), subscribed: subscribed, error: error)
+        )
     }
 
     // MARK: - Permission-request notification (§5)

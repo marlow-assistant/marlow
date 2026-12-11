@@ -1,8 +1,9 @@
 # Push status: why aren't notifications arriving?
 
-**Status:** server and web client built 2026-12-11 (Mike: "server and web
-now"). The iOS half is not started: it waits until an iOS user is far away
-enough to need it (L is on the web app; `marlow-for-l.md`).
+**Status:** built on both clients and the server, 2026-12-11. The iOS
+half is tested in the simulator only: a real APNs token, Apple's
+registration errors and a report reaching a box from a phone were never
+observed.
 
 ## Why
 
@@ -38,11 +39,14 @@ otherwise. With L's phone in another country, nobody can pick it up and look.
 
 Both live on the device's pairing entry and go when it's revoked.
 
+**On iOS** (`PushStateReporter`, `APNsRegistrar`) it reports when
+permission is refused, when Apple's registration fails (with its error), and
+once the box has taken the APNs token or refused it. A state found before
+the first pairing is held and sent when the phone pairs. Permission is read
+fresh each time, since it can change in Settings between launches.
+
 ## Not done
 
-- **iOS:** report `UNAuthorizationStatus`, whether
-  `registerForRemoteNotifications` succeeded, and its error. The server
-  already accepts `client: "ios"`. An app from before this shows "never
-  reported its push state".
+- An iOS app from before this shows "never reported its push state".
 - A device that is never opened never reports: its state is as old as the
   "said" date shows.

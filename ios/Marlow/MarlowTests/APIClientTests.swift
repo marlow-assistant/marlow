@@ -214,6 +214,25 @@ struct APIClientTests {
         #expect(request.httpMethod == "GET")
     }
 
+    /// The box's words, with `error` sent as null rather than left out when
+    /// there is none (docs/tasks/push-status.md).
+    @Test func pushStateIsReportedInTheServersShape() async throws {
+        StubURLProtocol.respond(json: #"{"ok": true}"#)
+
+        try await makeClient().reportPushState(
+            PushStateReport(permission: "denied", subscribed: false, error: nil), deviceToken: "tok"
+        )
+
+        let request = try #require(StubURLProtocol.lastRequest)
+        #expect(request.url?.path == "/v1/device/push-state")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer tok")
+        let body = try #require(StubURLProtocol.lastBodyJSON)
+        #expect(body["client"] as? String == "ios")
+        #expect(body["permission"] as? String == "denied")
+        #expect(body["subscribed"] as? Bool == false)
+        #expect(body.keys.contains("error") && body["error"] is NSNull)
+    }
+
     // MARK: - 401: the token is gone
 
     @Test func aRevokedTokenIsReportedWithTheTokenItCarried() async throws {

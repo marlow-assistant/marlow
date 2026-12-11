@@ -237,7 +237,7 @@
       "date": "2026-12-11",
       "part": "server",
       "category": "data",
-      "text": "Marlow now keeps a note of whether each of your devices can get its notifications, and how the last one sent to it went, so whoever looks after your Marlow can see why notifications aren't arriving. The web app sends that note each time you open it. It stays on the computer Marlow runs on and holds no message content."
+      "text": "Marlow now keeps a note of whether each of your devices can get its notifications, and how the last one sent to it went, so whoever looks after your Marlow can see why notifications aren't arriving. The app sends that note each time you open it. It stays on the computer Marlow runs on and holds no message content."
     }
   ]
 }

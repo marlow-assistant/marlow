@@ -136,7 +136,7 @@ def real_admin_server(monkeypatch, short_dir):
 
 def test_the_admin_listener_issues_invites(real_admin_server) -> None:
     reply = post_json(real_admin_server, "/internal/admin/invite", {"device_name": "t"}, timeout=5)
-    assert set(reply) == {"invite"}
+    assert set(reply) == {"invite", "port"}
 
 
 def test_the_internal_listener_issues_no_invites(real_internal_server) -> None:

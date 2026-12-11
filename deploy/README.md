@@ -741,8 +741,11 @@ Run it as the instance's user (`sudo -u marlow ...`): it asks the admin
 endpoint on that user's owner-only admin socket (`MARLOW_ADMIN_SOCKET`, default
 `~/.marlow/admin/admin.sock`) and prints a single-use pairing link, valid for 10
 minutes, and a QR code of it (the box's own tailnet name from `tailscale status`,
-overridable via `MARLOW_TAILNET_NAME` and `MARLOW_PUBLIC_PORT`; a placeholder if
-neither answers). The invite rides in the link's `#fragment`, which a browser never
+and the port the server reports with the invite, overridable via
+`MARLOW_TAILNET_NAME` and `MARLOW_PUBLIC_PORT`; a placeholder if neither
+answers). A first QR, of the plain address, is for installing the iPhone
+home-screen app before it pairs: that app keeps its own storage, apart from
+Safari's. The invite rides in the link's `#fragment`, which a browser never
 sends. It fails with a message if the server is not running.
 
 The admin socket is not the internal one on purpose. A turn can connect to the

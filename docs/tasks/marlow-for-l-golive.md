@@ -68,7 +68,12 @@ systemctl show marlow-server@l -p Environment
 sudo -iu l bash -c 'cd ~ && ~/.local/bin/claude -p --strict-mcp-config "Use ToolSearch to find every tool whose name starts with mcp__claude_ai. Reply with only the exact names, or NONE." </dev/null'
 ```
 
-From Mike's paired browser: ask the weather, add a to-do. Both should work.
+That runs the CLI by hand with the flag; it proves the flag hides the
+connectors, not that the server passes it. For that, pair Mike's browser to
+L's instance (`sudo -u l ~l/marlow-server/deploy/pair-device.sh "Mike"`)
+and ask Marlow: "Do you have any tools whose names start with
+mcp__claude_ai?" Expect none. Then ask the weather and add a to-do: both
+should work, since Marlow's own tools still load.
 
 **Push contact address.** Apple's push service refuses every web push from a
 box without a real `mailto:` (Mike's box, 2026-10-25), and L's iPhone uses
@@ -105,9 +110,17 @@ service, which doesn't need the tunnel.
 sudo -u l ~l/marlow-server/deploy/pair-device.sh "L's phone"
 ```
 
-It prints a one-use link and a QR, valid 10 minutes. She opens it on her
-phone, adds the page to her home screen, opens it from there (push on an
-iPhone only works from the home-screen app), and allows notifications.
+It prints two QR codes and a one-use link, valid 10 minutes. The order
+matters on an iPhone: the home-screen app keeps its own storage, apart from
+Safari's, so pairing in Safari leaves the installed app unpaired with the
+invite spent. Push on an iPhone only works from the home-screen app.
+
+1. She scans the first code (the plain address) with the camera, opens it
+   in Safari, then Share, Add to Home Screen.
+2. She opens Marlow from the home screen, taps **Scan QR code**, and scans
+   the second. Remotely: message her the link and she pastes it into the
+   app's pairing field.
+3. She allows notifications when asked.
 
 Check push from the box, then send her a message that needs a reply and
 lock her phone:
@@ -221,8 +234,8 @@ in her Gmail Drafts, threaded, not sent).
 - Clients: Create client, type **Desktop app**. Download the JSON.
 
 ```sh
-scp client_secret_*.json marlow:/tmp/gclient.json
-ssh marlow 'sudo install -o l -m 600 /tmp/gclient.json ~l/gclient.json && rm /tmp/gclient.json'
+scp client_secret_*.json marlow:gclient.json
+ssh -t marlow 'sudo install -o l -m 600 gclient.json ~l/gclient.json && rm gclient.json'
 sudo -iu l bash -c 'cd ~/marlow-server && ~/.venvs/marlow-server/bin/python -m server.gcal client ~/gclient.json && rm ~/gclient.json'
 ```
 
@@ -245,10 +258,9 @@ Calendar), then move it, then delete it.
 
 ## 7. Before leaving
 
-- Voice on her iPhone: the web app's dictation (the box transcribes) and
-  voice mode have never been used on an iPhone through Marlow. Try one
-  dictated message and one voice-mode exchange; note how fast and how
-  accurate (`docs/tasks/voice-mode-android.md`).
+- Voice on her iPhone: try one dictated message (the box transcribes) and
+  one voice-mode exchange from the home-screen app; note how fast and how
+  accurate on her phone (`docs/tasks/voice-mode-android.md`).
 - Ask Marlow for a morning brief now and check it covers her mail and
   calendar and doesn't mention Gmail connectors.
 - Check her schedules in Settings: Your day (when she wakes and sleeps, in

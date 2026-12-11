@@ -1296,8 +1296,12 @@ class IssueInviteRequest(BaseModel):
 
 
 @admin_app.post("/internal/admin/invite")
-def issue_invite(body: IssueInviteRequest) -> dict[str, str]:
-    return {"invite": pairing_store.issue_invite(body.device_name)}
+def issue_invite(body: IssueInviteRequest) -> dict[str, str | int]:
+    # The port rides along because deploy/pair-device.sh runs over SSH, where
+    # the unit's MARLOW_PUBLIC_PORT isn't set: it printed the first instance's
+    # 8443 for every instance (found checking a second instance's runbook,
+    # 2026-12-11).
+    return {"invite": pairing_store.issue_invite(body.device_name), "port": settings.public_port}
 
 
 @admin_app.get("/internal/admin/devices")

@@ -24,7 +24,8 @@ Tags: *not started*, *specced* (ready for an implementor), *in progress*,
   first one or two friends. *in progress*
 - **Marlow for L** (`marlow-for-l.md`): a third instance with three mail
   accounts, Google calendars, and read-only WhatsApp and Messenger. Mail,
-  chats and calendar tools are on main; box setup next. *in progress*
+  chats and calendar tools are on main; go-live runbook in
+  `marlow-for-l-golive.md`. *in progress*
 - **Onboarding without account connectors** (`marlow-for-l.md`): first-run
   setup still tells the user to connect Gmail and Calendar in their Claude
   account, which is wrong where our own mail and calendar tools stand in.

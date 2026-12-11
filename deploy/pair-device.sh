@@ -17,7 +17,6 @@ set -euo pipefail
 
 DEVICE_NAME="${1:-web browser}"
 ADMIN_SOCKET="${MARLOW_ADMIN_SOCKET:-$HOME/.marlow/admin/admin.sock}"
-PUBLIC_PORT="${MARLOW_PUBLIC_PORT:-8443}"
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 # This box's own tailnet name (MARLOW_TAILNET_NAME, else Tailscale itself). No
@@ -41,13 +40,27 @@ if ! RESPONSE="$(curl -sf --max-time 10 -X POST --unix-socket "$ADMIN_SOCKET" \
 fi
 
 INVITE="$(printf '%s' "$RESPONSE" | python3 -c 'import json,sys; print(json.load(sys.stdin)["invite"])')"
-LINK="https://$TAILNET_NAME:$PUBLIC_PORT/#pair=$INVITE"
+# The port from the server itself: over SSH the unit's MARLOW_PUBLIC_PORT isn't
+# in this environment, and the old 8443 default sent a second instance's link to
+# the first instance (2026-12-11). An older server sends no port: 8443 then.
+PUBLIC_PORT="${MARLOW_PUBLIC_PORT:-$(printf '%s' "$RESPONSE" | python3 -c 'import json,sys; p=json.load(sys.stdin).get("port"); print(p if isinstance(p, int) else 8443)')}"
+ADDRESS="https://$TAILNET_NAME:$PUBLIC_PORT/"
+LINK="$ADDRESS#pair=$INVITE"
 
 echo
 # A QR needs a real name (one of the placeholder is worse than none) and
 # qrencode, which install.sh installs but a box from before it may lack.
+# Two codes. An iPhone's home-screen web app keeps its own storage, apart from
+# Safari's, so pairing in Safari leaves the installed app unpaired with the
+# invite spent: it installs from the plain address first, then scans the
+# second code from inside the app (2026-12-11).
 if [[ "$TAILNET_NAME" != "<"* ]] && command -v qrencode >/dev/null; then
-    echo "    Scan this with your phone's camera (Android), or in the Marlow app (iPhone):"
+    echo "    1. iPhone without the app yet: scan this with the camera, open it in Safari,"
+    echo "       then Share, Add to Home Screen, and open Marlow from the home screen:"
+    qrencode -t ansiutf8 -m 2 "$ADDRESS"
+    echo
+    echo "    2. Pair: in the Marlow app, tap Scan QR code and scan this"
+    echo "       (Android: scan it with the camera):"
     qrencode -t ansiutf8 -m 2 "$LINK"
     echo
 fi

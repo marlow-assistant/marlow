@@ -43,6 +43,16 @@ def test_prints_the_link_with_the_invite_in_the_fragment(stub) -> None:
     assert body == {"device_name": "web browser"}
 
 
+def test_the_link_uses_the_port_the_server_reports(stub, internal_stub) -> None:
+    """Run over SSH, the unit's MARLOW_PUBLIC_PORT isn't in the environment, so
+    a second instance's link pointed at the first instance's 8443."""
+    sock, _ = stub
+    internal_stub.reply = (200, {"invite": "SECRET-INVITE", "port": 8445})
+    r = _run(sock)
+    assert r.returncode == 0, r.stderr
+    assert "https://box.example.ts.net:8445/#pair=SECRET-INVITE" in r.stdout
+
+
 def test_the_invite_is_never_in_a_query_string(stub) -> None:
     """A query string would reach the access logs and the Funnel path."""
     sock, _ = stub
@@ -92,6 +102,19 @@ def test_prints_a_qr_code_of_the_url_when_qrencode_is_there(stub, tmp_path) -> N
     assert "QR:-t ansiutf8 -m 2 https://box.example.ts.net:8443/#pair=SECRET-INVITE" in r.stdout
 
 
+def test_an_install_qr_without_the_invite_comes_first(stub, tmp_path) -> None:
+    """An iPhone's home-screen app keeps its own storage, apart from Safari's,
+    so it must be installed before it pairs: a first code opens the plain
+    address to add it from, and the app then scans the second. Typing the
+    long address by hand was the complaint (2026-12-11)."""
+    sock, _ = stub
+    r = _run(sock, path=_fake_qrencode(tmp_path))
+    assert r.returncode == 0, r.stderr
+    codes = [line.split()[-1] for line in r.stdout.splitlines() if line.startswith("QR:")]
+    assert codes == ["https://box.example.ts.net:8443/", "https://box.example.ts.net:8443/#pair=SECRET-INVITE"]
+    assert "Add to Home Screen" in r.stdout
+
+
 def test_no_qr_code_of_the_placeholder(stub, tmp_path) -> None:
     sock, _ = stub
     path = _fake_qrencode(tmp_path)
@@ -109,4 +132,4 @@ def test_no_qrencode_is_not_an_error(stub, tmp_path) -> None:
     r = _run(sock, path=env_path)
     assert r.returncode == 0, r.stderr
     assert "#pair=SECRET-INVITE" in r.stdout
-    assert "Scan this" not in r.stdout
+    assert "Add to Home Screen" not in r.stdout

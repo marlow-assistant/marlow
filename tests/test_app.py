@@ -105,6 +105,17 @@ def _eventually(condition, what: str, timeout: float = 5.0) -> None:
     raise AssertionError(f"timed out waiting for {what}")
 
 
+def test_an_invite_comes_with_the_instance_port(monkeypatch):
+    """pair-device.sh runs over SSH, where the unit's MARLOW_PUBLIC_PORT isn't
+    set, so it printed the first instance's 8443 for every instance: a second
+    instance's link opened the wrong server. The server knows its own port."""
+    monkeypatch.setattr(app_module, "settings", replace(settings, public_port=8445))
+    with TestClient(admin_app) as admin_client:
+        reply = admin_client.post("/internal/admin/invite", json={"device_name": "d"}).json()
+    assert reply.get("port") == 8445
+    assert reply["invite"]
+
+
 def test_full_pairing_and_message_round_trip():
     with TestClient(public_app) as client, TestClient(admin_app) as admin_client:
         invite_resp = admin_client.post("/internal/admin/invite", json={"device_name": "e2e-device"})

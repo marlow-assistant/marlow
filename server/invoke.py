@@ -52,7 +52,7 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import urlsplit
 
-from server import active_turn, mail, onboarding
+from server import active_turn, mail, messaging, onboarding
 from server.attachments import OTHER_LABEL, FileAttachment, human_size
 from server.boundaries import (
     SECRET_PATHS,
@@ -1211,6 +1211,21 @@ def weather_mcp_config(onboarding_steps: list[dict[str, str]] | None = None) -> 
             "args": [
                 "-I",
                 str(Path(__file__).resolve().with_name("mail_mcp.py")),
+                "--socket",
+                str(settings.internal_socket_path),
+            ],
+            "alwaysLoad": True,
+        }
+    # Read-only WhatsApp and Messenger through a Beeper Server
+    # (server/chats_mcp.py), only where one is set up. The same shape as mail:
+    # the relay gets the socket, the token stays in the hidden data dir.
+    if messaging.config_path().exists():
+        servers["chats"] = {
+            "type": "stdio",
+            "command": sys.executable,
+            "args": [
+                "-I",
+                str(Path(__file__).resolve().with_name("chats_mcp.py")),
                 "--socket",
                 str(settings.internal_socket_path),
             ],

@@ -875,6 +875,14 @@ VETTED_PATHLESS_TOOLS: frozenset[str] = frozenset({
     # nothing on it sends.
     "mcp__mail__mail_accounts",
     "mcp__mail__mail_search",
+    # Read-only WhatsApp and Messenger (server/chats_mcp.py). All three are
+    # vetted, unlike mail_read: a chat message is the same short text the
+    # list's preview and search already show, not a long body with links and
+    # attachments, and there is no tool here that writes anything. A
+    # scheduled summary of what came in can read them.
+    "mcp__chats__chats_list",
+    "mcp__chats__chats_read",
+    "mcp__chats__chats_search",
 })
 
 

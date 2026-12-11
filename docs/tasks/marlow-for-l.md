@@ -1,7 +1,8 @@
 # Marlow for L: a third instance, with messaging
 
-**Status: designing.** The Beeper Server trial on the install-trial VM went
-well (2026-12-10, below). Nothing is built. "L" is a code name for a family
+**Status: building.** The mail tools are on main, and the read-only chats
+tools are built (2026-12-11); neither has run on the box yet. The Beeper
+Server trial on the install-trial VM went well (2026-12-10, below). "L" is a code name for a family
 member of Mike's in the UK; the repo names no one else.
 
 ## What L wants
@@ -131,16 +132,51 @@ and the CLI's `--read-only` flag is enforced by the client that sets it. So:
 - Port 23373 is reachable by every user on the box. Without the token it is
   useless, which is why the token is the thing to guard.
 
+**Built 2026-12-11, against Beeper's published API and a fake server; not
+yet run against a real one.** `server/messaging.py` answers three tools
+through the relay `server/chats_mcp.py` (which shares `server/mcp_relay.py`
+with the mail relay):
+
+- `chats_list`: recent chats, most recent first, with network, title,
+  unread count and the last message; `unread_only`, `network`, `limit`.
+- `chats_read`: one chat's recent messages, oldest first. The chat id is
+  checked against Beeper's `!opaque:server` shape and %-quoted into the path.
+- `chats_search`: Beeper's message search, each hit naming its chat.
+- **Reads only, in the client too:** it issues GETs to three paths
+  (`/v1/chats`, `/v1/chats/<id>/messages`, `/v1/messages/search`) and
+  refuses any other, so send, edit, mark-read and `POST /v1/focus` are out
+  of reach whatever the arguments.
+- **Vetted, all three** (Mike to confirm): unlike `mail_read`, a chat
+  message is the same short text the list and search already show, and
+  nothing here writes. A scheduled summary can read chats.
+- **Token** in `~/.marlow/data/beeper.json` (0600), the data dir every
+  turn's sandbox hides; `setup` checks it against the server before saving
+  and accepts only a loopback URL. The server is added to a turn only where
+  that file exists.
+- **To try on the box**: the token is created in Beeper's settings
+  (Integrations, Approved connections), or by the CLI's own login. Then, as
+  `l`:
+
+  ```bash
+  sudo -iu l bash -c 'cd ~/marlow-server && ~/.venvs/marlow-server/bin/python -m server.messaging setup'
+  ```
+
+  Unverified until then: field names on real chats (`network` strings,
+  `preview`, `phoneNumber` on a WhatsApp participant), and whether the
+  messages endpoint's default page is enough without a `limit`.
+
 ### "Switch to WhatsApp / Messenger"
 
 A chip on a Marlow reply that opens the native app at the right chat, in
 **both clients**.
 
-- WhatsApp single chats: `https://wa.me/<number>`. Participant ids are
-  opaque hashes, but contacts carry `phoneNumber`; the server joins a chat's
-  participant to its contact. Unverified that the ids match.
-- Messenger: `https://m.me/<id>`, from the numeric Facebook id the bridge
-  reports.
+- WhatsApp single chats: `https://wa.me/<number>`. `chats_list` already
+  gives one, from the other participant's `phoneNumber`, which Beeper's API
+  documents on a chat's participants (unverified on a real chat; the trial
+  saw it on contacts). No number, no link.
+- Messenger: `https://m.me/<id>` would need a Facebook id, and Beeper's API
+  documents none (2026-12-11). Open the app and name the chat, as for a
+  group, unless the box shows one.
 - Groups (WhatsApp has no group deep link): open the app and name the chat.
 - The server sends structure (network, a link or none, the chat's title);
   the clients word and draw it.
@@ -197,6 +233,6 @@ updates after that, which means production APNs for her instance.
 2. IMAP MCP and iCal calendar; morning brief over her three accounts.
 3. Beeper Server as its own user on the box; L links WhatsApp, then
    Messenger. Watch the Facebook session for a week.
-4. Read-only messaging MCP.
+4. Read-only messaging MCP (built, not yet on the box).
 5. The switch-to chip, both clients.
 6. Push-state visibility; then iOS.

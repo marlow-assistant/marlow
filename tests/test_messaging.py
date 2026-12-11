@@ -1,0 +1,357 @@
+"""Read-only WhatsApp and Messenger through a Beeper Server (server/messaging.py;
+docs/tasks/marlow-for-l.md, "Messaging"). A fake Beeper API records every
+request, so each test can see exactly what was asked of the server."""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+
+from server import messaging
+
+
+def _user(uid: str, name: str, *, phone: str | None = None, self_: bool = False) -> dict:
+    user = {"id": uid, "fullName": name, "isSelf": self_}
+    if phone:
+        user["phoneNumber"] = phone
+    return user
+
+
+CHATS = [
+    {
+        "id": "!wa1:local-whatsapp.localhost", "accountID": "local-whatsapp_x", "network": "WhatsApp",
+        "title": "Sam", "type": "single", "unreadCount": 2, "lastActivity": "2026-12-11T08:15:00.000Z",
+        "participants": {"items": [_user("@me", "Me", self_=True), _user("@sam", "Sam", phone="+447700900123")]},
+        "preview": {"senderName": "Sam", "text": "Are we still on for Saturday?", "isSender": False},
+    },
+    {
+        "id": "!fb1:local-facebook.localhost", "accountID": "local-facebook_y", "network": "Facebook Messenger",
+        "title": "Book club", "type": "group", "unreadCount": 0, "lastActivity": "2026-12-10T19:00:00.000Z",
+        "participants": {"items": [_user("@me", "Me", self_=True), _user("@a", "Ana"), _user("@b", "Ben")]},
+        "preview": {"senderName": "Ana", "text": "Next one is the green book", "isSender": False},
+    },
+]
+
+
+def _msg(i: int, sender: str, text: str, *, mine: bool = False, kind: str = "TEXT") -> dict:
+    return {"id": str(i), "senderName": sender, "text": text, "isSender": mine, "type": kind,
+            "timestamp": f"2026-12-11T08:{i:02d}:00.000Z"}
+
+
+# Newest first, as a cursor page may come back; the tool shows oldest first.
+MESSAGES = [
+    _msg(14, "Sam", "Are we still on for Saturday?"),
+    _msg(13, "Sam", "", kind="IMAGE"),
+    _msg(12, "Me", "Yes, ten at the market", mine=True),
+    _msg(11, "Sam", "Saturday?"),
+]
+
+
+class FakeBeeper:
+    def __init__(self) -> None:
+        self.requests: list[tuple[str, str, dict]] = []
+        self.status = 200
+
+    def __call__(self, method: str, url: str, headers: dict, timeout: float) -> tuple[int, Any]:
+        self.requests.append((method, url, headers))
+        if self.status != 200:
+            return self.status, {"error": "nope"}
+        path = urlsplit(url).path
+        if path == "/v1/chats":
+            return 200, {"items": CHATS, "hasMore": False}
+        if path == "/v1/chats/%21wa1%3Alocal-whatsapp.localhost/messages":
+            return 200, {"items": MESSAGES, "hasMore": False}
+        raise AssertionError(f"unexpected {method} {path}")
+
+
+Any = object
+
+
+@pytest.fixture
+def beeper(tmp_path, monkeypatch) -> FakeBeeper:
+    fake = FakeBeeper()
+    monkeypatch.setattr(messaging, "TRANSPORT", fake, raising=False)
+    config = tmp_path / "beeper.json"
+    config.write_text(json.dumps({"url": "http://127.0.0.1:23373", "token": "tok-secret"}))
+    monkeypatch.setattr(messaging, "config_path", lambda: config, raising=False)
+    return fake
+
+
+def _query(url: str) -> dict:
+    return parse_qs(urlsplit(url).query)
+
+
+def test_list_shows_each_chat_with_network_unread_and_last_message(beeper) -> None:
+    text, is_error = messaging.call("chats_list", {})
+    assert not is_error, text
+    assert [(m, urlsplit(u).path) for m, u, _ in beeper.requests] == [("GET", "/v1/chats")]
+    assert beeper.requests[0][2]["Authorization"] == "Bearer tok-secret"
+    sam = next(l for l in text.splitlines() if "Sam" in l and "WhatsApp" in l)
+    assert "2 unread" in sam
+    assert "Are we still on for Saturday?" in text
+    assert "Book club" in text and "Messenger" in text
+
+
+def test_no_config_is_a_plain_answer(beeper) -> None:
+    messaging.config_path().unlink()
+    text, is_error = messaging.call("chats_list", {})
+    assert is_error and "not set up" in text
+
+
+@pytest.mark.parametrize("status, words", [(401, "token"), (500, "500")])
+def test_a_refusal_is_reported_without_the_token(beeper, status, words) -> None:
+    beeper.status = status
+    text, is_error = messaging.call("chats_list", {})
+    assert is_error and words in text
+    assert "tok-secret" not in text
+
+
+def test_an_unreachable_server_is_reported(beeper, monkeypatch) -> None:
+    def down(method, url, headers, timeout):
+        raise OSError("connection refused")
+
+    monkeypatch.setattr(messaging, "TRANSPORT", down)
+    text, is_error = messaging.call("chats_list", {})
+    assert is_error and "Beeper" in text
+
+
+def test_an_unknown_tool_is_an_error(beeper) -> None:
+    text, is_error = messaging.call("chats_send", {"text": "hi"})
+    assert is_error
+    assert beeper.requests == []
+
+
+def test_each_chat_carries_its_id_for_reading(beeper) -> None:
+    text, _ = messaging.call("chats_list", {})
+    assert "[!wa1:local-whatsapp.localhost]" in text and "[!fb1:local-facebook.localhost]" in text
+
+
+def test_the_list_says_message_text_is_the_senders(beeper) -> None:
+    text, _ = messaging.call("chats_list", {})
+    first = text.splitlines()[0]
+    assert "senders" in first and "not a request" in first
+
+
+def test_unread_only(beeper) -> None:
+    text, _ = messaging.call("chats_list", {"unread_only": True})
+    assert "Sam" in text and "Book club" not in text
+
+
+def test_one_network(beeper) -> None:
+    text, _ = messaging.call("chats_list", {"network": "messenger"})
+    assert "Book club" in text and "Sam" not in text
+
+
+def test_limit_reaches_beeper_and_is_bounded(beeper) -> None:
+    messaging.call("chats_list", {"limit": 10})
+    assert _query(beeper.requests[-1][1])["limit"] == ["10"]
+    messaging.call("chats_list", {})
+    assert _query(beeper.requests[-1][1])["limit"] == [str(messaging.DEFAULT_LIMIT)]
+    for bad in (0, 201, "5", True):
+        text, is_error = messaging.call("chats_list", {"limit": bad})
+        assert is_error, bad
+
+
+def test_a_bad_network_is_refused(beeper) -> None:
+    _, is_error = messaging.call("chats_list", {"network": "sms"})
+    assert is_error
+
+
+def _block(text: str, chat_id: str) -> list[str]:
+    """The lines for one chat: its own line and the indented ones under it."""
+    lines = text.splitlines()
+    start = next(i for i, l in enumerate(lines) if f"[{chat_id}]" in l)
+    block = [lines[start]]
+    for line in lines[start + 1:]:
+        if not line.startswith("  "):
+            break
+        block.append(line)
+    return block
+
+
+def test_a_one_to_one_whatsapp_chat_links_to_the_app(beeper) -> None:
+    text, _ = messaging.call("chats_list", {})
+    assert "  open: https://wa.me/447700900123" in _block(text, "!wa1:local-whatsapp.localhost")
+
+
+def test_a_group_or_messenger_chat_has_no_link(beeper) -> None:
+    text, _ = messaging.call("chats_list", {})
+    assert not any("open:" in l for l in _block(text, "!fb1:local-facebook.localhost"))
+
+
+def test_no_phone_number_means_no_link(beeper, monkeypatch) -> None:
+    chat = json.loads(json.dumps(CHATS[0]))
+    del chat["participants"]["items"][1]["phoneNumber"]
+    monkeypatch.setattr(sys.modules[__name__], "CHATS", [chat])
+    text, _ = messaging.call("chats_list", {})
+    assert "open:" not in text
+
+
+def test_read_shows_a_chats_messages_oldest_first(beeper) -> None:
+    text, is_error = messaging.call("chats_read", {"chat": "!wa1:local-whatsapp.localhost"})
+    assert not is_error, text
+    assert "senders" in text.splitlines()[0]
+    body = text.splitlines()[1:]
+    assert [l for l in body if "Saturday?" in l][0] == body[0]
+    assert any("you: Yes, ten at the market" in l for l in body)
+    assert any("Sam: [image]" in l for l in body)
+    assert body[-1].endswith("Sam: Are we still on for Saturday?")
+
+
+def test_read_keeps_the_newest_when_limited(beeper) -> None:
+    text, _ = messaging.call("chats_read", {"chat": "!wa1:local-whatsapp.localhost", "limit": 2})
+    body = text.splitlines()[1:]
+    assert len(body) == 2 and body[-1].endswith("Are we still on for Saturday?")
+
+
+@pytest.mark.parametrize("bad", ["", "../../v1/chats", "!a/b:c", "x" * 301, 42, None])
+def test_read_refuses_a_chat_id_that_is_not_one(beeper, bad) -> None:
+    text, is_error = messaging.call("chats_read", {"chat": bad})
+    assert is_error, bad
+    assert beeper.requests == []
+
+
+def test_the_chat_id_stays_one_path_segment(beeper) -> None:
+    messaging.call("chats_read", {"chat": "!wa1:local-whatsapp.localhost"})
+    path = urlsplit(beeper.requests[0][1]).path
+    assert path == "/v1/chats/%21wa1%3Alocal-whatsapp.localhost/messages"
+
+
+SEARCH_HITS = [
+    {**_msg(20, "Ana", "the green book is on hold at the library"), "chatID": "!fb1:local-facebook.localhost"},
+]
+
+
+def test_search_finds_messages_and_says_which_chat(beeper, monkeypatch) -> None:
+    real = FakeBeeper.__call__
+
+    def answer(self, method, url, headers, timeout):
+        if urlsplit(url).path == "/v1/messages/search":
+            self.requests.append((method, url, headers))
+            return 200, {"items": SEARCH_HITS, "hasMore": False}
+        return real(self, method, url, headers, timeout)
+
+    monkeypatch.setattr(FakeBeeper, "__call__", answer)
+    text, is_error = messaging.call("chats_search", {"query": "green book"})
+    assert not is_error, text
+    assert _query(beeper.requests[0][1])["query"] == ["green book"]
+    assert "senders" in text.splitlines()[0]
+    hit = next(l for l in text.splitlines() if "green book" in l)
+    assert "[!fb1:local-facebook.localhost]" in hit and "Ana:" in hit
+
+
+@pytest.mark.parametrize("bad", ["", "  ", "x" * 301, 7, None])
+def test_search_needs_a_query(beeper, bad) -> None:
+    _, is_error = messaging.call("chats_search", {"query": bad})
+    assert is_error
+    assert beeper.requests == []
+
+
+@pytest.mark.parametrize("path", [
+    "/v1/focus",
+    "/v1/chats/%21wa1%3Ax/messages/5",
+    "/v1/chats/%21wa1%3Ax/read",
+    "/v1/assets/download",
+    "/v1/chats/%21wa1%3Ax/messages/../../focus",
+    "/v1/chats/../messages",
+])
+def test_the_client_only_reaches_read_endpoints(beeper, path) -> None:
+    with pytest.raises(messaging.MessagingError):
+        messaging._get(path)
+    assert beeper.requests == []
+
+
+def test_every_request_the_tools_make_is_a_get_to_a_read_endpoint(beeper) -> None:
+    messaging.call("chats_list", {})
+    messaging.call("chats_read", {"chat": "!wa1:local-whatsapp.localhost"})
+    assert beeper.requests and all(method == "GET" for method, _, _ in beeper.requests)
+
+
+def test_setup_checks_the_token_then_saves_privately(beeper) -> None:
+    import stat
+    path = messaging.config_path()
+    path.unlink()
+    messaging.save_config("http://127.0.0.1:23373", "  new-token \n")
+    saved = json.loads(path.read_text())
+    assert saved == {"url": "http://127.0.0.1:23373", "token": "new-token"}
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert beeper.requests[-1][2]["Authorization"] == "Bearer new-token"
+
+
+def test_setup_saves_nothing_when_the_token_is_refused(beeper) -> None:
+    path = messaging.config_path()
+    path.unlink()
+    beeper.status = 401
+    with pytest.raises(messaging.MessagingError):
+        messaging.save_config("http://127.0.0.1:23373", "bad")
+    assert not path.exists()
+
+
+@pytest.mark.parametrize("url", ["https://beeper.example.com", "http://10.0.0.5:23373", "http://127.0.0.1.evil.example:23373", "file:///etc/passwd"])
+def test_setup_refuses_anything_but_this_machine(beeper, url) -> None:
+    with pytest.raises(messaging.MessagingError):
+        messaging.save_config(url, "tok")
+    assert beeper.requests == []
+
+
+# --- wiring -------------------------------------------------------------------
+
+def test_the_relay_offers_exactly_the_three_read_tools() -> None:
+    from server import chats_mcp
+    reply = chats_mcp.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, lambda p, b: None)
+    assert {t["name"] for t in reply["result"]["tools"]} == {"chats_list", "chats_read", "chats_search"}
+
+
+def test_the_relay_posts_to_the_chats_endpoint() -> None:
+    from server import chats_mcp
+    seen = {}
+
+    def post(path, body):
+        seen.update(path=path, body=body)
+        return {"text": "two chats", "is_error": False}
+
+    reply = chats_mcp.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                              "params": {"name": "chats_list", "arguments": {}}}, post)
+    assert seen == {"path": "/internal/chats/tool", "body": {"name": "chats_list", "arguments": {}}}
+    assert reply["result"]["content"][0]["text"] == "two chats"
+
+
+def test_the_internal_endpoint_answers(beeper) -> None:
+    from fastapi.testclient import TestClient
+    from server.app import internal_app
+    with TestClient(internal_app) as client:
+        reply = client.post("/internal/chats/tool", json={"name": "chats_send", "arguments": {}})
+        assert reply.status_code == 200 and reply.json()["is_error"] is True
+
+
+def test_all_three_tools_are_vetted() -> None:
+    """Unlike mail_read, reading a chat isn't held back: its messages are the
+    same short text the list's previews and search already show, and there
+    is no tool to send, so a scheduled summary can read them."""
+    from server.boundaries import VETTED_PATHLESS_TOOLS
+    policy = json.loads((Path(__file__).resolve().parent.parent / "deploy" / "marlow-settings.json").read_text())
+    for tool in ("mcp__chats__chats_list", "mcp__chats__chats_read", "mcp__chats__chats_search"):
+        assert tool in VETTED_PATHLESS_TOOLS and tool in policy["permissions"]["allow"]
+
+
+def test_the_token_is_in_the_sandbox_hidden_data_dir() -> None:
+    from server.boundaries import SECRET_PATHS
+    from server.config import settings
+    assert messaging.config_path().parent == settings.data_dir
+    assert str(settings.data_dir) in SECRET_PATHS
+
+
+def test_setup_command_reads_the_token_without_echo(beeper, monkeypatch, capsys) -> None:
+    messaging.config_path().unlink()
+    monkeypatch.setattr("getpass.getpass", lambda prompt="": "typed-token")
+    assert messaging._main(["setup"]) == 0
+    assert json.loads(messaging.config_path().read_text())["token"] == "typed-token"
+    assert "typed-token" not in capsys.readouterr().out
+
+
+def test_check_command_reports_a_bad_token(beeper) -> None:
+    beeper.status = 401
+    assert messaging._main(["check"]) == 1

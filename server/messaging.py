@@ -72,14 +72,13 @@ def _config() -> tuple[str, str]:
 _READ_PATHS = re.compile(r"/v1/chats|/v1/chats/%21[^/]+/messages|/v1/messages/search")
 
 
-def _get(path: str, params: dict | None = None) -> Any:
-    if not _READ_PATHS.fullmatch(path):
-        raise MessagingError(f"not a read endpoint: {path}")
+def _get(path: str, params: dict | None = None) -> list[dict]:
     base, token = _config()
     return _request(base, token, path, params)
 
 
-def _request(base: str, token: str, path: str, params: dict | None) -> Any:
+def _request(base: str, token: str, path: str, params: dict | None) -> list[dict]:
+    """GET one read path; its `items`, each a dict, or a MessagingError."""
     if not _READ_PATHS.fullmatch(path):
         raise MessagingError(f"not a read endpoint: {path}")
     url = base.rstrip("/") + path + (f"?{urlencode(params)}" if params else "")
@@ -87,16 +86,38 @@ def _request(base: str, token: str, path: str, params: dict | None) -> Any:
         status, body = TRANSPORT("GET", url, {"Authorization": f"Bearer {token}"}, TIMEOUT_SECONDS)
     except OSError as e:
         raise MessagingError(f"couldn't reach the Beeper Server ({type(e).__name__})") from None
+    except ValueError:
+        raise MessagingError("the Beeper Server's answer wasn't JSON") from None
     if status == 401:
         raise MessagingError("the Beeper Server refused the token; it may need setting up again")
     if status != 200:
         raise MessagingError(f"the Beeper Server answered {status}")
-    return body
+    items = body.get("items") if isinstance(body, dict) else None
+    if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
+        raise MessagingError("the Beeper Server's answer wasn't the expected shape")
+    return items
+
+
+def _one_line(value: Any) -> str:
+    """A sender-controlled field on one line. Titles, names and message text
+    are written by whoever messaged them; a line break in one could otherwise
+    forge a line of the listing, such as an `open:` link under their chat."""
+    return " ".join(str(value if value is not None else "").split())
 
 
 def _network(chat: dict) -> str:
-    network = str(chat.get("network") or "?")
-    return "Messenger" if "messenger" in network.lower() else network
+    """Beeper's network label, as one of NETWORKS' names where it is one. The
+    exact strings are unconfirmed on a real box, so match loosely."""
+    network = _one_line(chat.get("network")).lower()
+    if "whatsapp" in network:
+        return "WhatsApp"
+    if "messenger" in network or "facebook" in network:
+        return "Messenger"
+    return _one_line(chat.get("network")) or "?"
+
+
+def _when(message: dict) -> str:
+    return _one_line(message.get("timestamp"))[:16]
 
 
 def _open_link(chat: dict) -> str | None:
@@ -125,13 +146,14 @@ def _tool_list(args: dict) -> str:
     if network is not None and network not in NETWORKS:
         raise MessagingError(f"network must be one of {', '.join(NETWORKS)}")
     lines = [UNTRUSTED_NOTE]
-    for chat in _get("/v1/chats", {"limit": limit})["items"]:
+    for chat in _get("/v1/chats", {"limit": limit}):
         if network is not None and _network(chat) != NETWORKS[network]:
             continue
         if args.get("unread_only") and not chat.get("unreadCount"):
             continue
-        line = f"- [{chat.get('id')}] {_network(chat)} | {chat.get('title')} | {chat.get('type')}"
-        if chat.get("unreadCount"):
+        line = (f"- [{_one_line(chat.get('id'))}] {_network(chat)} | {_one_line(chat.get('title'))}"
+                f" | {_one_line(chat.get('type'))}")
+        if isinstance(chat.get("unreadCount"), int) and chat["unreadCount"] > 0:
             line += f" | {chat['unreadCount']} unread"
         lines.append(line)
         link = _open_link(chat)
@@ -144,9 +166,9 @@ def _tool_list(args: dict) -> str:
 
 
 def _describe(message: dict) -> str:
-    who = "you" if message.get("isSender") else (message.get("senderName") or "?")
-    text = message.get("text") or ""
-    kind = str(message.get("type") or "TEXT")
+    who = "you" if message.get("isSender") is True else (_one_line(message.get("senderName")) or "?")
+    text = _one_line(message.get("text"))
+    kind = _one_line(message.get("type")) or "TEXT"
     if not text and kind != "TEXT":
         text = f"[{kind.lower()}]"
     return f"{who}: {text}"
@@ -157,9 +179,9 @@ def _tool_read(args: dict) -> str:
     if not isinstance(chat, str) or not _CHAT_ID.fullmatch(chat):
         raise MessagingError("chat must be an id chats_list gave, like !abc:server")
     limit = _limit(args, DEFAULT_MESSAGES, MAX_MESSAGES)
-    items = _get(f"/v1/chats/{quote(chat, safe='')}/messages")["items"]
-    newest = sorted(items, key=lambda m: str(m.get("timestamp") or ""))[-limit:]
-    return "\n".join([UNTRUSTED_NOTE] + [f"- {m.get('timestamp', '')[:16]} {_describe(m)}" for m in newest])
+    items = _get(f"/v1/chats/{quote(chat, safe='')}/messages")
+    newest = sorted(items, key=_when)[-limit:]
+    return "\n".join([UNTRUSTED_NOTE] + [f"- {_when(m)} {_describe(m)}" for m in newest])
 
 
 def _tool_search(args: dict) -> str:
@@ -167,10 +189,10 @@ def _tool_search(args: dict) -> str:
     if not isinstance(query, str) or not query.strip() or len(query) > MAX_QUERY_CHARS:
         raise MessagingError(f"query must be words to look for, at most {MAX_QUERY_CHARS} characters")
     limit = _limit(args, DEFAULT_MESSAGES, MAX_MESSAGES)
-    hits = _get("/v1/messages/search", {"query": query.strip(), "limit": limit})["items"]
+    hits = _get("/v1/messages/search", {"query": query.strip(), "limit": limit})
     lines = [UNTRUSTED_NOTE]
     for m in hits:
-        lines.append(f"- [{m.get('chatID')}] {str(m.get('timestamp') or '')[:16]} {_describe(m)}")
+        lines.append(f"- [{_one_line(m.get('chatID'))}] {_when(m)} {_describe(m)}")
     return "\n".join(lines if hits else lines + ["nothing found"])
 
 

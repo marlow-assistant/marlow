@@ -31,7 +31,8 @@ otherwise. With L's phone in another country, nobody can pick it up and look.
   (`last_push`: channel, ok, a few words of detail, when): delivered;
   refused with the status (and, for Apple's 403 under the placeholder
   contact, the fix); gone (the device must register again); timed out;
-  failed with the exception's kind.
+  failed with the exception's kind; or skipped because the web app was on
+  screen.
 - **`deploy/devices.sh`** shows both under each device, plus which
   channels it has registered (never the token or endpoint).
 

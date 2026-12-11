@@ -160,3 +160,14 @@ def test_pairing_store_tokens_are_untouched(paired_device_token):
     before = pairing_store.all_device_tokens()
     presence.mark_on_screen(paired_device_token)
     assert pairing_store.all_device_tokens() == before
+
+
+def test_a_skip_is_recorded_so_push_status_isnt_left_on_an_old_outcome(paired_device_token, sender):
+    """docs/tasks/push-status.md: devices.sh would otherwise keep showing the
+    last real send, perhaps a failure hours old."""
+    _register(paired_device_token, APPLE)
+    pairing_store.record_push(paired_device_token, "web", False, "refused (500)")
+    presence.mark_on_screen(paired_device_token)
+    asyncio.run(_dispatch_while(paired_device_token, _turn_ready(), mark_after=0.05))
+    last = pairing_store._tokens[paired_device_token]["last_push"]
+    assert (last["ok"], last["detail"]) == (True, "skipped: the app was on screen")

@@ -33,10 +33,10 @@ is live and its findings are folded back.
 ## 0. Where things stand (check first)
 
 - Merged on main: mail (IMAP), chats (Beeper), calendar (Google), the
-  approval-card fix. **Open:** #35 (per-instance strict mode) and push
-  status (branch `push-status`). Merge both before the deploy (ask Mike),
+  approval-card fix. **Open:** per-instance strict mode (branch
+  `instance-strict-mcp`) and push status (branch `push-status`). Merge both before the deploy (ask Mike),
   so one deploy of main carries everything.
-- L's instance was last deployed from the deny-list branch (#34, closed),
+- L's instance was last deployed from the deny-list branch (closed unmerged),
   and may have a `policy-deny.json`. Its server may be stopped, with the
   watchdog moved aside. Check:
 

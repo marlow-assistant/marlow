@@ -349,6 +349,10 @@ async def dispatch_web(device_token: str, payload: PushPayload) -> None:
             return
         if await _web_page_on_screen(device_token, subscription["endpoint"], payload.type):
             logger.info("web push skipped: the page is on screen (device=%s...)", device_token[:8])
+            # Recorded, or devices.sh keeps showing an older send's outcome.
+            await asyncio.to_thread(
+                pairing_store.record_push, device_token, "web", True, "skipped: the app was on screen"
+            )
             return
         data: dict = {"type": payload.type.value, "ref": payload.ref}
         if payload.type in (PushType.NOTIFY, PushType.PERMISSION_REQUEST):

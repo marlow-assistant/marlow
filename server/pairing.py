@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import secrets
 import threading
 import time
@@ -92,7 +93,20 @@ class PairingStore:
         with self._lock:
             settings.ensure_dirs()
             path = settings.device_tokens_path
-            path.write_text(json.dumps(self._tokens, indent=2))
+            # Whole or not at all: a half-written file is refused at the next
+            # start, which unpairs every device, and push status rewrites it
+            # on every push (docs/tasks/push-status.md). Created 0600, so the
+            # tokens are never readable in between.
+            tmp = path.with_name(path.name + ".tmp")
+            tmp.unlink(missing_ok=True)
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            try:
+                with os.fdopen(fd, "w") as f:
+                    f.write(json.dumps(self._tokens, indent=2))
+                os.replace(tmp, path)
+            except BaseException:
+                tmp.unlink(missing_ok=True)
+                raise
             path.chmod(0o600)
 
     # --- admin side: run over SSH, not exposed over HTTP -------------------

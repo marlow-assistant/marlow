@@ -1253,7 +1253,10 @@ def report_push_state(body: PushStateReport, token: str = Depends(require_device
     launch, read by deploy/devices.sh (docs/tasks/push-status.md)."""
     if body.client not in _PUSH_CLIENTS or body.permission not in _PUSH_PERMISSIONS:
         raise HTTPException(status_code=400, detail="unknown push state")
-    error = " ".join(body.error.split())[:_PUSH_ERROR_CHARS] if body.error else None
+    # Printed in a terminal by devices.sh: no control characters (an escape
+    # sequence could rewrite the admin's screen), one line, short.
+    error = "".join(c if c.isprintable() else " " for c in body.error) if body.error else None
+    error = " ".join(error.split())[:_PUSH_ERROR_CHARS] if error else None
     pairing_store.set_push_state(token, {**body.model_dump(), "error": error})
     return {"ok": True}
 

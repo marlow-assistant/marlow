@@ -82,3 +82,44 @@ def test_the_last_push_shows_in_the_device_list(isolated_pairing_state) -> None:
         pairing_store.record_push(token, "web", False, "refused (403)")
         last = _listed(admin_client, "status-last").get("last_push") or {}
         assert (last.get("channel"), last.get("ok"), last.get("detail")) == ("web", False, "refused (403)")
+
+
+def test_a_save_that_fails_part_way_leaves_the_old_file_whole(isolated_pairing_state, monkeypatch) -> None:
+    """Every push now rewrites the token file, so a crash mid-write must not
+    leave it half written: that unpairs every device at the next start."""
+    import os
+
+    from server.config import settings
+
+    with TestClient(public_app) as client:
+        _, token = _pair(client, "status-atomic")
+    before = settings.device_tokens_path.read_text()
+
+    real_write = type(settings.device_tokens_path).write_text
+
+    def half_then_crash(self, data, *a, **k):
+        real_write(self, data[: len(data) // 2])
+        raise OSError("power cut")
+
+    monkeypatch.setattr(type(settings.device_tokens_path), "write_text", half_then_crash)
+
+    def crash_before_rename(*a, **k):
+        raise OSError("power cut")
+
+    # Either way of writing it: in place (half, then the crash) or beside it
+    # and renamed (the crash before the rename).
+    monkeypatch.setattr(os, "replace", crash_before_rename)
+    with pytest.raises(OSError):
+        pairing_store.record_push(token, "web", True, "delivered")
+    assert settings.device_tokens_path.read_text() == before
+
+
+def test_control_characters_in_an_error_never_reach_the_terminal(isolated_pairing_state) -> None:
+    with TestClient(public_app) as client:
+        headers, token = _pair(client, "status-ctl")
+        client.post("/v1/device/push-state", headers=headers, json={
+            "client": "web", "permission": "granted", "subscribed": False,
+            "error": "AbortError\x1b[2J\x1b]0;x\x07 failed\x7f"})
+        error = pairing_store._tokens[token]["push_state"]["error"]
+        assert not any(ord(c) < 0x20 or ord(c) == 0x7F for c in error)
+        assert error.startswith("AbortError") and error.endswith("failed")

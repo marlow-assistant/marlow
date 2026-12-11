@@ -150,7 +150,12 @@ with the mail relay):
   `chats_search` are vetted and show the start of each message (200
   characters); `chats_read`, a whole chat, asks each time, so a scheduled
   turn never reads one. Anyone can message her, and scheduled turns fetch
-  web pages unasked, so the two grants would compound.
+  web pages unasked, so the two grants would compound. That holds for whole
+  chats only: a short message fits in its 200-character snippet, so a
+  scheduled turn can still see, and fetch out, what list and search return.
+  Mail's list view and the Gmail connector's carry the same risk on main
+  (`_connector_comment`); the fix is the unprompted-WebFetch question across
+  all three, not a chats-only change (/security-review, 2026-12-11).
 - **The token only reaches the Beeper Server.** `setup` pins the uid
   listening on the port (refusing our own) and every request checks it in
   `/proc/net/tcp` first, so whoever grabs the port while Beeper is down

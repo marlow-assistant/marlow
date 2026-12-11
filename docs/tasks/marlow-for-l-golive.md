@@ -144,7 +144,9 @@ our tools (parked fix: `marlow-for-l.md`, "Onboarding"). Tell her plainly:
 ## 4. WhatsApp and Messenger (L present, her phone in hand)
 
 Beeper Server runs as its own user, so the agent can't reach its files or
-token. From the `beeper-cli` 0.6.2 package README (read 2026-12-11; nothing
+token. That user is `beeper-l`, not `beeper`: each instance on this box
+will want its own Beeper Server, user and port (`beeper targets add server
+--port`), and L's keeps the default port. From the `beeper-cli` 0.6.2 package README (read 2026-12-11; nothing
 here has run on a box):
 - It ships a `linux-x64` build.
 - `setup --server --install` installs and starts the server on
@@ -157,13 +159,13 @@ here has run on a box):
   overrides it.
 
 ```sh
-sudo useradd -r -m -d /var/lib/beeper -s /usr/sbin/nologin beeper
+sudo useradd -r -m -d /var/lib/beeper-l -s /usr/sbin/nologin beeper-l
 sudo npm install -g beeper-cli
-sudo loginctl enable-linger beeper
-sudo -u beeper -H bash -l
+sudo loginctl enable-linger beeper-l
+sudo -u beeper-l -H bash -l
 ```
 
-Then, in that shell (as `beeper`):
+Then, in that shell (as `beeper-l`):
 
 ```sh
 beeper setup --server --install --email   # a Beeper account: L's email, then the code sent to it
@@ -189,7 +191,7 @@ sudo -iu l bash -c 'cd ~/marlow-server && ~/.venvs/marlow-server/bin/python -m s
 ```
 
 It asks for the token without echo, checks it, and prints the uid and user
-listening on port 23373. **That must say `beeper`.** Then
+listening on port 23373. **That must say `beeper-l`.** Then
 `... -m server.messaging check`.
 
 Unverified: whether that stored token is long-lived or an OAuth token the

@@ -1,9 +1,10 @@
 # Push status: why aren't notifications arriving?
 
-**Status:** built on both clients and the server, 2026-12-11. The iOS
-half is tested in the simulator only: a real APNs token, Apple's
-registration errors and a report reaching a box from a phone were never
-observed.
+**Status:** built on both clients and the server, 2026-12-11. Seen on
+a box the same day: a desktop browser and an iPhone app each reported
+"allowed, registered", and the box recorded APNs and web pushes as
+delivered. Apple's registration errors and the "box didn't take the token"
+report were never observed on a phone.
 
 ## Why
 

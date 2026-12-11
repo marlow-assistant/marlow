@@ -34,7 +34,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from server import active_turn, activity_log, changes, deny_detail, health, ideas, mail, messaging, onboarding, schedules, todo_tools, transcribe, transcript, transparency, usage_report, web_static, webpush
+from server import active_turn, activity_log, changes, deny_detail, gcal, health, ideas, mail, messaging, onboarding, schedules, todo_tools, transcribe, transcript, transparency, usage_report, web_static, webpush
 from server.auth_monitor import auth_watcher
 from server.body_limit import BodyLimitMiddleware
 from server.request_deadline import RequestDeadlineProtocol
@@ -1563,6 +1563,24 @@ async def chats_tool(body: ChatsToolBody) -> dict[str, Any]:
     tools; every tool reads. This process holds the Beeper token; the relay
     never sees it. In a thread: blocking HTTP to the Beeper Server."""
     text, is_error = await asyncio.to_thread(messaging.call, body.name, body.arguments)
+    return {"text": text, "is_error": is_error}
+
+
+class CalendarToolBody(BaseModel):
+    name: str
+    arguments: Any = None
+
+
+@internal_app.post("/internal/calendar/tool")
+async def calendar_tool(body: CalendarToolBody) -> dict[str, Any]:
+    """Answer one calendar tool call from server/gcal_mcp.py
+    (docs/tasks/marlow-for-l.md, "Calendar"). Socket trust, like the mail and
+    chats tools. The ask-each-time rule for writes is enforced on the tool
+    names by the permission hook, not here: a Bash call that reached this
+    socket could write without a prompt, as with the to-do tools. This
+    process holds the Google tokens; the relay never sees them. In a thread:
+    blocking HTTPS to Google."""
+    text, is_error = await asyncio.to_thread(gcal.call, body.name, body.arguments)
     return {"text": text, "is_error": is_error}
 
 

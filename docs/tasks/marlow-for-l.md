@@ -104,8 +104,39 @@ It signs in before saving anything, and asks for an IMAP host only for a
 non-Gmail address. `list`, `check` and `remove a2` do what they say. If the
 egress allowlist is ever turned on, it needs `imap.gmail.com:993`.
 
-Calendar: each Google calendar's secret iCal address, read-only, fetched by
-the server. Enough for the brief and for "what's on Thursday".
+### Calendar: Google's API, read-write (Mike, 2026-12-11)
+
+**Built 2026-12-11** (`server/gcal.py`, `server/gcal_mcp.py`), not yet on the
+box. The first plan was read-only iCal; Mike wanted writes (an assistant that
+can put things in the calendar is the point, and the Calendar connector
+can), and iCal can never write, so calendar is built once, over the API.
+
+- **Tools:** `cal_accounts`, `cal_events` (every calendar of every account in
+  time order; a range and a search), `cal_create`, `cal_update`,
+  `cal_delete`. Times in and out are in her zone.
+- **Policy:** reading is vetted; every write asks, like the connector's. An
+  invitation emails strangers in her name, so `cal_create` sends one only
+  when it names attendees (`sendUpdates=all`, else `none`), and the card
+  says so; update and delete email guests only with `notify_guests`.
+- **Update and delete name the event:** they take the id and the event's
+  current title, which the server checks before writing, so the card's
+  "event: Dentist" is the event that changes.
+- **OAuth.** One Google Cloud project (Mike's), serving every instance. The
+  device-code sign-in doesn't allow Calendar scopes, and the copy-paste
+  (OOB) flow is retired, so: a Desktop client, a loopback redirect nothing
+  listens on, and PKCE. `add` prints a link; she signs in on her phone; the
+  page it lands on fails to load, and she copies its address back. The code
+  in it is useless without the verifier, which stays on the box. The app
+  stays unverified "In production": no 7-day token expiry (that is Testing
+  only), a one-time "not verified" screen per account, and a lifetime cap
+  of 100 users. "Personal" mode was out: it only serves the account that
+  made the project.
+- **Tokens** in the data dir (`calendar_accounts.json`, 0600; the client in
+  `google_oauth_client.json`), only on the server side. A refresh token dies
+  when she changes her Google password, as an app password does: `add`
+  again replaces it.
+- If the egress allowlist is ever turned on, it needs `oauth2.googleapis.com`
+  and `www.googleapis.com`.
 
 ### Messaging: Beeper Server, behind a read-only MCP of ours
 
@@ -261,7 +292,19 @@ In order; each part assumes the one before it. L is needed from part 3 on.
 - If the watchdog was moved aside to keep her server stopped, put
   `/etc/cron.d/marlow-watchdog-l` back.
 
-**2. Mail and chats code.** Once both PRs are on main, deploy main to her
+**1b. The Google project (once, from a computer; not needed for mail).**
+- console.cloud.google.com: a new project; APIs & Services, enable the
+  Google Calendar API.
+- OAuth consent screen: External; an app name ("Marlow") and your email;
+  add the scope `https://www.googleapis.com/auth/calendar`. Then **Publish
+  app** so its status is "In production" (unverified is fine; Testing would
+  expire her sign-in every 7 days).
+- Credentials: Create OAuth client ID, type **Desktop app**. Download its
+  JSON and copy it to the box.
+- As `l`: `... -m server.gcal client /path/to/client_secret_....json`, then
+  delete the downloaded copy.
+
+**2. Mail, chats and calendar code.** Once both PRs are on main, deploy main to her
 instance (the command above, no `--branch`). Nothing new appears until 3 and
 4 set it up.
 
@@ -272,6 +315,14 @@ instance (the command above, no `--branch`). Nothing new appears until 3 and
   which signs in before saving. `... -m server.mail check` tests them all.
 - Try: "what's come in today?", then "draft a reply to that": the draft
   should appear in that account's Gmail Drafts, with an approval card first.
+
+**3b. Calendar, with L.** For each Google account:
+- `sudo -iu l bash -c 'cd ~/marlow-server && ~/.venvs/marlow-server/bin/python -m server.gcal add'`
+  prints a link. Send it to L; she signs in, allows access (Google warns
+  it's unverified: Advanced, then go to it), and the page fails to load.
+  She sends back that page's address; paste it in.
+- Try: "what's on this week?", then "put a haircut in on Monday at 10":
+  the card should show it, and it should appear in her Google Calendar.
 
 **4. Beeper, with L.**
 - A system user for it: `sudo useradd -r -m -s /usr/sbin/nologin beeper`.

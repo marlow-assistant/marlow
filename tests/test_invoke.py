@@ -1229,6 +1229,30 @@ def test_the_chats_server_rides_along_only_where_beeper_is_set_up(tmp_path, monk
     assert "tok" not in json.dumps(server) and str(config) not in json.dumps(server)
 
 
+
+def test_the_calendar_server_rides_along_only_where_accounts_are_signed_in(tmp_path, monkeypatch):
+    """server/gcal_mcp.py (docs/tasks/marlow-for-l.md, "Calendar"): only on an
+    instance with a calendar accounts file. Handed the socket, never the
+    tokens."""
+    from server import gcal
+
+    fake_bin = tmp_path / "claude"
+    write_executable(fake_bin, _ARGV_ECHO_CLAUDE)
+    _with_claude_bin(monkeypatch, str(fake_bin))
+    accounts = tmp_path / "calendar_accounts.json"
+    monkeypatch.setattr(gcal, "accounts_path", lambda: accounts)
+
+    argv = asyncio.run(run_claude("hello")).result_text.split("\x00")
+    assert "calendar" not in _mcp_servers(argv)
+
+    accounts.write_text('{"accounts": [{"id": "c1", "address": "a@b.com", "refresh_token": "rt-secret"}]}')
+    argv = asyncio.run(run_claude("hello", source="cron")).result_text.split("\x00")
+    server = _mcp_servers(argv)["calendar"]
+    assert server["args"][0] == "-I" and server["args"][1].endswith("gcal_mcp.py")
+    assert server["args"][2:] == ["--socket", str(real_settings.internal_socket_path)]
+    assert "rt-secret" not in json.dumps(server)
+
+
 _ONBOARDING_USER = "## Everything else\nNot yet known.\n"
 
 

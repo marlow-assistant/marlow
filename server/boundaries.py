@@ -883,6 +883,12 @@ VETTED_PATHLESS_TOOLS: frozenset[str] = frozenset({
     # `_connector_comment`, the same reasoning that keeps get_thread out).
     "mcp__chats__chats_list",
     "mcp__chats__chats_search",
+    # Google Calendar (server/gcal_mcp.py). Reading is a standing grant, like
+    # the Calendar connector's list_events; adding, changing and deleting an
+    # event ask each time. An invitation emails strangers in the user's name,
+    # and on a scheduled run a prompt is a deny, so no job writes unattended.
+    "mcp__calendar__cal_accounts",
+    "mcp__calendar__cal_events",
 })
 
 

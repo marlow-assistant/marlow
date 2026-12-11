@@ -78,6 +78,16 @@ final class APIClient {
         )
     }
 
+    /// `error` goes as null rather than missing: the box stores the report
+    /// whole, so a fixed problem clears its old error.
+    func reportPushState(_ report: PushStateReport, deviceToken: String) async throws {
+        let body: [String: Any] = [
+            "client": "ios", "permission": report.permission, "subscribed": report.subscribed,
+            "error": report.error.map { $0 as Any } ?? NSNull(),
+        ]
+        let _: EmptyResponse = try await post("/v1/device/push-state", body: body, auth: deviceToken)
+    }
+
     func sendMessage(
         text: String, clientMsgId: String? = nil,
         imagesBase64: [String] = [],

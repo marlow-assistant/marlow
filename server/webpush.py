@@ -215,18 +215,30 @@ async def send(device_token: str, data: dict, *, permission_request: bool = Fals
     # waking from sleep) without a sound (web/src/lib/pushNotification.ts).
     # Web only: APNs payloads keep push.py's shape.
     body = json.dumps({**data, "sent_at": time.time()})
+    detail = await _send_and_explain(device_token, subscription, body, ttl, urgency)
+    try:
+        # Read by deploy/devices.sh (docs/tasks/push-status.md). Offloaded:
+        # a blocking file write, like the clear below.
+        await asyncio.to_thread(pairing_store.record_push, device_token, "web", detail == "delivered", detail)
+    except Exception:
+        logger.exception("failed to record the web push outcome (device=%s...)", device_token[:8])
+
+
+async def _send_and_explain(device_token: str, subscription: dict, body: str, ttl: int, urgency: str) -> str:
+    """Sends, logs, and says in a few words how it went. Never raises."""
     try:
         await asyncio.wait_for(
             asyncio.to_thread(_send_blocking, subscription, body, ttl, urgency),
             timeout=_SEND_TIMEOUT_SECONDS,
         )
+        return "delivered"
     except asyncio.TimeoutError:
         logger.warning(
             "web push send timed out after %ss; not delivered (device=%s...)",
             _SEND_TIMEOUT_SECONDS,
             device_token[:8],
         )
-        return
+        return "timed out"
     except WebPushException as exc:
         status = exc.status_code
         if status in _GONE_STATUSES:
@@ -244,7 +256,8 @@ async def send(device_token: str, data: dict, *, permission_request: bool = Fals
                 )
             except Exception:
                 logger.exception("failed to clear web push subscription (device=%s...)", device_token[:8])
-        elif (
+            return f"gone ({status}): the browser must register again"
+        if (
             status == 403
             and settings.webpush_subject == WEBPUSH_PLACEHOLDER_SUBJECT
             and is_apple(subscription["endpoint"])
@@ -257,12 +270,13 @@ async def send(device_token: str, data: dict, *, permission_request: bool = Fals
                 "address>, or rerun deploy/install.sh with --email",
                 device_token[:8],
             )
-        else:
-            # Not the exception text: it embeds the response body and may name
-            # the endpoint.
-            logger.warning("web push not delivered: status=%s (device=%s...)", status, device_token[:8])
-        return
+            return f"refused ({status}): this box has no push contact address"
+        # Not the exception text: it embeds the response body and may name
+        # the endpoint.
+        logger.warning("web push not delivered: status=%s (device=%s...)", status, device_token[:8])
+        return f"refused ({status})"
     except Exception as exc:
         logger.warning(
             "web push send failed: %s (device=%s...)", type(exc).__name__, device_token[:8]
         )
+        return f"failed ({type(exc).__name__})"

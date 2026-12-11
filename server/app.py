@@ -1231,6 +1231,36 @@ def register_webpush_subscription(
     return {"ok": True}
 
 
+# The browser's Notification.permission values, iOS's authorization statuses,
+# and "unsupported" for a browser with no Push API. A short, single-line
+# error: it is read in a terminal, and the client words it.
+_PUSH_CLIENTS = {"web", "ios"}
+_PUSH_PERMISSIONS = {"granted", "denied", "default", "not_determined", "provisional", "unsupported"}
+_PUSH_ERROR_CHARS = 200
+
+
+class PushStateReport(BaseModel):
+    client: str
+    permission: str
+    subscribed: bool
+    error: str | None = None
+
+
+@public_app.post("/v1/device/push-state")
+def report_push_state(body: PushStateReport, token: str = Depends(require_device_token)) -> dict[str, bool]:
+    """What the client knows about its own push and the server can't see:
+    whether it may notify and whether registering worked. Sent on every
+    launch, read by deploy/devices.sh (docs/tasks/push-status.md)."""
+    if body.client not in _PUSH_CLIENTS or body.permission not in _PUSH_PERMISSIONS:
+        raise HTTPException(status_code=400, detail="unknown push state")
+    # Printed in a terminal by devices.sh: no control characters (an escape
+    # sequence could rewrite the admin's screen), one line, short.
+    error = "".join(c if c.isprintable() else " " for c in body.error) if body.error else None
+    error = " ".join(error.split())[:_PUSH_ERROR_CHARS] if error else None
+    pairing_store.set_push_state(token, {**body.model_dump(), "error": error})
+    return {"ok": True}
+
+
 @public_app.post("/v1/device/unpair")
 def unpair_device(token: str = Depends(require_device_token)) -> dict[str, bool]:
     """Revokes the calling token, and its push registrations with it. Both

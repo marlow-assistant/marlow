@@ -588,3 +588,20 @@ def test_dispatch_still_logs_a_device_with_no_push_channel_at_all(caplog, pair_d
         asyncio.run(dispatch(token, PushPayload(type=PushType.TURN_READY, ref="turn-1")))
 
     assert "no apns_token registered" in caplog.text
+
+
+# --- push status: the last send's outcome (docs/tasks/push-status.md) ---------
+
+@pytest.mark.parametrize("client, detail, ok", [
+    (_FakeClient(), "delivered", True),
+    (_FakeClient(result=_FakeResult(status="400", description="BadDeviceToken")), "refused (400 BadDeviceToken)", False),
+    (_FakeClient(result=_FakeResult(status="410", description="Unregistered")), "gone (410): the app must register again", False),
+    (_FakeClient(raise_exc=ConnectionResetError()), "failed (ConnectionResetError)", False),
+])
+def test_an_apns_send_records_how_it_went(monkeypatch, pair_device, client, detail, ok):
+    monkeypatch.setattr(push_module, "_get_client", lambda: client)
+    token = pair_device("iPhone")
+    pairing_store.set_apns_token(token, "fake-apns-token")
+    asyncio.run(dispatch(token, PushPayload(type=PushType.TURN_READY, ref="turn-1")))
+    last = pairing_store._tokens[token].get("last_push") or {}
+    assert (last.get("channel"), last.get("ok"), last.get("detail")) == ("apns", ok, detail)

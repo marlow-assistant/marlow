@@ -753,7 +753,9 @@ the namespace, and the hook denies commands that name it. `deploy/devices.sh`
 uses the same socket.
 
 `deploy/devices.sh` lists paired devices and revokes one by fingerprint, the same
-way. `update.sh --funnel` / `--no-funnel` switches Tailscale Funnel
+way. Under each device it shows push status (`docs/tasks/push-status.md`): whether
+the device says notifications are allowed and registered, and how the box's last
+push to it went. `update.sh --funnel` / `--no-funnel` switches Tailscale Funnel
 (`deploy/funnel.sh`; `docs/tasks/funnel-ingress.md`).
 
 Agent config files already on a box's disk are honoured, because `claude -p`

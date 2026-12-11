@@ -31,9 +31,34 @@ import json, sys, time
 devices = json.load(sys.stdin)["devices"]
 if not devices:
     print("No paired devices.")
+def at(t):
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(t)) if t else "unknown"
+# Push status (docs/tasks/push-status.md): what the client said, and how the
+# box'\''s last push to it went. Two lines under each device.
+WORDS = {"granted": "allowed", "denied": "blocked", "default": "not asked yet",
+         "not_determined": "not asked yet", "provisional": "allowed quietly",
+         "unsupported": "not supported here"}
 for d in sorted(devices, key=lambda d: d.get("paired_at") or 0):
-    when = time.strftime("%Y-%m-%d %H:%M", time.localtime(d["paired_at"])) if d.get("paired_at") else "unknown"
-    print("{}  {}  {}".format(d["fingerprint"], when, d["device_name"]))
+    print("{}  {}  {}".format(d["fingerprint"], at(d.get("paired_at")), d["device_name"]))
+    if "channels" not in d:
+        continue  # a server from before push status
+    pad = " " * 10
+    state = d.get("push_state")
+    if state:
+        line = "notifications {}, {}".format(WORDS.get(state.get("permission"), state.get("permission")),
+                                             "registered" if state.get("subscribed") else "not registered")
+        if state.get("error"):
+            line += ": " + state["error"]
+        print("{}{} ({}, said {})".format(pad, line, state.get("client"), at(state.get("at"))))
+    else:
+        print(pad + "never reported its push state (an app from before push status, or not opened since)")
+    if not d["channels"]:
+        print(pad + "no push channel registered")
+    last = d.get("last_push")
+    if last:
+        print("{}last push: {} ({}, {})".format(pad, last.get("detail"), last.get("channel"), at(last.get("at"))))
+    else:
+        print(pad + "last push: none yet")
 '
         ;;
     revoke)

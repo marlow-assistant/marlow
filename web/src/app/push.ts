@@ -8,7 +8,7 @@
 // there too; push itself is Mike's to check on the real box.
 
 import { useEffect, useState } from "react";
-import { CancelledError, isTransientSendError, type Api } from "../lib/api";
+import { CancelledError, isTransientSendError, type Api, type PushStateReport } from "../lib/api";
 import { PERMISSION_TAG_PREFIX, REPLY_TAG } from "../lib/pushNotification";
 
 /** `failed`: permission granted, but the box refused or could not store the
@@ -56,7 +56,8 @@ export async function enablePush(api: Api): Promise<PushState> {
   const permission = await Notification.requestPermission();
   // The user is waiting on this tap, so any failure is reported, transient or
   // not; the next launch's sync clears it if the box takes the subscription.
-  if (permission === "granted" && !(await syncPushSubscription(api))) subscribeFailed = true;
+  // A refusal goes through the sync too, which tells the box (push status).
+  if (!(await syncPushSubscription(api)) && permission === "granted") subscribeFailed = true;
   announce();
   return pushState();
 }
@@ -104,7 +105,14 @@ export function usePushState(): PushState {
  * sets it, and a transient one (box unreachable on a wake, a 5xx) leaves it
  * as it was rather than tell the user push is broken. */
 export async function syncPushSubscription(api: Api): Promise<boolean> {
-  if (pushState() === "unsupported" || Notification.permission !== "granted") return false;
+  if (pushState() === "unsupported") {
+    report(api, { client: "web", permission: "unsupported", subscribed: false, error: null });
+    return false;
+  }
+  if (Notification.permission !== "granted") {
+    report(api, { client: "web", permission: Notification.permission, subscribed: false, error: null });
+    return false;
+  }
   try {
     const reg = await navigator.serviceWorker.ready;
     const key = await api.webPushKey();
@@ -118,12 +126,14 @@ export async function syncPushSubscription(api: Api): Promise<boolean> {
     }
     sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes });
     await api.registerWebPush(sub.toJSON());
+    report(api, { client: "web", permission: "granted", subscribed: true, error: null });
     if (subscribeFailed) {
       subscribeFailed = false;
       announce();
     }
     return true;
   } catch (e) {
+    report(api, { client: "web", permission: "granted", subscribed: false, error: describe(e) });
     // No push is a degraded client, not a broken one: the 15s sync still
     // brings everything in while the tab is open.
     if (!subscribeFailed && !isTransientSendError(e) && !(e instanceof CancelledError)) {
@@ -132,6 +142,19 @@ export async function syncPushSubscription(api: Api): Promise<boolean> {
     }
     return false;
   }
+}
+
+/** Push status (docs/tasks/push-status.md): tell the box what only this
+ * browser can see, so a silent failure on a phone far away shows in
+ * deploy/devices.sh. Best effort: an unreachable box loses nothing here. */
+function report(api: Api, state: PushStateReport): void {
+  void api.reportPushState(state).catch(() => {});
+}
+
+/** The error's kind and message, which name the cause ("AbortError:
+ * Registration failed - push service error") and never the endpoint. */
+function describe(e: unknown): string {
+  return e instanceof Error ? `${e.name}: ${e.message}` : String(e);
 }
 
 function b64urlToBytes(s: string): Uint8Array<ArrayBuffer> {

@@ -68,3 +68,31 @@ def test_fails_clearly_when_nothing_is_listening(tmp_path) -> None:
     r = _run(str(tmp_path / "nothing.sock"))
     assert r.returncode != 0
     assert "marlow-server running" in r.stderr
+
+
+def test_list_shows_each_devices_push_status(internal_stub) -> None:
+    """docs/tasks/push-status.md: one command tells which of the silent push
+    failures it is, from anywhere ssh reaches."""
+    at = 1_800_000_000.0
+    internal_stub.reply = (200, {"devices": [
+        {"device_name": "Phone", "paired_at": 1_700_000_000.0, "fingerprint": "abcd1234",
+         "channels": ["web"],
+         "push_state": {"client": "web", "permission": "granted", "subscribed": True, "error": None, "at": at},
+         "last_push": {"channel": "web", "ok": False, "detail": "refused (403)", "at": at}},
+        {"device_name": "Tablet", "paired_at": 1_700_000_100.0, "fingerprint": "00ff00ff",
+         "channels": [],
+         "push_state": {"client": "web", "permission": "denied", "subscribed": False,
+                        "error": "NotAllowedError", "at": at},
+         "last_push": None},
+        {"device_name": "Old", "paired_at": 1_700_000_200.0, "fingerprint": "12345678",
+         "channels": [], "push_state": None, "last_push": None},
+    ]})
+    r = _run(str(internal_stub.path))
+    assert r.returncode == 0, r.stderr
+    out = r.stdout
+    assert "notifications allowed, registered (web, said " in out
+    assert "last push: refused (403)" in out
+    assert "notifications blocked, not registered: NotAllowedError" in out
+    assert "no push channel registered" in out
+    assert "never reported its push state" in out
+    assert "last push: none yet" in out

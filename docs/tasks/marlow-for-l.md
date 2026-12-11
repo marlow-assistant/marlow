@@ -251,11 +251,11 @@ A chip on a Marlow reply that opens the native app at the right chat, in
 
 ### Clients
 
-Web first. Before L moves to iOS, **push state must be visible remotely**:
-whether permission was granted, a token registered and uploaded, and which
-paired devices hold which channel. Taylor's push looked broken on
-2026-12-10 until the pairing file showed otherwise, and L is in another
-country. The iOS registrar fails silently today. Then a USB install while
+Web first, and likely web for good (Mike, 2026-12-11): the web app updates
+with every deploy, so no cable or TestFlight, and it has voice mode too.
+Push state is visible remotely on both clients (`push-status.md`):
+whether permission was granted, a token or subscription registered, and how
+the last push went. If she moves to the native app, a USB install while
 Mike is in the UK (the dev profile lasts about a year); TestFlight for
 updates after that, which means production APNs for her instance.
 
@@ -318,4 +318,4 @@ what each should print, and what to do when it doesn't.
    Messenger. Watch the Facebook session for a week.
 4. Read-only messaging tools. Built.
 5. The switch-to chip, both clients.
-6. Push-state visibility; then iOS.
+6. Push-state visibility, both clients. Built.

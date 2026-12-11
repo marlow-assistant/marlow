@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import secrets
 import threading
 import time
@@ -92,7 +93,20 @@ class PairingStore:
         with self._lock:
             settings.ensure_dirs()
             path = settings.device_tokens_path
-            path.write_text(json.dumps(self._tokens, indent=2))
+            # Whole or not at all: a half-written file is refused at the next
+            # start, which unpairs every device, and push status rewrites it
+            # on every push (docs/tasks/push-status.md). Created 0600, so the
+            # tokens are never readable in between.
+            tmp = path.with_name(path.name + ".tmp")
+            tmp.unlink(missing_ok=True)
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            try:
+                with os.fdopen(fd, "w") as f:
+                    f.write(json.dumps(self._tokens, indent=2))
+                os.replace(tmp, path)
+            except BaseException:
+                tmp.unlink(missing_ok=True)
+                raise
             path.chmod(0o600)
 
     # --- admin side: run over SSH, not exposed over HTTP -------------------
@@ -157,6 +171,11 @@ class PairingStore:
                 "device_name": e.get("device_name"),
                 "paired_at": e.get("paired_at"),
                 "fingerprint": fingerprint(t),
+                # Which kinds of push it has registered, never the token or
+                # endpoint themselves: the endpoint is a URL anyone can POST to.
+                "channels": [c for c, key in (("apns", "apns_token"), ("web", "webpush")) if e.get(key)],
+                "push_state": e.get("push_state"),
+                "last_push": e.get("last_push"),
             }
             for t, e in self._tokens.items()
         ]
@@ -242,6 +261,28 @@ class PairingStore:
             if endpoint is not None and entry["webpush"].get("endpoint") != endpoint:
                 return
             del entry["webpush"]
+            self._save_tokens()
+
+    def set_push_state(self, device_token: str, state: dict) -> None:
+        """The client's own report (docs/tasks/push-status.md), stamped with
+        when it came. Same no-op-on-unknown-token contract as
+        `set_apns_token`."""
+        with self._lock:
+            entry = self._entry(device_token)
+            if entry is None:
+                return
+            entry["push_state"] = {**state, "at": time.time()}
+            self._save_tokens()
+
+    def record_push(self, device_token: str, channel: str, ok: bool, detail: str) -> None:
+        """How the last push to this device went, for deploy/devices.sh
+        (docs/tasks/push-status.md). A no-op for an unknown token: the device
+        may have been revoked while the send was in flight."""
+        with self._lock:
+            entry = self._entry(device_token)
+            if entry is None:
+                return
+            entry["last_push"] = {"channel": channel, "ok": ok, "detail": detail, "at": time.time()}
             self._save_tokens()
 
     def set_timezone(self, device_token: str, timezone: str) -> None:

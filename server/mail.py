@@ -42,8 +42,10 @@ import json
 import logging
 import os
 import re
+import secrets
 import ssl
 import sys
+import unicodedata
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
@@ -404,7 +406,15 @@ def _tool_read(accounts: list[Account], args: dict) -> str:
         body = body[:MAX_BODY_CHARS] + "\n[... truncated]"
     headers = [f"{name}: {_header(msg, name)}" for name in ("From", "To", "Cc", "Date", "Subject")
                if _header(msg, name)]
-    return "\n".join([UNTRUSTED_NOTE, f"Account: {account.address}", *headers]) + "\n\n" + body
+    # The body is fenced with a token the sender can't know, so a message
+    # can't write its own "end of message" and go on as someone else
+    # (/security-review, 2026-12-11).
+    token = secrets.token_hex(8)
+    return "\n".join([
+        UNTRUSTED_NOTE, f"Account: {account.address}", *headers, "",
+        f"The body runs between the two lines carrying {token}.",
+        f"--- message body {token} ---", body, f"--- end of message body {token} ---",
+    ])
 
 
 def _header_value(args: dict, key: str, *, required: bool) -> str | None:
@@ -419,9 +429,17 @@ def _header_value(args: dict, key: str, *, required: bool) -> str | None:
 
 
 def _addresses(value: str, key: str) -> str:
+    # The approval card shows the parsed addresses, but the user's mail app
+    # shows the display name, so a name that is itself an address
+    # (`"boss@company.com" <x@evil>`) or hides characters would mislead them
+    # at send time (/security-review, 2026-12-11).
+    if any(unicodedata.category(c) == "Cf" for c in value):
+        raise MailError(f"{key} has invisible characters in it")
     parsed = email.utils.getaddresses([value])
     if not parsed or any("@" not in addr or addr.startswith("@") or addr.endswith("@") for _, addr in parsed):
         raise MailError(f"{key} must be email addresses, comma-separated")
+    if any("@" in name for name, _ in parsed):
+        raise MailError(f"{key}: a name before an address can't itself be an address")
     return value
 
 

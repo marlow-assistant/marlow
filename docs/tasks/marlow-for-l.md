@@ -291,3 +291,15 @@ unsupervised user runs without account connectors: the onboarding step and
 
 The go-live runbook is `marlow-for-l-golive.md`: the order, the commands,
 what each should print, and what to do when it doesn't.
+
+## Order
+
+1. Instance on the box, Taylor's login, strict mode (per-instance
+   `--strict-mcp-config`); web client paired.
+2. Mail (IMAP) and calendar (Google API); morning brief over her accounts.
+   Built.
+3. Beeper Server as its own user on the box; L links WhatsApp, then
+   Messenger. Watch the Facebook session for a week.
+4. Read-only messaging tools. Built.
+5. The switch-to chip, both clients.
+6. Push-state visibility; then iOS.

@@ -1203,6 +1203,78 @@ def test_every_call_carries_the_todos_server_pointed_at_the_internal_socket(tmp_
         assert server["args"][2:] == ["--socket", str(real_settings.internal_socket_path)]
 
 
+def test_the_mail_server_rides_along_only_where_accounts_are_set_up(tmp_path, monkeypatch):
+    """server/mail_mcp.py (docs/tasks/marlow-for-l.md): only on an instance
+    whose data dir has a mail accounts file. Handed the socket, never the
+    file: the passwords stay with the server."""
+    from server import mail
+
+    fake_bin = tmp_path / "claude"
+    write_executable(fake_bin, _ARGV_ECHO_CLAUDE)
+    _with_claude_bin(monkeypatch, str(fake_bin))
+    accounts = tmp_path / "mail_accounts.json"
+    monkeypatch.setattr(mail, "accounts_path", lambda: accounts)
+
+    argv = asyncio.run(run_claude("hello")).result_text.split("\x00")
+    assert "mail" not in _mcp_servers(argv)
+
+    accounts.write_text('{"accounts": []}')
+    for source in ("chat", "cron"):
+        argv = asyncio.run(run_claude("hello", source=source)).result_text.split("\x00")
+        server = _mcp_servers(argv)["mail"]
+        assert server["type"] == "stdio" and server["alwaysLoad"] is True
+        assert server["args"][0] == "-I" and server["args"][1].endswith("mail_mcp.py")
+        assert server["args"][2:] == ["--socket", str(real_settings.internal_socket_path)]
+        assert str(accounts) not in json.dumps(server)
+
+
+
+def test_the_chats_server_rides_along_only_where_beeper_is_set_up(tmp_path, monkeypatch):
+    """server/chats_mcp.py (docs/tasks/marlow-for-l.md, "Messaging"): only on
+    an instance with a Beeper config. Handed the socket, never the token."""
+    from server import messaging
+
+    fake_bin = tmp_path / "claude"
+    write_executable(fake_bin, _ARGV_ECHO_CLAUDE)
+    _with_claude_bin(monkeypatch, str(fake_bin))
+    config = tmp_path / "beeper.json"
+    monkeypatch.setattr(messaging, "config_path", lambda: config)
+
+    argv = asyncio.run(run_claude("hello")).result_text.split("\x00")
+    assert "chats" not in _mcp_servers(argv)
+
+    config.write_text('{"url": "http://127.0.0.1:23373", "token": "tok"}')
+    argv = asyncio.run(run_claude("hello", source="cron")).result_text.split("\x00")
+    server = _mcp_servers(argv)["chats"]
+    assert server["args"][0] == "-I" and server["args"][1].endswith("chats_mcp.py")
+    assert server["args"][2:] == ["--socket", str(real_settings.internal_socket_path)]
+    assert "tok" not in json.dumps(server) and str(config) not in json.dumps(server)
+
+
+
+def test_the_calendar_server_rides_along_only_where_accounts_are_signed_in(tmp_path, monkeypatch):
+    """server/gcal_mcp.py (docs/tasks/marlow-for-l.md, "Calendar"): only on an
+    instance with a calendar accounts file. Handed the socket, never the
+    tokens."""
+    from server import gcal
+
+    fake_bin = tmp_path / "claude"
+    write_executable(fake_bin, _ARGV_ECHO_CLAUDE)
+    _with_claude_bin(monkeypatch, str(fake_bin))
+    accounts = tmp_path / "calendar_accounts.json"
+    monkeypatch.setattr(gcal, "accounts_path", lambda: accounts)
+
+    argv = asyncio.run(run_claude("hello")).result_text.split("\x00")
+    assert "calendar" not in _mcp_servers(argv)
+
+    accounts.write_text('{"accounts": [{"id": "c1", "address": "a@b.com", "refresh_token": "rt-secret"}]}')
+    argv = asyncio.run(run_claude("hello", source="cron")).result_text.split("\x00")
+    server = _mcp_servers(argv)["calendar"]
+    assert server["args"][0] == "-I" and server["args"][1].endswith("gcal_mcp.py")
+    assert server["args"][2:] == ["--socket", str(real_settings.internal_socket_path)]
+    assert "rt-secret" not in json.dumps(server)
+
+
 _ONBOARDING_USER = "## Everything else\nNot yet known.\n"
 
 

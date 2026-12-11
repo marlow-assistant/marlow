@@ -24,8 +24,10 @@ means no button.
 from __future__ import annotations
 
 import difflib
+import email.utils
 import os
 import re
+import unicodedata
 from typing import Any
 from urllib.parse import urlparse
 
@@ -174,6 +176,14 @@ _CONNECTOR_TITLES = {
     "search_threads": "search your email",
     "list_labels": "list email labels",
     "create_draft": "draft an email",
+    "mail_draft": "draft an email",
+    "mail_read": "read an email",
+    "mail_search": "search your email",
+    "cal_events": "check your calendar",
+    "cal_create": "add a calendar event",
+    "cal_update": "change a calendar event",
+    "cal_delete": "delete a calendar event",
+    "chats_read": "read a WhatsApp or Messenger chat",
     "send_message": "send an email",
     "reply": "reply to an email",
     "forward": "forward an email",
@@ -194,8 +204,25 @@ _CONNECTOR_TITLES = {
 # 2026-08-18), and resolving it to a title is a network call on the latency
 # path of a prompt (tool-approval-ux.md piece 2).
 _CONNECTOR_PREVIEW_KEYS = (
-    "query", "q", "to", "subject", "summary", "title", "startTime", "endTime", "start", "end",
+    "event_title", "query", "q", "to", "cc", "bcc", "subject", "body", "htmlBody", "forwardText",
+    "summary", "title", "startTime", "endTime", "start", "end", "location", "attendees", "description",
+    "account", "calendar",
 )
+
+# Shown under another name. Our calendar's `event_title` is the event an
+# update or delete acts on, checked by server/gcal.py before it writes.
+_PREVIEW_LABELS = {"event_title": "event"}
+
+# Who a message goes to is the decision, so these are shown as the parsed
+# addresses, whole and never clipped. A display name is the sender's own
+# claim: padded with zero-width characters, `"boss@company.com..." <x@evil>`
+# clipped to `to: "boss@company.com…` and hid the real address
+# (/security-review, 2026-12-11).
+_RECIPIENT_KEYS = frozenset({"to", "cc", "bcc", "attendees"})
+
+# A body is clipped like any preview line, but says how much is missing:
+# showing one made the card look complete when it wasn't.
+_BODY_KEYS = frozenset({"body", "htmlBody", "forwardText", "description"})
 
 
 def _connector_parts(tool: str) -> tuple[str, str]:
@@ -223,9 +250,84 @@ def _display_path(path: str) -> str:
     return normalized
 
 
+def _visible(text: str) -> str:
+    """Without format characters (Unicode category Cf): zero-width spaces and
+    joiners, and the bidi overrides that make `\u202egpj.exe` read as
+    `exe.jpg`. They are not whitespace to str.split(), so they survived the
+    collapse, counted towards the clip and showed nothing."""
+    return "".join(c for c in text if unicodedata.category(c) != "Cf")
+
+
 def _clip(text: str, limit: int) -> str:
-    text = " ".join(text.split())
+    text = " ".join(_visible(text).split())
     return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def _recipients(value: Any) -> str | None:
+    """`to`/`cc`/`bcc`, a string or a list of them, as bare addresses."""
+    items = [value] if isinstance(value, str) else value if isinstance(value, list) else []
+    shown: list[str] = []
+    for item in items:
+        if not isinstance(item, str) or not item.strip():
+            continue
+        item = " ".join(_visible(item).split())
+        # One that doesn't parse is shown as written: dropping it would hide
+        # a recipient the connector may still send to.
+        shown += [addr for _, addr in email.utils.getaddresses([item]) if addr] or [item]
+    return ", ".join(shown) or None
+
+
+def _connector_extras(action: str, tool_input: dict[str, Any]) -> list[str]:
+    """What a Gmail send decides that isn't a plain argument (/security-review
+    of the card fix, 2026-12-11): files it attaches, a saved draft it sends
+    unseen, and the recipients a reply takes from the original."""
+    lines = []
+    # Our calendar (server/gcal.py) emails people only in these cases.
+    if action == "cal_create" and _recipients(tool_input.get("attendees")):
+        return ["invitations are emailed to the attendees"]
+    if action in ("cal_update", "cal_delete"):
+        if tool_input.get("all_occurrences") is True:
+            lines.append("every occurrence of a repeating event")
+        if tool_input.get("notify_guests") is True:
+            lines.append("guests are emailed about the change" if action == "cal_update"
+                         else "guests are emailed that it's cancelled")
+        return lines
+    if action == "send_message" and isinstance(tool_input.get("draftId"), str):
+        return [f"sends saved draft {_clip(tool_input['draftId'], 60)} as it stands: "
+                "its recipients and text aren't shown here"]
+    if action == "reply":
+        reply_all = tool_input.get("replyAll") is True
+        if not _recipients(tool_input.get("to")):
+            lines.append("to: everyone on the original" if reply_all else "to: the sender of the original")
+        elif reply_all:
+            lines.append("reply all: yes")
+    attachments = tool_input.get("attachments")
+    for item in attachments if isinstance(attachments, list) else []:
+        if not isinstance(item, dict):
+            continue
+        name = item.get("filename")
+        line = f"attachment: {_clip(name, 80) if isinstance(name, str) and name.strip() else '(no name)'}"
+        mime = item.get("mimeType")
+        if isinstance(mime, str) and mime.strip():
+            line += f" ({_clip(mime, 60)})"
+        # A file reference, `sha256:<hex>:<absolute path>`, is filled from
+        # disk when the call runs: the path is what leaves the box.
+        content = item.get("content")
+        if isinstance(content, str) and content.startswith("sha256:") and content.count(":") >= 2:
+            line += f" from {_visible(content.split(':', 2)[2])}"
+        lines.append(line)
+    return lines
+
+
+def _connector_preview(key: str, value: Any) -> str | None:
+    if key in _RECIPIENT_KEYS:
+        return _recipients(value)
+    if not isinstance(value, (str, int, float)) or not str(value).strip():
+        return None
+    text = " ".join(_visible(str(value)).split())
+    if key in _BODY_KEYS and len(text) > PREVIEW_LINE_CHARS:
+        return f"{text[:PREVIEW_LINE_CHARS]}… (+{len(text) - PREVIEW_LINE_CHARS} more characters)"
+    return _clip(text, PREVIEW_LINE_CHARS)
 
 
 def _lines(text: str, op: str) -> list[dict[str, str]]:
@@ -339,9 +441,13 @@ def summarize(tool: str, tool_input: dict[str, Any]) -> dict[str, Any]:
             words = _CONNECTOR_TITLES.get(action, action.replace("_", " "))
             title = f"{service}: {words}"
             for key in _CONNECTOR_PREVIEW_KEYS:
-                value = tool_input.get(key)
-                if isinstance(value, (str, int, float)) and str(value).strip():
-                    preview.append({"op": "text", "text": f"{key}: {_clip(str(value), PREVIEW_LINE_CHARS)}"})
+                shown = _connector_preview(key, tool_input.get(key))
+                if shown:
+                    preview.append({"op": "text", "text": f"{_PREVIEW_LABELS.get(key, key)}: {shown}"})
+            extras = _connector_extras(action, tool_input)
+            if action == "send_message" and isinstance(tool_input.get("draftId"), str):
+                preview = []  # Gmail ignores every other field
+            preview += [{"op": "text", "text": line} for line in extras]
 
     key = similar_key(tool, tool_input)
     return {

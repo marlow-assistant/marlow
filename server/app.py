@@ -34,7 +34,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from server import active_turn, activity_log, changes, deny_detail, health, ideas, onboarding, schedules, todo_tools, transcribe, transcript, transparency, usage_report, web_static, webpush
+from server import active_turn, activity_log, changes, deny_detail, gcal, health, ideas, mail, messaging, onboarding, schedules, todo_tools, transcribe, transcript, transparency, usage_report, web_static, webpush
 from server.auth_monitor import auth_watcher
 from server.body_limit import BodyLimitMiddleware
 from server.request_deadline import RequestDeadlineProtocol
@@ -1527,6 +1527,60 @@ async def todo_tool(body: TodoToolBody) -> dict[str, Any]:
     A refusal is a 200 with `is_error`, so its reason reaches the model; the
     relay sees non-2xx only for a broken request. In a thread: file I/O."""
     text, is_error = await asyncio.to_thread(todo_tools.call, body.name, body.arguments)
+    return {"text": text, "is_error": is_error}
+
+
+class MailToolBody(BaseModel):
+    name: str
+    arguments: Any = None
+
+
+@internal_app.post("/internal/mail/tool")
+async def mail_tool(body: MailToolBody) -> dict[str, Any]:
+    """Answer one mail tool call from server/mail_mcp.py
+    (docs/tasks/marlow-for-l.md). Socket trust, like the to-do tools: reaching
+    this socket already means this instance's user. Unlike them, two tools
+    here ask each time (mail_read, mail_draft), and that is enforced only on
+    the tool name: a Bash call that reached this socket directly would get
+    them with no mail card. bash_policy still puts that call in front of the
+    user, as a generic script card (/security-review, 2026-12-11). Every tool
+    reads, except mail_draft's APPEND to Drafts. This process holds the app
+    passwords; the relay never sees them. In a thread: IMAP is blocking
+    network I/O."""
+    text, is_error = await asyncio.to_thread(mail.call, body.name, body.arguments)
+    return {"text": text, "is_error": is_error}
+
+
+class ChatsToolBody(BaseModel):
+    name: str
+    arguments: Any = None
+
+
+@internal_app.post("/internal/chats/tool")
+async def chats_tool(body: ChatsToolBody) -> dict[str, Any]:
+    """Answer one chats tool call from server/chats_mcp.py
+    (docs/tasks/marlow-for-l.md, "Messaging"). Socket trust, like the mail
+    tools; every tool reads. This process holds the Beeper token; the relay
+    never sees it. In a thread: blocking HTTP to the Beeper Server."""
+    text, is_error = await asyncio.to_thread(messaging.call, body.name, body.arguments)
+    return {"text": text, "is_error": is_error}
+
+
+class CalendarToolBody(BaseModel):
+    name: str
+    arguments: Any = None
+
+
+@internal_app.post("/internal/calendar/tool")
+async def calendar_tool(body: CalendarToolBody) -> dict[str, Any]:
+    """Answer one calendar tool call from server/gcal_mcp.py
+    (docs/tasks/marlow-for-l.md, "Calendar"). Socket trust, like the mail and
+    chats tools. The ask-each-time rule for writes is enforced on the tool
+    names by the permission hook, not here: a Bash call that reached this
+    socket could write without a prompt, as with the to-do tools. This
+    process holds the Google tokens; the relay never sees them. In a thread:
+    blocking HTTPS to Google."""
+    text, is_error = await asyncio.to_thread(gcal.call, body.name, body.arguments)
     return {"text": text, "is_error": is_error}
 
 

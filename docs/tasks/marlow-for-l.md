@@ -1,7 +1,8 @@
 # Marlow for L: a third instance, with messaging
 
-**Status: designing.** The Beeper Server trial on the install-trial VM went
-well (2026-12-10, below). Nothing is built. "L" is a code name for a family
+**Status: building.** The mail tools are on main, and the read-only chats
+tools are built (2026-12-11); neither has run on the box yet. The Beeper
+Server trial on the install-trial VM went well (2026-12-10, below). "L" is a code name for a family
 member of Mike's in the UK; the repo names no one else.
 
 ## What L wants
@@ -64,19 +65,100 @@ onboarding should point at her own mail MCP once it exists.
 
 ### Mail: an IMAP MCP of our own
 
-Read-only IMAP (`EXAMINE`, never `SELECT`), one entry per account, with
-Gmail app passwords. App passwords need 2-Step Verification on each account.
-Why IMAP over the Gmail API: a Google OAuth app in Testing status has
-refresh tokens that expire after 7 days, and publishing one with the
-restricted Gmail scopes needs a security assessment. IMAP also takes any
-non-Gmail account she adds later. Tools: search, read a message, list recent
-per account, each result tagged with its account.
+**Built 2026-12-11** (`server/mail.py`, `server/mail_mcp.py`), not yet on the
+box. Read-only IMAP with an app password per account; 2-Step Verification
+must be on for Google to offer one. Why IMAP over the Gmail API: a Google
+OAuth app in Testing status has refresh tokens that expire after 7 days, and
+publishing one with the restricted Gmail scopes needs a security assessment.
+IMAP also takes any non-Gmail account she adds later.
 
-Calendar: each Google calendar's secret iCal address, read-only, fetched by
-the server. Enough for the brief and for "what's on Thursday".
+- **Read-only by construction:** every mailbox opened with `EXAMINE`, every
+  fetch a `BODY.PEEK`, and no command that changes mail anywhere in the
+  module. The tests pin all three against a fake server that records what
+  was sent.
+- **Tools:** `mail_accounts`, `mail_search` (newest first across all
+  accounts, or one; Gmail search syntax on Gmail accounts, searched in All
+  Mail; plain text over the last year elsewhere) and `mail_read` (one
+  message in full). Ids look like `a1-1234`: account, then IMAP UID.
+- **Drafts (Mike, 2026-12-11: the Gmail connector can, so this should).**
+  `mail_draft` saves a new email or a reply to the account's `\Drafts`
+  mailbox with the `\Draft` flag: an IMAP APPEND, the module's one write.
+  Gmail shows it in Drafts on every device, a reply threaded under the
+  original (In-Reply-To, References, `Re:`). The recipient is always the
+  `to` Marlow passes, never the original's Reply-To, so the approval card
+  shows it. L sends it herself. There is
+  no SMTP in the module, and a test checks the imports.
+- **Policy:** the same split as Mike's Gmail connector. `mail_accounts` and
+  `mail_search` (sender, subject, a snippet) are a standing grant, so the
+  scheduled brief can use them; `mail_read` and `mail_draft` ask each
+  time, so a scheduled run can't open a message or write a draft. The
+  approval card shows a draft's to, subject and the start of its body.
+  The prompt is the CLI's, though, not the server's:
+  `/internal/mail/tool` answers any call that reaches the socket, so a Bash
+  call that got past `bash_policy` could read a body, or save a draft, without one. Accepted
+  for now, since it's her own mail; the to-do tools trust the socket the
+  same way.
+- **Passwords:** `~/.marlow/data/mail_accounts.json` (0600), in the data dir
+  every turn's sandbox replaces with an empty tmpfs. The MCP relay inside
+  the sandbox holds no password; it posts to `/internal/mail/tool` and the
+  server, outside, does the IMAP.
+- **Only where set up:** `invoke.py` adds the mail server to a turn only when
+  that file exists, so Mike's and Taylor's instances never see it.
+- **Identity:** `identity/CLAUDE.md` says that where the mail tools exist,
+  they are what the brief and the check-in mean by "Gmail", and not to send
+  her to claude.ai to connect mail.
 
-The app passwords are secrets on the box: held where the agent's sandbox
-can't read them, like the Beeper token below.
+To add an account, L turns on 2-Step Verification and makes an app password
+(Google Account → Security → App passwords), then on the box, with her
+there to type it:
+
+```sh
+sudo -iu l bash -c 'cd ~/marlow-server && ~/.venvs/marlow-server/bin/python -m server.mail add'
+```
+
+It signs in before saving anything, and asks for an IMAP host only for a
+non-Gmail address. `list`, `check` and `remove a2` do what they say. If the
+egress allowlist is ever turned on, it needs `imap.gmail.com:993`.
+
+### Calendar: Google's API, read-write (Mike, 2026-12-11)
+
+**Built 2026-12-11** (`server/gcal.py`, `server/gcal_mcp.py`), not yet on the
+box. The first plan was read-only iCal; Mike wanted writes (an assistant that
+can put things in the calendar is the point, and the Calendar connector
+can), and iCal can never write, so calendar is built once, over the API.
+
+- **Tools:** `cal_accounts`, `cal_events` (every calendar of every account in
+  time order; a range and a search), `cal_create`, `cal_update`,
+  `cal_delete`. Times in and out are in her zone.
+- **Policy:** reading is vetted; every write asks, like the connector's. An
+  invitation emails strangers in her name, so `cal_create` sends one only
+  when it names attendees (`sendUpdates=all`, else `none`), and the card
+  says so; update and delete email guests only with `notify_guests`.
+- **Update and delete name the event:** they take the id and the event's
+  current title, which the server checks before writing, so the card's
+  "event: Dentist" is the event that changes.
+- **A repeating series is refused** unless the call says `all_occurrences`,
+  which the card then shows: listing gives single occurrences, and a
+  series id has the same title, so a card naming one event could otherwise
+  delete them all (/security-review, 2026-12-11). Still open: the card for
+  `notify_guests` says guests are emailed but not who (they are on the
+  event already, perhaps from someone else's invitation).
+- **OAuth.** One Google Cloud project (Mike's), serving every instance. The
+  device-code sign-in doesn't allow Calendar scopes, and the copy-paste
+  (OOB) flow is retired, so: a Desktop client, a loopback redirect nothing
+  listens on, and PKCE. `add` prints a link; she signs in on her phone; the
+  page it lands on fails to load, and she copies its address back. The code
+  in it is useless without the verifier, which stays on the box. The app
+  stays unverified "In production": no 7-day token expiry (that is Testing
+  only), a one-time "not verified" screen per account, and a lifetime cap
+  of 100 users. "Personal" mode was out: it only serves the account that
+  made the project.
+- **Tokens** in the data dir (`calendar_accounts.json`, 0600; the client in
+  `google_oauth_client.json`), only on the server side. A refresh token dies
+  when she changes her Google password, as an app password does: `add`
+  again replaces it.
+- If the egress allowlist is ever turned on, it needs `oauth2.googleapis.com`
+  and `www.googleapis.com`.
 
 ### Messaging: Beeper Server, behind a read-only MCP of ours
 
@@ -103,16 +185,66 @@ and the CLI's `--read-only` flag is enforced by the client that sets it. So:
 - Port 23373 is reachable by every user on the box. Without the token it is
   useless, which is why the token is the thing to guard.
 
+**Built 2026-12-11, against Beeper's published API and a fake server; not
+yet run against a real one.** `server/messaging.py` answers three tools
+through the relay `server/chats_mcp.py` (which shares `server/mcp_relay.py`
+with the mail relay):
+
+- `chats_list`: recent chats, most recent first, with network, title,
+  unread count and the last message; `unread_only`, `network`, `limit`.
+- `chats_read`: one chat's recent messages, oldest first. The chat id is
+  checked against Beeper's `!opaque:server` shape and %-quoted into the path.
+- `chats_search`: Beeper's message search, each hit naming its chat.
+- **Reads only, in the client too:** it issues GETs to three paths
+  (`/v1/chats`, `/v1/chats/<id>/messages`, `/v1/messages/search`) and
+  refuses any other, so send, edit, mark-read and `POST /v1/focus` are out
+  of reach whatever the arguments.
+- **The same split as mail** (Mike, 2026-12-11): `chats_list` and
+  `chats_search` are vetted and show the start of each message (200
+  characters); `chats_read`, a whole chat, asks each time, so a scheduled
+  turn never reads one. Anyone can message her, and scheduled turns fetch
+  web pages unasked, so the two grants would compound. That holds for whole
+  chats only: a short message fits in its 200-character snippet, so a
+  scheduled turn can still see, and fetch out, what list and search return.
+  Mail's list view and the Gmail connector's carry the same risk on main
+  (`_connector_comment`); the fix is the unprompted-WebFetch question across
+  all three, not a chats-only change (/security-review, 2026-12-11).
+- **The token only reaches the Beeper Server.** `setup` pins the uid
+  listening on the port (refusing our own) and every request checks it in
+  `/proc/net/tcp` first, so whoever grabs the port while Beeper is down
+  gets nothing; redirects are never followed, since urllib would carry the
+  token across one. `setup` prints the uid and its user: it should be the
+  Beeper Server's.
+- **Times** are shown in her zone (`todos.user_zone`), ordered by the full
+  timestamp.
+- **Token** in `~/.marlow/data/beeper.json` (0600), the data dir every
+  turn's sandbox hides; `setup` checks it against the server before saving
+  and accepts only a loopback URL. The server is added to a turn only where
+  that file exists.
+- **To try on the box**: the token is created in Beeper's settings
+  (Integrations, Approved connections), or by the CLI's own login. Then, as
+  `l`:
+
+  ```bash
+  sudo -iu l bash -c 'cd ~/marlow-server && ~/.venvs/marlow-server/bin/python -m server.messaging setup'
+  ```
+
+  Unverified until then: field names on real chats (`network` strings,
+  `preview`, `phoneNumber` on a WhatsApp participant), and whether the
+  messages endpoint's default page is enough without a `limit`.
+
 ### "Switch to WhatsApp / Messenger"
 
 A chip on a Marlow reply that opens the native app at the right chat, in
 **both clients**.
 
-- WhatsApp single chats: `https://wa.me/<number>`. Participant ids are
-  opaque hashes, but contacts carry `phoneNumber`; the server joins a chat's
-  participant to its contact. Unverified that the ids match.
-- Messenger: `https://m.me/<id>`, from the numeric Facebook id the bridge
-  reports.
+- WhatsApp single chats: `https://wa.me/<number>`. `chats_list` already
+  gives one, from the other participant's `phoneNumber`, which Beeper's API
+  documents on a chat's participants (unverified on a real chat; the trial
+  saw it on contacts). No number, no link.
+- Messenger: `https://m.me/<id>` would need a Facebook id, and Beeper's API
+  documents none (2026-12-11). Open the app and name the chat, as for a
+  group, unless the box shows one.
 - Groups (WhatsApp has no group deep link): open the app and name the chat.
 - The server sends structure (network, a link or none, the chat's title);
   the clients word and draw it.
@@ -162,13 +294,28 @@ updates after that, which means production APNs for her instance.
 - **Mail app passwords** are revoked when she changes her Google password.
 - **Root on the box** reads her messages too. Say it to her plainly.
 
+## Onboarding (parked, Mike 2026-12-11)
+
+First-run setup has a step that sends the user to claude.ai to connect Gmail
+and Calendar. On L's instance that is wrong (her mail and calendar are our
+tools, and the Claude login is Taylor's). Not fixed: Mike supervises her
+onboarding and skips that step ("skip that" marks it done). Fix it when an
+unsupervised user runs without account connectors: the onboarding step and
+`identity/FIRST-RUN.md` would check for our tools instead.
+
+## On the box
+
+The go-live runbook is `marlow-for-l-golive.md`: the order, the commands,
+what each should print, and what to do when it doesn't.
+
 ## Order
 
-1. Instance on the box, Taylor's login, her connectors denied; web client
-   paired. Tool listing checked.
-2. IMAP MCP and iCal calendar; morning brief over her three accounts.
+1. Instance on the box, Taylor's login, strict mode (per-instance
+   `--strict-mcp-config`); web client paired.
+2. Mail (IMAP) and calendar (Google API); morning brief over her accounts.
+   Built.
 3. Beeper Server as its own user on the box; L links WhatsApp, then
    Messenger. Watch the Facebook session for a week.
-4. Read-only messaging MCP.
+4. Read-only messaging tools. Built.
 5. The switch-to chip, both clients.
 6. Push-state visibility; then iOS.

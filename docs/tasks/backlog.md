@@ -23,7 +23,15 @@ Tags: *not started*, *specced* (ready for an implementor), *in progress*,
 - **Friends alpha** (`friends-alpha.md`): the polish pass, then invite the
   first one or two friends. *in progress*
 - **Marlow for L** (`marlow-for-l.md`): a third instance with three mail
-  accounts and read-only WhatsApp and Messenger. *not started*
+  accounts, Google calendars, and read-only WhatsApp and Messenger. Mail,
+  chats and calendar tools are on main; go-live runbook in
+  `marlow-for-l-golive.md`. *in progress*
+- **Onboarding without account connectors** (`marlow-for-l.md`): first-run
+  setup still tells the user to connect Gmail and Calendar in their Claude
+  account, which is wrong where our own mail and calendar tools stand in.
+  Skipped while L's onboarding is supervised (say "skip that" at the
+  connectors step). *parked* until an unsupervised user runs without
+  connectors.
 - **Image viewer** (`image-viewer.md`): full-screen image view. *specced*
 - **Message retention setting** (`message-retention-setting.md`). *specced*
 - **Drive in the approval card** (`tool-approval-ux.md` pieces 2–3): show

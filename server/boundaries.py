@@ -864,6 +864,31 @@ VETTED_PATHLESS_TOOLS: frozenset[str] = frozenset({
     "mcp__todos__todo_move",
     "mcp__todos__todo_list",
     "mcp__todos__todo_renudge",
+    # Our own mail server (server/mail_mcp.py, docs/tasks/marlow-for-l.md),
+    # on an instance whose mail isn't an account connector. The same split as
+    # the Gmail connector above: the list view (sender, subject, a snippet) is
+    # a standing grant, so a scheduled brief can use it; `mail_read`, a full
+    # body, is absent and asks each time, the richest injection carrier there
+    # is. So is `mail_draft`, like the connector's create_draft: a draft goes
+    # into their mailbox under their name, and a scheduled run, where a prompt
+    # is a deny, never writes one. The server can only ever save to Drafts;
+    # nothing on it sends.
+    "mcp__mail__mail_accounts",
+    "mcp__mail__mail_search",
+    # Read-only WhatsApp and Messenger (server/chats_mcp.py). The same split
+    # as mail: the list view (a preview or search hit, clipped to a snippet)
+    # is a standing grant; `chats_read`, a whole conversation, is absent and
+    # asks each time. Anyone can message them, and a scheduled turn can fetch
+    # web pages unasked, so the two grants would compound (marlow-settings
+    # `_connector_comment`, the same reasoning that keeps get_thread out).
+    "mcp__chats__chats_list",
+    "mcp__chats__chats_search",
+    # Google Calendar (server/gcal_mcp.py). Reading is a standing grant, like
+    # the Calendar connector's list_events; adding, changing and deleting an
+    # event ask each time. An invitation emails strangers in the user's name,
+    # and on a scheduled run a prompt is a deny, so no job writes unattended.
+    "mcp__calendar__cal_accounts",
+    "mcp__calendar__cal_events",
 })
 
 

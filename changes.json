@@ -1,5 +1,5 @@
 {
-  "_readme": "What the user is told changed. Policy and format: docs/tasks/whats-new.md. Add an entry in the same PR as the change; ids only go up and are never reused. 5 is skipped (a retired device test entry): the next id is 32.",
+  "_readme": "What the user is told changed. Policy and format: docs/tasks/whats-new.md. Add an entry in the same PR as the change; ids only go up and are never reused. 5 is skipped (a retired device test entry): the next id is 35.",
   "entries": [
     {
       "id": 1,
@@ -210,6 +210,27 @@
       "part": "server",
       "category": "fix",
       "text": "After the computer Marlow runs on restarts, your phone can reach Marlow again on its own. Before, a restart could leave Marlow running but out of reach of the app until it was restarted again by hand."
+    },
+    {
+      "id": 32,
+      "date": "2026-12-11",
+      "part": "server",
+      "category": "access",
+      "text": "Marlow can now be set up with your mail accounts directly, and with WhatsApp and Messenger, on a Marlow that isn't using a Gmail connected to your Claude account. It searches your mail and lists your chats on its own; reading a whole email or chat, or saving a draft, asks you each time. It can't send an email or a message: drafts wait in your Drafts, and replies to chats go from your phone. Nothing changes unless this has been set up for you."
+    },
+    {
+      "id": 33,
+      "date": "2026-12-11",
+      "part": "server",
+      "category": "fix",
+      "text": "When Marlow asks before sending, replying to, forwarding or drafting an email, the request now lists every recipient by their actual address, Bcc included, along with any attached files. It also says when a reply goes to everyone on the thread, or when a saved draft is being sent whose contents it can't show. If a message is too long to show in full, it says how much is left out."
+    },
+    {
+      "id": 34,
+      "date": "2026-12-11",
+      "part": "server",
+      "category": "access",
+      "text": "Marlow can now be set up with your Google calendars directly, on a Marlow that isn't using a Calendar connected to your Claude account. It reads your calendars on its own; adding, changing or deleting an event asks you each time, and it only emails invitations when you ask for guests. Nothing changes unless this has been set up for you."
     }
   ]
 }

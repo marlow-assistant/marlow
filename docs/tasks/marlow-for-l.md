@@ -146,9 +146,19 @@ with the mail relay):
   (`/v1/chats`, `/v1/chats/<id>/messages`, `/v1/messages/search`) and
   refuses any other, so send, edit, mark-read and `POST /v1/focus` are out
   of reach whatever the arguments.
-- **Vetted, all three** (Mike to confirm): unlike `mail_read`, a chat
-  message is the same short text the list and search already show, and
-  nothing here writes. A scheduled summary can read chats.
+- **The same split as mail** (Mike, 2026-12-11): `chats_list` and
+  `chats_search` are vetted and show the start of each message (200
+  characters); `chats_read`, a whole chat, asks each time, so a scheduled
+  turn never reads one. Anyone can message her, and scheduled turns fetch
+  web pages unasked, so the two grants would compound.
+- **The token only reaches the Beeper Server.** `setup` pins the uid
+  listening on the port (refusing our own) and every request checks it in
+  `/proc/net/tcp` first, so whoever grabs the port while Beeper is down
+  gets nothing; redirects are never followed, since urllib would carry the
+  token across one. `setup` prints the uid and its user: it should be the
+  Beeper Server's.
+- **Times** are shown in her zone (`todos.user_zone`), ordered by the full
+  timestamp.
 - **Token** in `~/.marlow/data/beeper.json` (0600), the data dir every
   turn's sandbox hides; `setup` checks it against the server before saving
   and accepts only a loopback URL. The server is added to a turn only where

@@ -41,7 +41,6 @@
       "mcp__mail__mail_accounts",
       "mcp__mail__mail_search",
       "mcp__chats__chats_list",
-      "mcp__chats__chats_read",
       "mcp__chats__chats_search"
     ],
 

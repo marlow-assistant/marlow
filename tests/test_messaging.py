@@ -70,13 +70,17 @@ class FakeBeeper:
 Any = object
 
 
+BEEPER_UID = 1005  # the Beeper Server's own Linux user
+
+
 @pytest.fixture
 def beeper(tmp_path, monkeypatch) -> FakeBeeper:
     fake = FakeBeeper()
     monkeypatch.setattr(messaging, "TRANSPORT", fake, raising=False)
     config = tmp_path / "beeper.json"
-    config.write_text(json.dumps({"url": "http://127.0.0.1:23373", "token": "tok-secret"}))
+    config.write_text(json.dumps({"url": "http://127.0.0.1:23373", "token": "tok-secret", "listener_uid": BEEPER_UID}))
     monkeypatch.setattr(messaging, "config_path", lambda: config, raising=False)
+    monkeypatch.setattr(messaging, "LISTENER_UID", lambda host, port: BEEPER_UID, raising=False)
     return fake
 
 
@@ -276,7 +280,7 @@ def test_setup_checks_the_token_then_saves_privately(beeper) -> None:
     path.unlink()
     messaging.save_config("http://127.0.0.1:23373", "  new-token \n")
     saved = json.loads(path.read_text())
-    assert saved == {"url": "http://127.0.0.1:23373", "token": "new-token"}
+    assert saved == {"url": "http://127.0.0.1:23373", "token": "new-token", "listener_uid": BEEPER_UID}
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
     assert beeper.requests[-1][2]["Authorization"] == "Bearer new-token"
 
@@ -327,14 +331,38 @@ def test_the_internal_endpoint_answers(beeper) -> None:
         assert reply.status_code == 200 and reply.json()["is_error"] is True
 
 
-def test_all_three_tools_are_vetted() -> None:
-    """Unlike mail_read, reading a chat isn't held back: its messages are the
-    same short text the list's previews and search already show, and there
-    is no tool to send, so a scheduled summary can read them."""
+def test_reading_a_chat_asks_but_the_list_view_does_not() -> None:
+    """The same split as the mail tools and the Gmail connector: the list
+    view (previews and search hits, clipped to a snippet) is a standing
+    grant; a whole conversation asks each time, so a scheduled turn, where a
+    prompt is a deny, never reads one. A stranger's messages are the richest
+    injection carrier here, and scheduled turns can fetch web pages unasked."""
     from server.boundaries import VETTED_PATHLESS_TOOLS
     policy = json.loads((Path(__file__).resolve().parent.parent / "deploy" / "marlow-settings.json").read_text())
-    for tool in ("mcp__chats__chats_list", "mcp__chats__chats_read", "mcp__chats__chats_search"):
-        assert tool in VETTED_PATHLESS_TOOLS and tool in policy["permissions"]["allow"]
+    allow = policy["permissions"]["allow"]
+    for tool in ("mcp__chats__chats_list", "mcp__chats__chats_search"):
+        assert tool in VETTED_PATHLESS_TOOLS and tool in allow
+    assert "mcp__chats__chats_read" not in VETTED_PATHLESS_TOOLS
+    assert "mcp__chats__chats_read" not in allow
+
+
+def test_the_list_view_shows_a_snippet_and_reading_shows_it_all(beeper, monkeypatch) -> None:
+    long = "word " * 200
+    chat = json.loads(json.dumps(CHATS[0]))
+    chat["preview"]["text"] = long
+    monkeypatch.setattr(sys.modules[__name__], "CHATS", [chat])
+    monkeypatch.setattr(sys.modules[__name__], "MESSAGES", [_msg(1, "Sam", long)])
+    listed, _ = messaging.call("chats_list", {})
+    preview = listed.splitlines()[-1]
+    assert len(preview) < messaging.SNIPPET_CHARS + 20 and preview.endswith("…")
+    read, _ = messaging.call("chats_read", {"chat": "!wa1:local-whatsapp.localhost"})
+    assert long.strip() in read
+
+
+def test_the_approval_card_names_the_chat_read() -> None:
+    from server.approval_summary import summarize
+    card = summarize("mcp__chats__chats_read", {"chat": "!wa1:local-whatsapp.localhost"})
+    assert card["title"] == "chats: read a WhatsApp or Messenger chat"
 
 
 def test_the_token_is_in_the_sandbox_hidden_data_dir() -> None:
@@ -401,3 +429,123 @@ def test_network_names_are_matched_loosely(beeper, monkeypatch, raw, shown) -> N
     monkeypatch.setattr(sys.modules[__name__], "CHATS", [chat])
     text, _ = messaging.call("chats_list", {"network": shown.lower()})
     assert f"] {shown} |" in text
+
+
+# --- the token only ever reaches the Beeper Server ---------------------------
+
+def test_the_transport_never_follows_a_redirect() -> None:
+    """urllib carries the Authorization header across a redirect, so a 30x
+    from whatever answers on the port would send the token on."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    seen: list[str] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            seen.append(self.path)
+            if self.path.startswith("/v1/chats"):
+                self.send_response(302)
+                self.send_header("Location", "/stolen")
+                self.end_headers()
+            else:
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b"{}")
+
+        def log_message(self, *a):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{server.server_port}/v1/chats"
+        status, _ = messaging._urllib_transport("GET", url, {"Authorization": "Bearer t"}, 5)
+    finally:
+        server.shutdown()
+    assert status == 302
+    assert seen == ["/v1/chats"]
+
+
+def test_the_token_is_not_sent_when_someone_else_holds_the_port(beeper, monkeypatch) -> None:
+    """While the Beeper Server is down, any user on the box can listen on its
+    port; that listener must not get the token."""
+    monkeypatch.setattr(messaging, "LISTENER_UID", lambda host, port: 2002)
+    text, is_error = messaging.call("chats_list", {})
+    assert is_error and "port" in text
+    assert beeper.requests == []
+
+
+def test_nothing_listening_is_an_error_without_a_request(beeper, monkeypatch) -> None:
+    monkeypatch.setattr(messaging, "LISTENER_UID", lambda host, port: None)
+    _, is_error = messaging.call("chats_list", {})
+    assert is_error and beeper.requests == []
+
+
+def test_a_config_without_the_pinned_owner_is_refused(beeper) -> None:
+    messaging.config_path().write_text(json.dumps({"url": "http://127.0.0.1:23373", "token": "t"}))
+    _, is_error = messaging.call("chats_list", {})
+    assert is_error and beeper.requests == []
+
+
+def test_setup_refuses_a_listener_that_is_us_or_nobody(beeper, monkeypatch) -> None:
+    import os
+    messaging.config_path().unlink()
+    for uid in (None, os.getuid()):
+        monkeypatch.setattr(messaging, "LISTENER_UID", lambda host, port, uid=uid: uid)
+        with pytest.raises(messaging.MessagingError):
+            messaging.save_config("http://127.0.0.1:23373", "tok")
+    assert beeper.requests == [] and not messaging.config_path().exists()
+
+
+_PROC_TCP = """  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
+   0: 0100007F:1F90 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1001        0 11 1 0 100 0 0 10 0
+   1: 0100007F:5B4D 0100007F:9C40 01 00000000:00000000 00:00000000 00000000  1007        0 12 1 0 100 0 0 10 0
+   2: 0100007F:5B4D 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1005        0 13 1 0 100 0 0 10 0
+"""
+_PROC_TCP6 = """  sl  local_address                         remote_address                        st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
+   0: 00000000000000000000000001000000:5B4E 00000000000000000000000000000000:0000 0A 00000000:00000000 00:00000000 00000000  1009        0 14 1 0 100 0 0 10 0
+"""
+
+
+def test_the_listener_is_read_from_proc(tmp_path) -> None:
+    tcp, tcp6 = tmp_path / "tcp", tmp_path / "tcp6"
+    tcp.write_text(_PROC_TCP)
+    tcp6.write_text(_PROC_TCP6)
+    paths = (tcp, tcp6)
+    assert messaging._proc_listener_uid("127.0.0.1", 23373, paths) == 1005  # the LISTEN row, not the connection
+    assert messaging._proc_listener_uid("::1", 23374, paths) == 1009
+    assert messaging._proc_listener_uid("127.0.0.1", 8080, paths) == 1001  # another port, another owner
+    assert messaging._proc_listener_uid("127.0.0.1", 9999, paths) is None
+    assert messaging._proc_listener_uid("127.0.0.1", 23373, (tmp_path / "missing",)) is None
+
+
+def test_messages_in_the_same_minute_keep_their_order(beeper, monkeypatch) -> None:
+    newest_first = [
+        {**_msg(2, "Sam", "for Saturday"), "timestamp": "2026-12-11T08:15:40.000Z"},
+        {**_msg(1, "Sam", "Are we still on"), "timestamp": "2026-12-11T08:15:10.000Z"},
+    ]
+    monkeypatch.setattr(sys.modules[__name__], "MESSAGES", newest_first)
+    text, _ = messaging.call("chats_read", {"chat": "!wa1:local-whatsapp.localhost"})
+    body = text.splitlines()[1:]
+    assert body[0].endswith("Are we still on") and body[1].endswith("for Saturday")
+
+
+def test_times_are_in_the_users_zone(beeper, monkeypatch) -> None:
+    from zoneinfo import ZoneInfo
+    monkeypatch.setattr(messaging, "ZONE", lambda: ZoneInfo("Europe/London"))
+    summer = [{**_msg(1, "Sam", "hi"), "timestamp": "2026-07-10T17:30:00.000Z"}]
+    monkeypatch.setattr(sys.modules[__name__], "MESSAGES", summer)
+    text, _ = messaging.call("chats_read", {"chat": "!wa1:local-whatsapp.localhost"})
+    assert "Fri 10 Jul 18:30" in text and "17:30" not in text
+
+
+def test_a_broken_response_is_an_error_not_a_crash(beeper, monkeypatch) -> None:
+    import http.client
+
+    def cut_short(*a):
+        raise http.client.IncompleteRead(b"{")
+
+    monkeypatch.setattr(messaging, "TRANSPORT", cut_short)
+    text, is_error = messaging.call("chats_list", {})
+    assert is_error and "Beeper" in text

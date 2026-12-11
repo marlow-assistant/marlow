@@ -1,0 +1,381 @@
+"""Read-only mail over IMAP (server/mail.py, server/mail_mcp.py;
+docs/tasks/marlow-for-l.md, "Mail"). A fake IMAP server stands in for the
+real one: every test can see exactly which commands were sent."""
+from __future__ import annotations
+
+import json
+import stat
+from email.message import EmailMessage
+from pathlib import Path
+
+import pytest
+
+from server import mail, mail_mcp
+
+
+# --- a fake IMAP4_SSL --------------------------------------------------------
+
+def _message(subject: str, sender: str, body: str, *, html: bool = False) -> bytes:
+    msg = EmailMessage()
+    msg["From"] = sender
+    msg["To"] = "owner@example.com"
+    msg["Subject"] = subject
+    msg["Date"] = "Thu, 10 Dec 2026 09:30:00 +0000"
+    if html:
+        msg.set_content(body, subtype="html")
+    else:
+        msg.set_content(body)
+    return bytes(msg)
+
+
+class FakeIMAP:
+    """Records commands; serves `messages` (uid -> (flags, raw bytes))."""
+
+    instances: list["FakeIMAP"] = []
+
+    def __init__(self, host: str, port: int, timeout: float | None = None) -> None:
+        self.host, self.port = host, port
+        self.commands: list[tuple] = []
+        self.capabilities = ("IMAP4REV1", "X-GM-EXT-1") if host == "imap.gmail.com" else ("IMAP4REV1",)
+        self.messages: dict[int, tuple[bytes, bytes]] = {
+            41: (b"(\\Seen)", _message("Older note", "Shop <shop@example.com>", "An older one.")),
+            42: (b"()", _message("=?utf-8?q?Caf=C3=A9_pickup?=", "Neighbour <n@example.org>",
+                                 "Collection is on the porch, any time after six.")),
+        }
+        self.login_ok = True
+        FakeIMAP.instances.append(self)
+
+    def login(self, user: str, password: str):
+        self.commands.append(("LOGIN", user))
+        if not self.login_ok:
+            raise mail.imaplib.IMAP4.error("[AUTHENTICATIONFAILED] Invalid credentials")
+        return "OK", [b"logged in"]
+
+    def list(self):
+        self.commands.append(("LIST",))
+        return "OK", [b'(\\HasNoChildren) "/" "INBOX"',
+                      b'(\\All \\HasNoChildren) "/" "[Gmail]/All Mail"']
+
+    def select(self, mailbox: str, readonly: bool = False):
+        self.commands.append(("SELECT", mailbox, readonly))
+        return "OK", [b"2"]
+
+    def uid(self, command: str, *args):
+        self.commands.append(("UID", command, *args))
+        if command == "SEARCH":
+            return "OK", [b" ".join(str(u).encode() for u in sorted(self.messages))]
+        if command == "FETCH":
+            uids = [int(u) for u in args[0].split(",")]
+            data: list = []
+            for u in uids:
+                if u not in self.messages:
+                    continue
+                flags, raw = self.messages[u]
+                data.append((b"%d (UID %d FLAGS %s BODY[] {%d}" % (u, u, flags, len(raw)), raw))
+                data.append(b")")
+            return "OK", data
+        raise AssertionError(f"unexpected UID {command}")
+
+    def logout(self):
+        self.commands.append(("LOGOUT",))
+        return "BYE", []
+
+
+@pytest.fixture
+def accounts(tmp_path, monkeypatch) -> Path:
+    FakeIMAP.instances = []
+    monkeypatch.setattr(mail, "IMAP_FACTORY", FakeIMAP)
+    path = tmp_path / "mail_accounts.json"
+    path.write_text(json.dumps({"accounts": [
+        {"id": "a1", "address": "owner@gmail.com", "host": "imap.gmail.com", "port": 993, "password": "app-pass-1"},
+        {"id": "a2", "address": "owner@example.net", "host": "mail.example.net", "port": 993, "password": "app-pass-2"},
+    ]}))
+    path.chmod(0o600)
+    monkeypatch.setattr(mail, "accounts_path", lambda: path)
+    return path
+
+
+def _sent(kind: str) -> list[tuple]:
+    return [c for imap in FakeIMAP.instances for c in imap.commands if c[0] == kind]
+
+
+# --- read-only ---------------------------------------------------------------
+
+def test_every_mailbox_is_opened_read_only(accounts) -> None:
+    """EXAMINE, never SELECT: nothing Marlow does may mark mail read."""
+    mail.call("mail_search", {})
+    mail.call("mail_read", {"id": "a1-42"})
+    selects = _sent("SELECT")
+    assert selects and all(readonly for _, _, readonly in selects)
+
+
+def test_fetches_peek_so_nothing_is_marked_seen(accounts) -> None:
+    mail.call("mail_search", {})
+    mail.call("mail_read", {"id": "a1-42"})
+    fetches = [c for c in _sent("UID") if c[1] == "FETCH"]
+    assert fetches and all("BODY.PEEK[" in c[3] for c in fetches)
+
+
+def test_no_command_that_changes_mail_is_ever_sent(accounts) -> None:
+    mail.call("mail_search", {"query": "from:shop"})
+    mail.call("mail_read", {"id": "a2-41"})
+    sent = {c[1] if c[0] == "UID" else c[0] for imap in FakeIMAP.instances for c in imap.commands}
+    assert sent <= {"LOGIN", "LIST", "SELECT", "SEARCH", "FETCH", "LOGOUT"}
+
+
+# --- search ------------------------------------------------------------------
+
+def test_search_covers_every_account_newest_first(accounts) -> None:
+    text, is_error = mail.call("mail_search", {})
+    assert not is_error, text
+    assert "owner@gmail.com" in text and "owner@example.net" in text
+    assert text.index("a1-42") < text.index("a1-41")
+
+
+def test_search_decodes_headers_and_shows_unread_and_a_snippet(accounts) -> None:
+    text, _ = mail.call("mail_search", {"account": "a1"})
+    line = next(l for l in text.splitlines() if "a1-42" in l)
+    assert "Café pickup" in line and "Neighbour" in line and "unread" in line
+    assert "porch" in text
+    assert "owner@example.net" not in text
+
+
+def test_gmail_searches_all_mail_with_gmail_syntax(accounts) -> None:
+    mail.call("mail_search", {"query": 'from:shop "pickup"', "account": "a1"})
+    assert ("SELECT", '"[Gmail]/All Mail"', True) in _sent("SELECT")
+    search = next(c for c in _sent("UID") if c[1] == "SEARCH")
+    assert search[2:] == ("X-GM-RAW", '"from:shop \\"pickup\\""')
+
+
+def test_gmail_with_no_query_is_the_inbox_lately(accounts) -> None:
+    mail.call("mail_search", {"account": "a1"})
+    search = next(c for c in _sent("UID") if c[1] == "SEARCH")
+    assert search[2:] == ("X-GM-RAW", '"in:inbox newer_than:2d"')
+
+
+def test_other_hosts_search_the_inbox_by_text(accounts) -> None:
+    mail.call("mail_search", {"query": "porch", "account": "a2"})
+    assert ("SELECT", '"INBOX"', True) in _sent("SELECT")
+    search = next(c for c in _sent("UID") if c[1] == "SEARCH")
+    assert search[2] == "SINCE" and search[4:] == ("TEXT", '"porch"')
+
+
+@pytest.mark.parametrize("query", ["a\r\nb", "café", "x" * 501])
+def test_a_query_that_cannot_be_sent_safely_is_refused(accounts, query) -> None:
+    text, is_error = mail.call("mail_search", {"query": query})
+    assert is_error
+    assert not _sent("UID")
+
+
+def test_limit_is_bounded(accounts) -> None:
+    for bad in (0, 51, "10", True):
+        _, is_error = mail.call("mail_search", {"limit": bad})
+        assert is_error, bad
+
+
+def test_one_account_failing_still_reports_the_others(accounts, monkeypatch) -> None:
+    real = FakeIMAP.__init__
+
+    def init(self, host, port, timeout=None):
+        real(self, host, port, timeout)
+        if host == "mail.example.net":
+            self.login_ok = False
+
+    monkeypatch.setattr(FakeIMAP, "__init__", init)
+    text, is_error = mail.call("mail_search", {})
+    assert not is_error
+    assert "a1-42" in text
+    assert "owner@example.net" in text and "sign in" in text
+    assert "app-pass" not in text
+
+
+# --- read --------------------------------------------------------------------
+
+def test_read_returns_headers_and_body(accounts) -> None:
+    text, is_error = mail.call("mail_read", {"id": "a1-42"})
+    assert not is_error, text
+    assert "Subject: Café pickup" in text and "From: Neighbour" in text
+    assert "on the porch, any time after six" in text
+
+
+def test_read_falls_back_to_html_as_text(accounts) -> None:
+    FakeIMAP.instances = []
+    real = FakeIMAP.__init__
+
+    def init(self, host, port, timeout=None):
+        real(self, host, port, timeout)
+        self.messages[43] = (b"()", _message(
+            "Offer", "Olio <hi@example.com>",
+            "<html><style>p{color:red}</style><body><p>A free <b>chair</b> &amp; table</p></body></html>",
+            html=True))
+
+    import unittest.mock as um
+    with um.patch.object(FakeIMAP, "__init__", init):
+        text, _ = mail.call("mail_read", {"id": "a1-43"})
+    assert "A free chair & table" in text
+    assert "<" not in text.split("\n\n", 1)[1] and "color:red" not in text
+
+
+def test_read_caps_a_long_body(accounts) -> None:
+    import unittest.mock as um
+    real = FakeIMAP.__init__
+
+    def init(self, host, port, timeout=None):
+        real(self, host, port, timeout)
+        self.messages[44] = (b"()", _message("Long", "x@example.com", "word " * 20000))
+
+    with um.patch.object(FakeIMAP, "__init__", init):
+        text, _ = mail.call("mail_read", {"id": "a1-44"})
+    assert len(text) < mail.MAX_BODY_CHARS + 2000
+    assert "truncated" in text
+
+
+@pytest.mark.parametrize("bad", ["", "a1", "a9-42", "a1-x", "a1-42-1", 42])
+def test_read_refuses_an_id_it_did_not_give(accounts, bad) -> None:
+    text, is_error = mail.call("mail_read", {"id": bad})
+    assert is_error
+
+
+def test_read_of_a_missing_message_says_so(accounts) -> None:
+    text, is_error = mail.call("mail_read", {"id": "a1-999"})
+    assert is_error and "not found" in text
+
+
+# --- accounts ----------------------------------------------------------------
+
+def test_accounts_lists_addresses_and_never_passwords(accounts) -> None:
+    text, is_error = mail.call("mail_accounts", {})
+    assert not is_error
+    assert "a1" in text and "owner@gmail.com" in text and "owner@example.net" in text
+    assert "app-pass" not in text
+
+
+def test_no_accounts_file_is_a_plain_answer(accounts) -> None:
+    accounts.unlink()
+    text, is_error = mail.call("mail_search", {})
+    assert is_error and "no mail accounts" in text.lower()
+
+
+@pytest.mark.parametrize("content", [
+    "not json",
+    '{"accounts": [{"id": "a1", "address": "x@gmail.com"}]}',
+    '{"accounts": [{"id": "a1", "address": "x@gmail.com", "host": "h", "port": "993", "password": "p"}]}',
+    '{"accounts": [{"id": "a-1", "address": "x@gmail.com", "host": "h", "port": 993, "password": "p"}]}',
+])
+def test_a_malformed_accounts_file_is_refused(accounts, content) -> None:
+    accounts.write_text(content)
+    text, is_error = mail.call("mail_accounts", {})
+    assert is_error
+
+
+def test_unknown_tool_is_an_error(accounts) -> None:
+    _, is_error = mail.call("mail_send", {})
+    assert is_error
+
+
+def test_add_account_writes_a_private_file_and_checks_the_login(tmp_path, monkeypatch) -> None:
+    FakeIMAP.instances = []
+    monkeypatch.setattr(mail, "IMAP_FACTORY", FakeIMAP)
+    path = tmp_path / "data" / "mail_accounts.json"
+    monkeypatch.setattr(mail, "accounts_path", lambda: path)
+
+    mail.add_account("Owner@Gmail.com", "abcd efgh ijkl mnop")
+    mail.add_account("owner@example.net", "pw", host="mail.example.net")
+
+    stored = json.loads(path.read_text())["accounts"]
+    assert [a["id"] for a in stored] == ["a1", "a2"]
+    assert stored[0]["host"] == "imap.gmail.com" and stored[0]["address"] == "owner@gmail.com"
+    assert stored[0]["password"] == "abcdefghijklmnop", "Google shows app passwords with spaces"
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert ("LOGIN", "owner@gmail.com") in _sent("LOGIN")
+
+
+def test_add_account_saves_nothing_when_the_login_fails(tmp_path, monkeypatch) -> None:
+    class Refusing(FakeIMAP):
+        def login(self, user, password):
+            raise mail.imaplib.IMAP4.error("[AUTHENTICATIONFAILED]")
+
+    monkeypatch.setattr(mail, "IMAP_FACTORY", Refusing)
+    path = tmp_path / "mail_accounts.json"
+    monkeypatch.setattr(mail, "accounts_path", lambda: path)
+    with pytest.raises(mail.MailError):
+        mail.add_account("owner@gmail.com", "wrong")
+    assert not path.exists()
+
+
+def test_a_non_gmail_address_needs_a_host(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(mail, "accounts_path", lambda: tmp_path / "m.json")
+    with pytest.raises(mail.MailError):
+        mail.add_account("owner@example.net", "pw")
+
+
+def test_the_accounts_file_is_in_the_sandbox_hidden_data_dir() -> None:
+    """The app passwords sit where bwrap mounts a tmpfs over every turn
+    (boundaries.SECRET_PATHS): the agent can't read them."""
+    from server.boundaries import SECRET_PATHS
+    from server.config import settings
+    assert mail.accounts_path().parent == settings.data_dir
+    assert str(settings.data_dir) in SECRET_PATHS
+
+
+# --- the relay ---------------------------------------------------------------
+
+def test_the_relay_lists_three_read_only_tools() -> None:
+    reply = mail_mcp.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, lambda p, b: None)
+    names = {t["name"] for t in reply["result"]["tools"]}
+    assert names == {"mail_accounts", "mail_search", "mail_read"}
+
+
+def test_the_relay_posts_the_call_and_returns_the_answer() -> None:
+    seen = {}
+
+    def post(path, body):
+        seen.update(path=path, body=body)
+        return {"text": "two messages", "is_error": False}
+
+    reply = mail_mcp.handle(
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+         "params": {"name": "mail_search", "arguments": {"query": "x"}}}, post)
+    assert seen == {"path": "/internal/mail/tool", "body": {"name": "mail_search", "arguments": {"query": "x"}}}
+    assert reply["result"] == {"content": [{"type": "text", "text": "two messages"}], "isError": False}
+
+
+def test_the_relay_refuses_a_tool_it_does_not_offer() -> None:
+    reply = mail_mcp.handle(
+        {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "mail_send"}},
+        lambda p, b: pytest.fail("must not post"))
+    assert "error" in reply
+
+
+def test_the_relay_reports_an_unreachable_server() -> None:
+    def post(path, body):
+        raise OSError("no socket")
+
+    reply = mail_mcp.handle(
+        {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "mail_accounts"}}, post)
+    assert reply["result"]["isError"] is True
+
+
+def test_the_internal_endpoint_answers_a_tool_call(accounts) -> None:
+    from fastapi.testclient import TestClient
+    from server.app import internal_app
+
+    with TestClient(internal_app) as client:
+        reply = client.post("/internal/mail/tool", json={"name": "mail_accounts", "arguments": {}})
+        assert reply.status_code == 200
+        assert reply.json() == {"text": "a1: owner@gmail.com\na2: owner@example.net", "is_error": False}
+        reply = client.post("/internal/mail/tool", json={"name": "mail_send", "arguments": {}})
+        assert reply.json()["is_error"] is True
+
+
+def test_search_and_accounts_are_vetted_but_reading_a_message_asks() -> None:
+    """Like the Gmail connector on Mike's box: the list view is a standing
+    grant, a full body is per occasion (marlow-settings.json, _connector_comment).
+    On a scheduled run a prompt is a deny, so a brief works from snippets."""
+    from server.boundaries import VETTED_PATHLESS_TOOLS
+    policy = json.loads((Path(__file__).resolve().parent.parent / "deploy" / "marlow-settings.json").read_text())
+    allow = set(policy["permissions"]["allow"])
+    for tool in ("mcp__mail__mail_accounts", "mcp__mail__mail_search"):
+        assert tool in VETTED_PATHLESS_TOOLS and tool in allow
+    assert "mcp__mail__mail_read" not in VETTED_PATHLESS_TOOLS
+    assert "mcp__mail__mail_read" not in allow

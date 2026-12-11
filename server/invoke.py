@@ -52,7 +52,7 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import urlsplit
 
-from server import active_turn, onboarding
+from server import active_turn, mail, onboarding
 from server.attachments import OTHER_LABEL, FileAttachment, human_size
 from server.boundaries import (
     SECRET_PATHS,
@@ -1199,6 +1199,23 @@ def weather_mcp_config(onboarding_steps: list[dict[str, str]] | None = None) -> 
         ],
         "alwaysLoad": True,
     }
+    # Read-only mail over IMAP (server/mail_mcp.py, docs/tasks/marlow-for-l.md),
+    # only where this instance has mail accounts set up: an instance whose mail
+    # is its account's Gmail connector has no file, and gets no schemas. Like
+    # the to-do relay it is handed the socket and nothing else; the app
+    # passwords stay in the data dir, which the sandbox hides.
+    if mail.accounts_path().exists():
+        servers["mail"] = {
+            "type": "stdio",
+            "command": sys.executable,
+            "args": [
+                "-I",
+                str(Path(__file__).resolve().with_name("mail_mcp.py")),
+                "--socket",
+                str(settings.internal_socket_path),
+            ],
+            "alwaysLoad": True,
+        }
     if onboarding_steps:
         # Only on an attended turn of a box still onboarding (see
         # `_onboarding_for_turn`), so its schema costs nothing anywhere else.

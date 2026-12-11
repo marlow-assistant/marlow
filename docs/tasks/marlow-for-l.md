@@ -48,19 +48,49 @@ by asking her Marlow to list its tools. Not `--strict-mcp-config`; see
 
 ### Mail: an IMAP MCP of our own
 
-Read-only IMAP (`EXAMINE`, never `SELECT`), one entry per account, with
-Gmail app passwords. App passwords need 2-Step Verification on each account.
-Why IMAP over the Gmail API: a Google OAuth app in Testing status has
-refresh tokens that expire after 7 days, and publishing one with the
-restricted Gmail scopes needs a security assessment. IMAP also takes any
-non-Gmail account she adds later. Tools: search, read a message, list recent
-per account, each result tagged with its account.
+**Built 2026-12-11** (`server/mail.py`, `server/mail_mcp.py`), not yet on the
+box. Read-only IMAP with an app password per account; 2-Step Verification
+must be on for Google to offer one. Why IMAP over the Gmail API: a Google
+OAuth app in Testing status has refresh tokens that expire after 7 days, and
+publishing one with the restricted Gmail scopes needs a security assessment.
+IMAP also takes any non-Gmail account she adds later.
+
+- **Read-only by construction:** every mailbox opened with `EXAMINE`, every
+  fetch a `BODY.PEEK`, and no command that changes mail anywhere in the
+  module. The tests pin all three against a fake server that records what
+  was sent.
+- **Tools:** `mail_accounts`, `mail_search` (newest first across all
+  accounts, or one; Gmail search syntax on Gmail accounts, searched in All
+  Mail; plain text over the last year elsewhere) and `mail_read` (one
+  message in full). Ids look like `a1-1234`: account, then IMAP UID.
+- **Policy:** the same split as Mike's Gmail connector. `mail_accounts` and
+  `mail_search` (sender, subject, a snippet) are a standing grant, so the
+  scheduled brief can use them; `mail_read` asks each time, and a
+  scheduled run can't open a message.
+- **Passwords:** `~/.marlow/data/mail_accounts.json` (0600), in the data dir
+  every turn's sandbox replaces with an empty tmpfs. The MCP relay inside
+  the sandbox holds no password; it posts to `/internal/mail/tool` and the
+  server, outside, does the IMAP.
+- **Only where set up:** `invoke.py` adds the mail server to a turn only when
+  that file exists, so Mike's and Taylor's instances never see it.
+- **Identity:** `identity/CLAUDE.md` says that where the mail tools exist,
+  they are what the brief and the check-in mean by "Gmail", and not to send
+  her to claude.ai to connect mail.
+
+To add an account, L turns on 2-Step Verification and makes an app password
+(Google Account → Security → App passwords), then on the box, with her
+there to type it:
+
+```sh
+sudo -iu l bash -c 'cd ~/marlow-server && ~/.venvs/marlow-server/bin/python -m server.mail add'
+```
+
+It signs in before saving anything, and asks for an IMAP host only for a
+non-Gmail address. `list`, `check` and `remove a2` do what they say. If the
+egress allowlist is ever turned on, it needs `imap.gmail.com:993`.
 
 Calendar: each Google calendar's secret iCal address, read-only, fetched by
 the server. Enough for the brief and for "what's on Thursday".
-
-The app passwords are secrets on the box: held where the agent's sandbox
-can't read them, like the Beeper token below.
 
 ### Messaging: Beeper Server, behind a read-only MCP of ours
 

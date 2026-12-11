@@ -542,3 +542,39 @@ def test_a_broken_response_is_an_error_not_a_crash(google, monkeypatch) -> None:
     monkeypatch.setattr(gcal, "TRANSPORT", cut_short)
     text, is_error = gcal.call("cal_events", {})
     assert is_error and "Google" in text
+
+
+# --- security review fixes -------------------------------------------------------------
+
+def _add_series(google: FakeGoogle) -> None:
+    google.events["l.one@gmail.com"].append(
+        _event("wk1", "Weekly 1:1", "2026-12-14T09:00:00Z", "2026-12-14T09:30:00Z", recurrence=["RRULE:FREQ=WEEKLY"]))
+
+
+@pytest.mark.parametrize("tool, extra", [("cal_delete", {}), ("cal_update", {"start": "2026-12-15T10:00"})])
+def test_a_whole_series_is_refused_unless_the_call_says_so(google, tool, extra) -> None:
+    """cal_events lists occurrences; a series id passes the title check but
+    acts on every one, which a card naming one event doesn't show."""
+    _add_series(google)
+    text, is_error = gcal.call(tool, {"id": "c1:l.one@gmail.com:wk1", "event_title": "Weekly 1:1", **extra})
+    assert is_error and "every" in text
+    assert _writes(google) == []
+    text, is_error = gcal.call(tool, {"id": "c1:l.one@gmail.com:wk1", "event_title": "Weekly 1:1",
+                                      "all_occurrences": True, **extra})
+    assert not is_error, text
+    assert len(_writes(google)) == 1
+
+
+def test_the_card_says_every_occurrence_and_where_an_event_goes() -> None:
+    lines = _card("cal_delete", {"id": "c1:a@b.com:x", "event_title": "Weekly 1:1", "all_occurrences": True})
+    assert "every occurrence of a repeating event" in lines
+    lines = _card("cal_create", {"summary": "Lunch", "start": "2026-12-14T12:30", "account": "c2",
+                                 "calendar": "family123@group.calendar.google.com"})
+    assert "account: c2" in lines and "calendar: family123@group.calendar.google.com" in lines
+
+
+def test_a_malformed_end_from_google_is_an_error_not_a_crash(google) -> None:
+    google.events["l.one@gmail.com"][0]["end"] = {"dateTime": "not a time"}
+    text, is_error = gcal.call("cal_update", {"id": "c1:l.one@gmail.com:ev1", "event_title": "Dentist",
+                                              "start": "2026-12-15T14:00"})
+    assert isinstance(text, str)

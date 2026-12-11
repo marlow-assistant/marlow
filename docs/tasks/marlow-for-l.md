@@ -121,6 +121,12 @@ can), and iCal can never write, so calendar is built once, over the API.
 - **Update and delete name the event:** they take the id and the event's
   current title, which the server checks before writing, so the card's
   "event: Dentist" is the event that changes.
+- **A repeating series is refused** unless the call says `all_occurrences`,
+  which the card then shows: listing gives single occurrences, and a
+  series id has the same title, so a card naming one event could otherwise
+  delete them all (/security-review, 2026-12-11). Still open: the card for
+  `notify_guests` says guests are emailed but not who (they are on the
+  event already, perhaps from someone else's invitation).
 - **OAuth.** One Google Cloud project (Mike's), serving every instance. The
   device-code sign-in doesn't allow Calendar scopes, and the copy-paste
   (OOB) flow is retired, so: a Desktop client, a loopback redirect nothing

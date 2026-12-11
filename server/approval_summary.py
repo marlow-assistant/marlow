@@ -206,6 +206,7 @@ _CONNECTOR_TITLES = {
 _CONNECTOR_PREVIEW_KEYS = (
     "event_title", "query", "q", "to", "cc", "bcc", "subject", "body", "htmlBody", "forwardText",
     "summary", "title", "startTime", "endTime", "start", "end", "location", "attendees", "description",
+    "account", "calendar",
 )
 
 # Shown under another name. Our calendar's `event_title` is the event an
@@ -284,9 +285,13 @@ def _connector_extras(action: str, tool_input: dict[str, Any]) -> list[str]:
     # Our calendar (server/gcal.py) emails people only in these cases.
     if action == "cal_create" and _recipients(tool_input.get("attendees")):
         return ["invitations are emailed to the attendees"]
-    if action in ("cal_update", "cal_delete") and tool_input.get("notify_guests") is True:
-        return ["guests are emailed about the change" if action == "cal_update"
-                else "guests are emailed that it's cancelled"]
+    if action in ("cal_update", "cal_delete"):
+        if tool_input.get("all_occurrences") is True:
+            lines.append("every occurrence of a repeating event")
+        if tool_input.get("notify_guests") is True:
+            lines.append("guests are emailed about the change" if action == "cal_update"
+                         else "guests are emailed that it's cancelled")
+        return lines
     if action == "send_message" and isinstance(tool_input.get("draftId"), str):
         return [f"sends saved draft {_clip(tool_input['draftId'], 60)} as it stands: "
                 "its recipients and text aren't shown here"]

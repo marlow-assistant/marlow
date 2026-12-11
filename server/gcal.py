@@ -413,6 +413,13 @@ def _find_event(args: dict) -> tuple[Account, str, dict]:
     actual = _one_line(event.get("summary"))
     if actual != _one_line(title):
         raise CalendarError(f"that event is called {actual!r}, not {title!r}; nothing changed")
+    # cal_events lists single occurrences. A repeating event's series id has
+    # the same title, so it passes the check above, but a change or delete
+    # acts on every occurrence: refused unless the call says so, which the
+    # approval card then shows (/security-review, 2026-12-11).
+    if event.get("recurrence") and args.get("all_occurrences") is not True:
+        raise CalendarError("that id is the whole repeating series: use one occurrence's id from cal_events, "
+                            "or all_occurrences: true to change every one; nothing changed")
     return account, calendar, event
 
 
@@ -463,8 +470,11 @@ def _current_start(event: dict, zone: tzinfo) -> date | datetime:
 
 def _event_end(event: dict, zone: tzinfo) -> datetime | None:
     end = event.get("end") if isinstance(event.get("end"), dict) else {}
-    if isinstance(end.get("dateTime"), str):
-        return datetime.fromisoformat(end["dateTime"].replace("Z", "+00:00")).astimezone(zone)
+    try:
+        if isinstance(end.get("dateTime"), str):
+            return datetime.fromisoformat(end["dateTime"].replace("Z", "+00:00")).astimezone(zone)
+    except ValueError:
+        pass
     return None
 
 

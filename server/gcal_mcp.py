@@ -29,6 +29,8 @@ _WHEN = ("a date like 2026-12-24 for all day, or a local time like 2026-12-24T09
 _ID = {"type": "string", "description": "An event id from cal_events, like c1:you@gmail.com:abc123."}
 _TITLE = {"type": "string", "description": "The event's current title, exactly as cal_events showed it."}
 _NOTIFY = {"type": "boolean", "description": "Email the guests about it (default false)."}
+_ALL = {"type": "boolean", "description": "Needed when id is a whole repeating series rather than one "
+        "occurrence: acts on every occurrence."}
 _ATTENDEES = {"type": "array", "items": {"type": "string"},
               "description": "Plain email addresses. Each is sent an invitation."}
 
@@ -56,10 +58,12 @@ TOOLS: list[dict] = [
          {"id": _ID, "event_title": _TITLE, "summary": {"type": "string", "description": "A new title."},
           "start": {"type": "string", "description": _WHEN}, "end": {"type": "string"},
           "location": {"type": "string"}, "description": {"type": "string"},
-          "attendees": {**_ATTENDEES, "description": "Replaces the guest list."}, "notify_guests": _NOTIFY},
+          "attendees": {**_ATTENDEES, "description": "Replaces the guest list."}, "notify_guests": _NOTIFY,
+          "all_occurrences": _ALL},
          ["id", "event_title"]),
     tool("cal_delete", "Delete an event. Asks the user first.",
-         {"id": _ID, "event_title": _TITLE, "notify_guests": _NOTIFY}, ["id", "event_title"]),
+         {"id": _ID, "event_title": _TITLE, "notify_guests": _NOTIFY, "all_occurrences": _ALL},
+         ["id", "event_title"]),
 ]
 
 

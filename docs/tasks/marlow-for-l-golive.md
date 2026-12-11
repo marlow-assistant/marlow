@@ -104,7 +104,17 @@ our tools (parked fix: `marlow-for-l.md`, "Onboarding"). Tell her plainly:
 ## 4. WhatsApp and Messenger (L present, her phone in hand)
 
 Beeper Server runs as its own user, so the agent can't reach its files or
-token. `beeper-cli` 0.6.2 ships a `linux-x64` build (checked 2026-12-11).
+token. From the `beeper-cli` 0.6.2 package README (read 2026-12-11; nothing
+here has run on a box):
+- It ships a `linux-x64` build.
+- `setup --server --install` installs and starts the server on
+  127.0.0.1:23373, then signs the CLI in. That sign-in opens a browser, which
+  this box lacks. `--email` signs in by emailed code instead; if that flag
+  doesn't take, use `beeper auth email start --email ...`, then
+  `beeper auth email response --setup-request-id <id> --code <code>`.
+- `targets enable` starts the server "at login", hence the linger below.
+- The CLI keeps its login under `beeper config path`; `BEEPER_ACCESS_TOKEN`
+  overrides it.
 
 ```sh
 sudo useradd -r -m -d /var/lib/beeper -s /usr/sbin/nologin beeper

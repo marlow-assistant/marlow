@@ -41,6 +41,7 @@ import json
 import logging
 import os
 import re
+import ssl
 import sys
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -168,7 +169,11 @@ def _quote(value: str) -> str:
 
 def _connect(account: Account) -> Any:
     try:
-        imap = IMAP_FACTORY(account.host, account.port, timeout=TIMEOUT_SECONDS)
+        # A verifying context, always: imaplib's default checks neither the
+        # certificate nor the hostname (/security-review, 2026-12-11), and LOGIN
+        # sends an app password that can read, delete and send as the account.
+        imap = IMAP_FACTORY(account.host, account.port, timeout=TIMEOUT_SECONDS,
+                            ssl_context=ssl.create_default_context())
     except (OSError, imaplib.IMAP4.error) as e:
         raise MailError(f"couldn't reach {account.host} ({type(e).__name__})") from None
     try:

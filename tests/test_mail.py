@@ -33,8 +33,8 @@ class FakeIMAP:
 
     instances: list["FakeIMAP"] = []
 
-    def __init__(self, host: str, port: int, timeout: float | None = None) -> None:
-        self.host, self.port = host, port
+    def __init__(self, host: str, port: int, timeout: float | None = None, ssl_context=None) -> None:
+        self.host, self.port, self.ssl_context = host, port, ssl_context
         self.commands: list[tuple] = []
         self.capabilities = ("IMAP4REV1", "X-GM-EXT-1") if host == "imap.gmail.com" else ("IMAP4REV1",)
         self.messages: dict[int, tuple[bytes, bytes]] = {
@@ -176,8 +176,8 @@ def test_limit_is_bounded(accounts) -> None:
 def test_one_account_failing_still_reports_the_others(accounts, monkeypatch) -> None:
     real = FakeIMAP.__init__
 
-    def init(self, host, port, timeout=None):
-        real(self, host, port, timeout)
+    def init(self, host, port, timeout=None, ssl_context=None):
+        real(self, host, port, timeout, ssl_context)
         if host == "mail.example.net":
             self.login_ok = False
 
@@ -202,8 +202,8 @@ def test_read_falls_back_to_html_as_text(accounts) -> None:
     FakeIMAP.instances = []
     real = FakeIMAP.__init__
 
-    def init(self, host, port, timeout=None):
-        real(self, host, port, timeout)
+    def init(self, host, port, timeout=None, ssl_context=None):
+        real(self, host, port, timeout, ssl_context)
         self.messages[43] = (b"()", _message(
             "Offer", "Olio <hi@example.com>",
             "<html><style>p{color:red}</style><body><p>A free <b>chair</b> &amp; table</p></body></html>",
@@ -220,8 +220,8 @@ def test_read_caps_a_long_body(accounts) -> None:
     import unittest.mock as um
     real = FakeIMAP.__init__
 
-    def init(self, host, port, timeout=None):
-        real(self, host, port, timeout)
+    def init(self, host, port, timeout=None, ssl_context=None):
+        real(self, host, port, timeout, ssl_context)
         self.messages[44] = (b"()", _message("Long", "x@example.com", "word " * 20000))
 
     with um.patch.object(FakeIMAP, "__init__", init):
@@ -403,8 +403,8 @@ def test_an_account_can_be_named_by_address_in_any_case(accounts) -> None:
 def test_gmail_is_decided_by_host_not_by_capability(accounts, monkeypatch) -> None:
     real = FakeIMAP.__init__
 
-    def init(self, host, port, timeout=None):
-        real(self, host, port, timeout)
+    def init(self, host, port, timeout=None, ssl_context=None):
+        real(self, host, port, timeout, ssl_context)
         self.capabilities = ("IMAP4REV1",)
 
     monkeypatch.setattr(FakeIMAP, "__init__", init)
@@ -425,3 +425,17 @@ def test_flags_after_the_literal_are_still_read(accounts, monkeypatch) -> None:
     text, _ = mail.call("mail_search", {"account": "a1"})
     line = next(l for l in text.splitlines() if "a1-41" in l)
     assert "unread" not in line
+
+
+def test_the_tls_certificate_and_hostname_are_verified(accounts) -> None:
+    """imaplib.IMAP4_SSL with no context uses ssl._create_stdlib_context(),
+    which checks NEITHER (found by /security-review, 2026-12-11): anyone on
+    the path could present a certificate and collect the app password at
+    LOGIN. An app password is full access, not read-only."""
+    import ssl
+    mail.call("mail_accounts", {})
+    mail.call("mail_search", {})
+    contexts = [imap.ssl_context for imap in FakeIMAP.instances]
+    assert contexts and all(
+        c is not None and c.verify_mode == ssl.CERT_REQUIRED and c.check_hostname for c in contexts
+    )

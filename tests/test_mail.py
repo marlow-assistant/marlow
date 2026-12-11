@@ -21,6 +21,7 @@ def _message(subject: str, sender: str, body: str, *, html: bool = False) -> byt
     msg["To"] = "owner@example.com"
     msg["Subject"] = subject
     msg["Date"] = "Thu, 10 Dec 2026 09:30:00 +0000"
+    msg["Message-ID"] = f"<{abs(hash(subject))}@example.org>"
     if html:
         msg.set_content(body, subtype="html")
     else:
@@ -43,6 +44,7 @@ class FakeIMAP:
                                  "Collection is on the porch, any time after six.")),
         }
         self.login_ok = True
+        self.appended: list[bytes] = []
         FakeIMAP.instances.append(self)
 
     def login(self, user: str, password: str):
@@ -53,8 +55,16 @@ class FakeIMAP:
 
     def list(self):
         self.commands.append(("LIST",))
+        if self.host != "imap.gmail.com":
+            return "OK", [b'(\\HasNoChildren) "/" "INBOX"']
         return "OK", [b'(\\HasNoChildren) "/" "INBOX"',
-                      b'(\\All \\HasNoChildren) "/" "[Gmail]/All Mail"']
+                      b'(\\All \\HasNoChildren) "/" "[Gmail]/All Mail"',
+                      b'(\\Drafts \\HasNoChildren) "/" "[Gmail]/Drafts"']
+
+    def append(self, mailbox, flags, date_time, message):
+        self.commands.append(("APPEND", mailbox, flags))
+        self.appended.append(message)
+        return "OK", [b"APPEND completed"]
 
     def select(self, mailbox: str, readonly: bool = False):
         self.commands.append(("SELECT", mailbox, readonly))
@@ -320,10 +330,10 @@ def test_the_accounts_file_is_in_the_sandbox_hidden_data_dir() -> None:
 
 # --- the relay ---------------------------------------------------------------
 
-def test_the_relay_lists_three_read_only_tools() -> None:
+def test_the_relay_lists_the_four_tools() -> None:
     reply = mail_mcp.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, lambda p, b: None)
     names = {t["name"] for t in reply["result"]["tools"]}
-    assert names == {"mail_accounts", "mail_search", "mail_read"}
+    assert names == {"mail_accounts", "mail_search", "mail_read", "mail_draft"}
 
 
 def test_the_relay_posts_the_call_and_returns_the_answer() -> None:
@@ -439,3 +449,104 @@ def test_the_tls_certificate_and_hostname_are_verified(accounts) -> None:
     assert contexts and all(
         c is not None and c.verify_mode == ssl.CERT_REQUIRED and c.check_hostname for c in contexts
     )
+
+
+# --- drafts ------------------------------------------------------------------
+
+def _appended() -> list:
+    import email as _email, email.policy as _policy
+    return [_email.message_from_bytes(m, policy=_policy.default)
+            for imap in FakeIMAP.instances for m in imap.appended]
+
+
+def test_a_draft_is_saved_to_drafts_flagged_as_a_draft(accounts) -> None:
+    text, is_error = mail.call("mail_draft", {
+        "account": "a1", "to": "friend@example.com", "subject": "Saturday", "body": "See you at ten.",
+    })
+    assert not is_error, text
+    assert _sent("APPEND") == [("APPEND", '"[Gmail]/Drafts"', "(\\Draft)")]
+    (draft,) = _appended()
+    assert draft["From"] == "owner@gmail.com" and draft["To"] == "friend@example.com"
+    assert draft["Subject"] == "Saturday" and "See you at ten." in draft.get_content()
+    assert "not sent" in text.lower()
+
+
+def test_a_reply_threads_under_the_original_and_goes_to_its_sender(accounts) -> None:
+    text, is_error = mail.call("mail_draft", {"reply_to_id": "a1-42", "body": "Thanks, I'll come by at seven."})
+    assert not is_error, text
+    (draft,) = _appended()
+    original_id = draft["In-Reply-To"]
+    assert original_id and original_id.endswith("@example.org>")
+    assert original_id in draft["References"]
+    assert draft["To"] == "Neighbour <n@example.org>"
+    assert draft["Subject"] == "Re: Café pickup"
+    assert draft["From"] == "owner@gmail.com"
+
+
+def test_a_reply_keeps_an_existing_re(accounts, monkeypatch) -> None:
+    real = FakeIMAP.__init__
+
+    def init(self, host, port, timeout=None, ssl_context=None):
+        real(self, host, port, timeout, ssl_context)
+        self.messages[45] = (b"()", _message("RE: plans", "x@example.com", "hi"))
+
+    monkeypatch.setattr(FakeIMAP, "__init__", init)
+    mail.call("mail_draft", {"reply_to_id": "a1-45", "body": "ok"})
+    assert _appended()[0]["Subject"] == "RE: plans"
+
+
+def test_drafting_only_ever_appends_to_the_drafts_mailbox(accounts) -> None:
+    mail.call("mail_draft", {"account": "a1", "to": "f@example.com", "subject": "s", "body": "b"})
+    mail.call("mail_draft", {"reply_to_id": "a1-42", "body": "b"})
+    sent = {c[1] if c[0] == "UID" else c[0] for imap in FakeIMAP.instances for c in imap.commands}
+    assert sent <= {"LOGIN", "LIST", "SELECT", "SEARCH", "FETCH", "APPEND", "LOGOUT"}
+    assert {c[1] for c in _sent("APPEND")} == {'"[Gmail]/Drafts"'}
+    assert all(readonly for _, _, readonly in _sent("SELECT"))
+
+
+def test_nothing_in_the_module_can_send() -> None:
+    import ast
+    tree = ast.parse(Path(mail.__file__).read_text())
+    imported = {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+    imported |= {(n.module or "").split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
+    assert not imported & {"smtplib", "smtpd", "aiosmtplib", "subprocess", "urllib", "http", "requests"}
+
+
+@pytest.mark.parametrize("args, why", [
+    ({"to": "f@example.com", "subject": "s", "body": "b"}, "two accounts: which one"),
+    ({"account": "a1", "subject": "s", "body": "b"}, "no recipient"),
+    ({"account": "a1", "to": "not-an-address", "subject": "s", "body": "b"}, "bad address"),
+    ({"account": "a1", "to": "f@example.com\nBcc: x@evil.example", "subject": "s", "body": "b"}, "header injection"),
+    ({"account": "a1", "to": "f@example.com", "subject": "s\r\nBcc: x@evil.example", "body": "b"}, "header injection"),
+    ({"account": "a1", "to": "f@example.com", "subject": "s"}, "no body"),
+    ({"account": "a1", "to": "f@example.com", "subject": "s", "body": "x" * 100001}, "too long"),
+    ({"reply_to_id": "a1-999", "body": "b"}, "no such message"),
+])
+def test_a_bad_draft_is_refused_and_nothing_is_saved(accounts, args, why) -> None:
+    text, is_error = mail.call("mail_draft", args)
+    assert is_error, why
+    assert not _sent("APPEND"), why
+
+
+def test_an_account_without_a_drafts_mailbox_is_refused(accounts) -> None:
+    text, is_error = mail.call("mail_draft", {"account": "a2", "to": "f@example.com", "subject": "s", "body": "b"})
+    assert is_error and "drafts" in text.lower()
+    assert not _sent("APPEND")
+
+
+def test_drafting_asks_every_time() -> None:
+    """Like the Gmail connector's create_draft on Mike's box: a draft goes in
+    their mailbox under their name, so each one is approved, and a scheduled
+    run (where a prompt is a deny) never writes one."""
+    from server.boundaries import VETTED_PATHLESS_TOOLS
+    policy = json.loads((Path(__file__).resolve().parent.parent / "deploy" / "marlow-settings.json").read_text())
+    assert "mcp__mail__mail_draft" not in VETTED_PATHLESS_TOOLS
+    assert "mcp__mail__mail_draft" not in policy["permissions"]["allow"]
+
+
+def test_the_approval_card_shows_the_draft() -> None:
+    from server.approval_summary import summarize
+    summary = summarize("mcp__mail__mail_draft", {"to": "f@example.com", "subject": "Saturday", "body": "See you at ten."})
+    assert summary["title"] == "mail: draft an email"
+    shown = " ".join(p["text"] for p in summary["preview"])
+    assert "f@example.com" in shown and "Saturday" in shown and "See you at ten." in shown

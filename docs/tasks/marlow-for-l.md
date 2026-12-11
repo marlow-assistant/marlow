@@ -63,13 +63,20 @@ IMAP also takes any non-Gmail account she adds later.
   accounts, or one; Gmail search syntax on Gmail accounts, searched in All
   Mail; plain text over the last year elsewhere) and `mail_read` (one
   message in full). Ids look like `a1-1234`: account, then IMAP UID.
+- **Drafts (Mike, 2026-12-11: the Gmail connector can, so this should).**
+  `mail_draft` saves a new email or a reply to the account's `\Drafts`
+  mailbox with the `\Draft` flag: an IMAP APPEND, the module's one write.
+  Gmail shows it in Drafts on every device, a reply threaded under the
+  original (In-Reply-To, References, `Re:`). L sends it herself. There is
+  no SMTP in the module, and a test checks the imports.
 - **Policy:** the same split as Mike's Gmail connector. `mail_accounts` and
   `mail_search` (sender, subject, a snippet) are a standing grant, so the
-  scheduled brief can use them; `mail_read` asks each time, and a
-  scheduled run can't open a message.
+  scheduled brief can use them; `mail_read` and `mail_draft` ask each
+  time, so a scheduled run can't open a message or write a draft. The
+  approval card shows a draft's to, subject and the start of its body.
   The prompt is the CLI's, though, not the server's:
   `/internal/mail/tool` answers any call that reaches the socket, so a Bash
-  call that got past `bash_policy` could read a body without one. Accepted
+  call that got past `bash_policy` could read a body, or save a draft, without one. Accepted
   for now, since it's her own mail; the to-do tools trust the socket the
   same way.
 - **Passwords:** `~/.marlow/data/mail_accounts.json` (0600), in the data dir

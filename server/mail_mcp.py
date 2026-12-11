@@ -42,8 +42,8 @@ def _tool(name: str, description: str, properties: dict, required: list[str]) ->
     }
 
 
-# Read-only, all three. There is no tool to send, reply, move, label or
-# delete, and server/mail.py opens every mailbox read-only.
+# Three read tools and one that saves a draft. There is no tool to send,
+# move, label or delete, and server/mail.py opens every mailbox read-only.
 TOOLS: list[dict] = [
     _tool(
         "mail_accounts",
@@ -71,6 +71,22 @@ TOOLS: list[dict] = [
         "Doesn't mark it read.",
         {"id": {"type": "string"}},
         ["id"],
+    ),
+    _tool(
+        "mail_draft",
+        "Save an email as a draft in the user's Drafts; it is NOT sent, and you can't send it. They "
+        "review and send it from their mail app. For a reply, give reply_to_id (from mail_search): "
+        "it goes to the sender, threaded under the original, with a Re: subject unless you give "
+        "one. For a new email, give account, to and subject. Asks the user each time.",
+        {
+            "body": {"type": "string", "description": "the text of the email, plain text"},
+            "reply_to_id": {"type": "string", "description": "the message being replied to, like a1-1234"},
+            "account": {"type": "string", "description": "which account it's from, for a new email"},
+            "to": {"type": "string", "description": "addresses, comma-separated; a reply defaults to the sender"},
+            "cc": {"type": "string"},
+            "subject": {"type": "string"},
+        },
+        ["body"],
     ),
 ]
 _NAMES = frozenset(t["name"] for t in TOOLS)

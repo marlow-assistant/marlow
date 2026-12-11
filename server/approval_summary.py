@@ -174,6 +174,9 @@ _CONNECTOR_TITLES = {
     "search_threads": "search your email",
     "list_labels": "list email labels",
     "create_draft": "draft an email",
+    "mail_draft": "draft an email",
+    "mail_read": "read an email",
+    "mail_search": "search your email",
     "send_message": "send an email",
     "reply": "reply to an email",
     "forward": "forward an email",
@@ -194,7 +197,7 @@ _CONNECTOR_TITLES = {
 # 2026-08-18), and resolving it to a title is a network call on the latency
 # path of a prompt (tool-approval-ux.md piece 2).
 _CONNECTOR_PREVIEW_KEYS = (
-    "query", "q", "to", "subject", "summary", "title", "startTime", "endTime", "start", "end",
+    "query", "q", "to", "cc", "subject", "body", "summary", "title", "startTime", "endTime", "start", "end",
 )
 
 

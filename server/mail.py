@@ -7,13 +7,14 @@ app passwords; the agent never does. They live in the data dir
 (`accounts_path()`), which every turn's bwrap namespace replaces with an
 empty tmpfs (boundaries.SECRET_PATHS), so not even a Bash call can read them.
 
-READ-ONLY BY CONSTRUCTION, not by policy:
+READ-ONLY BY CONSTRUCTION, not by policy, but for one write, `mail_draft`
+(an APPEND to the Drafts mailbox, never a send; see `_tool_draft`):
   * every mailbox is opened with EXAMINE (`select(readonly=True)`), so the
     server itself refuses to change flags;
   * every fetch is BODY.PEEK, so nothing is marked read even where a server
     would allow it;
   * no tool here sends, moves, flags or deletes, and nothing in this module
-    issues a command that could.
+    issues a command that could. There is no SMTP here at all.
 tests/test_mail.py pins all three against a fake server that records what
 was sent.
 
@@ -62,6 +63,8 @@ MAX_QUERY_CHARS = 500
 SNIPPET_FETCH_BYTES = 32768
 SNIPPET_CHARS = 160
 MAX_BODY_CHARS = 20000
+MAX_HEADER_CHARS = 1000
+MAX_DRAFT_CHARS = 100000
 GMAIL_HOSTS = {"gmail.com": "imap.gmail.com", "googlemail.com": "imap.gmail.com"}
 # Gmail's own search syntax, for a search with no query: what came in lately.
 GMAIL_DEFAULT_QUERY = "in:inbox newer_than:2d"
@@ -197,17 +200,22 @@ def _logout(imap: Any) -> None:
 _LIST_LINE = re.compile(rb'\((?P<flags>[^)]*)\) (?:"[^"]*"|NIL) (?P<name>.+)$')
 
 
+def _special_mailbox(imap: Any, use: bytes) -> str | None:
+    """The mailbox LIST marks with a special-use flag (RFC 6154: \\All,
+    \\Drafts), whose name a provider localises. None if none is marked."""
+    status, lines = imap.list()
+    for line in lines or []:
+        m = _LIST_LINE.match(line) if isinstance(line, bytes) else None
+        if status == "OK" and m and use in m.group("flags").split():
+            name = m.group("name").decode("utf-8", "replace")
+            return name[1:-1] if name.startswith('"') and name.endswith('"') else name
+    return None
+
+
 def _mailbox(imap: Any, account: Account) -> str:
-    """Gmail: the \\All mailbox (its name is localised), where X-GM-RAW sees
-    everything. Anywhere else: INBOX."""
-    if account.is_gmail:
-        status, lines = imap.list()
-        for line in lines or []:
-            m = _LIST_LINE.match(line or b"")
-            if status == "OK" and m and b"\\All" in m.group("flags").split():
-                name = m.group("name").decode("utf-8", "replace")
-                return name[1:-1] if name.startswith('"') and name.endswith('"') else name
-    return "INBOX"
+    """Gmail: the \\All mailbox, where X-GM-RAW sees everything. Anywhere
+    else: INBOX."""
+    return (_special_mailbox(imap, b"\\All") if account.is_gmail else None) or "INBOX"
 
 
 def _examine(imap: Any, mailbox: str) -> None:
@@ -386,6 +394,102 @@ def _tool_read(accounts: list[Account], args: dict) -> str:
     return "\n".join([UNTRUSTED_NOTE, f"Account: {account.address}", *headers]) + "\n\n" + body
 
 
+def _header_value(args: dict, key: str, *, required: bool) -> str | None:
+    value = args.get(key)
+    if value is None or (isinstance(value, str) and not value.strip() and not required):
+        if required:
+            raise MailError(f"{key} is needed")
+        return None
+    if not isinstance(value, str) or len(value) > MAX_HEADER_CHARS or any(c in value for c in "\r\n\0"):
+        raise MailError(f"{key} must be one line of text")
+    return value.strip()
+
+
+def _addresses(value: str, key: str) -> str:
+    parsed = email.utils.getaddresses([value])
+    if not parsed or any("@" not in addr or addr.startswith("@") or addr.endswith("@") for _, addr in parsed):
+        raise MailError(f"{key} must be email addresses, comma-separated")
+    return value
+
+
+def _reply_headers(imap: Any, account: Account, uid: int, raw_id: str) -> dict[str, str]:
+    _examine(imap, _mailbox(imap, account))
+    fetched = _fetch(imap, [uid], "BODY.PEEK[HEADER]")
+    if uid not in fetched:
+        raise MailError(f"message {raw_id} not found; it may have been deleted")
+    _, original = fetched[uid]
+    subject = _header(original, "subject")
+    headers = {
+        "To": _header(original, "reply-to") or _header(original, "from"),
+        "Subject": subject if subject.lower().startswith("re:") else f"Re: {subject}".strip(),
+    }
+    msg_id = _header(original, "message-id")
+    if msg_id:
+        headers["In-Reply-To"] = msg_id
+        headers["References"] = " ".join(filter(None, [_header(original, "references"), msg_id]))
+    return headers
+
+
+def _tool_draft(accounts: list[Account], args: dict) -> str:
+    """Save a draft, never send one: an APPEND to the account's \\Drafts
+    mailbox with the \\Draft flag, which Gmail shows in Drafts on every
+    device, threaded under the original for a reply. The user sends it from
+    their own mail app. The one write in this module, and it can only add a
+    message to Drafts: nothing here can send, move, flag or delete."""
+    body = args.get("body")
+    if not isinstance(body, str) or not body.strip():
+        raise MailError("body is needed")
+    if len(body) > MAX_DRAFT_CHARS:
+        raise MailError(f"body is longer than {MAX_DRAFT_CHARS} characters")
+    to = _header_value(args, "to", required=False)
+    cc = _header_value(args, "cc", required=False)
+    subject = _header_value(args, "subject", required=False)
+    reply_to = args.get("reply_to_id")
+
+    if reply_to is not None:
+        m = _MESSAGE_ID.fullmatch(reply_to) if isinstance(reply_to, str) else None
+        if not m:
+            raise MailError("reply_to_id must be an id mail_search gave, like a1-1234")
+        account = next((a for a in accounts if a.id == m.group(1)), None)
+        if account is None:
+            raise MailError(f"no account {m.group(1)!r}")
+    else:
+        if args.get("account") is None and len(accounts) > 1:
+            raise MailError("say which account it's from (mail_accounts lists them)")
+        account = _pick_accounts(accounts, args.get("account"))[0]
+        if not to:
+            raise MailError("to is needed for a new email")
+
+    imap = _connect(account)
+    try:
+        headers = _reply_headers(imap, account, int(m.group(2)), reply_to) if reply_to is not None else {}
+        drafts = _special_mailbox(imap, b"\\Drafts")
+        if not drafts:
+            raise MailError(f"couldn't find a Drafts mailbox for {account.address}")
+        msg = email.message.EmailMessage()
+        msg["From"] = account.address
+        msg["To"] = _addresses(to or headers.get("To", ""), "to")
+        if cc:
+            msg["Cc"] = _addresses(cc, "cc")
+        msg["Subject"] = subject or headers.get("Subject", "")
+        msg["Date"] = email.utils.formatdate(localtime=True)
+        msg["Message-ID"] = email.utils.make_msgid(domain=account.address.rsplit("@", 1)[1])
+        for key in ("In-Reply-To", "References"):
+            if key in headers:
+                msg[key] = headers[key]
+        msg.set_content(body)
+        status, _ = imap.append(_quote(drafts), "(\\Draft)", None, bytes(msg))
+        if status != "OK":
+            raise MailError("the mail server refused to save the draft")
+    finally:
+        _logout(imap)
+    logger.info("mail_draft saved to an account's Drafts")
+    return (
+        f"Draft saved in {account.address}'s Drafts. It is NOT sent: they send it from their mail app.\n"
+        f"To: {msg['To']}\nSubject: {msg['Subject']}"
+    )
+
+
 def _tool_accounts(accounts: list[Account], args: dict) -> str:
     return "\n".join(f"{a.id}: {a.address}" for a in accounts)
 
@@ -394,6 +498,7 @@ _TOOLS: dict[str, Callable[[list[Account], dict], str]] = {
     "mail_accounts": _tool_accounts,
     "mail_search": _tool_search,
     "mail_read": _tool_read,
+    "mail_draft": _tool_draft,
 }
 
 

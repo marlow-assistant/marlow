@@ -869,7 +869,10 @@ VETTED_PATHLESS_TOOLS: frozenset[str] = frozenset({
     # the Gmail connector above: the list view (sender, subject, a snippet) is
     # a standing grant, so a scheduled brief can use it; `mail_read`, a full
     # body, is absent and asks each time, the richest injection carrier there
-    # is. Every tool is read-only on the server side whatever this list says.
+    # is. So is `mail_draft`, like the connector's create_draft: a draft goes
+    # into their mailbox under their name, and a scheduled run, where a prompt
+    # is a deny, never writes one. The server can only ever save to Drafts;
+    # nothing on it sends.
     "mcp__mail__mail_accounts",
     "mcp__mail__mail_search",
 })

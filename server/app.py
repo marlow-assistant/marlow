@@ -34,7 +34,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from server import active_turn, activity_log, changes, deny_detail, health, ideas, onboarding, schedules, todo_tools, transcribe, transcript, transparency, usage_report, web_static, webpush
+from server import active_turn, activity_log, changes, deny_detail, health, ideas, mail, onboarding, schedules, todo_tools, transcribe, transcript, transparency, usage_report, web_static, webpush
 from server.auth_monitor import auth_watcher
 from server.body_limit import BodyLimitMiddleware
 from server.request_deadline import RequestDeadlineProtocol
@@ -1527,6 +1527,22 @@ async def todo_tool(body: TodoToolBody) -> dict[str, Any]:
     A refusal is a 200 with `is_error`, so its reason reaches the model; the
     relay sees non-2xx only for a broken request. In a thread: file I/O."""
     text, is_error = await asyncio.to_thread(todo_tools.call, body.name, body.arguments)
+    return {"text": text, "is_error": is_error}
+
+
+class MailToolBody(BaseModel):
+    name: str
+    arguments: Any = None
+
+
+@internal_app.post("/internal/mail/tool")
+async def mail_tool(body: MailToolBody) -> dict[str, Any]:
+    """Answer one mail tool call from server/mail_mcp.py
+    (docs/tasks/marlow-for-l.md). Socket trust, like the to-do tools: reaching
+    this socket already means this instance's user, and every tool is
+    read-only. This process holds the app passwords; the relay never sees
+    them. In a thread: IMAP is blocking network I/O."""
+    text, is_error = await asyncio.to_thread(mail.call, body.name, body.arguments)
     return {"text": text, "is_error": is_error}
 
 

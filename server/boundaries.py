@@ -864,6 +864,17 @@ VETTED_PATHLESS_TOOLS: frozenset[str] = frozenset({
     "mcp__todos__todo_move",
     "mcp__todos__todo_list",
     "mcp__todos__todo_renudge",
+    # Our own mail server (server/mail_mcp.py, docs/tasks/marlow-for-l.md),
+    # on an instance whose mail isn't an account connector. The same split as
+    # the Gmail connector above: the list view (sender, subject, a snippet) is
+    # a standing grant, so a scheduled brief can use it; `mail_read`, a full
+    # body, is absent and asks each time, the richest injection carrier there
+    # is. So is `mail_draft`, like the connector's create_draft: a draft goes
+    # into their mailbox under their name, and a scheduled run, where a prompt
+    # is a deny, never writes one. The server can only ever save to Drafts;
+    # nothing on it sends.
+    "mcp__mail__mail_accounts",
+    "mcp__mail__mail_search",
 })
 
 

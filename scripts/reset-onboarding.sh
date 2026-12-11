@@ -4,16 +4,30 @@
 #
 # Clears the conversation and every pairing, and resets the identity working
 # dir to its seed commit: USER.md, schedules and memory all go back. The old
-# server state is moved aside, not deleted. NEVER run this on a box someone
+# server state is moved aside, not deleted. NEVER run this on an instance someone
 # uses; it is why the box's own hostname is required as confirmation.
 #
 # On the box, as root:
 #   sudo ~marlow/marlow-server/scripts/reset-onboarding.sh <hostname> [--from-checkout]
+#   sudo MARLOW_USER=l ~l/marlow-server/scripts/reset-onboarding.sh <hostname>
+# MARLOW_USER picks the instance, as for update.sh (default marlow).
 # --from-checkout  then copy FIRST-RUN.md and CLAUDE.md from this checkout's
 #                  identity/, to try wording pulled with update.sh.
-# Then reload the client, pair again (deploy/pair-device.sh) and the greeting
-# is waiting.
+# It ends by running update.sh for the same instance, on the branch the
+# checkout is on. Then reload the client, pair again (deploy/pair-device.sh)
+# and the greeting is waiting.
 set -euo pipefail
+
+MARLOW_USER="${MARLOW_USER:-marlow}"
+if ! [[ "$MARLOW_USER" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]; then
+    echo "refusing: MARLOW_USER '$MARLOW_USER' is not a plain user name" >&2
+    exit 1
+fi
+if [[ "$MARLOW_USER" == marlow ]]; then
+    UNIT=marlow-server
+else
+    UNIT="marlow-server@$MARLOW_USER"
+fi
 
 if [ "${1:-}" != "$(hostname)" ]; then
     echo "This wipes Marlow's conversation, pairings and identity changes." >&2
@@ -22,12 +36,13 @@ if [ "${1:-}" != "$(hostname)" ]; then
 fi
 FROM_CHECKOUT=${2:-}
 
-WD=/home/marlow/marlow-identity
-DATA=/home/marlow/.marlow/data
-REPO=/home/marlow/marlow-server
-as_marlow() { sudo -u marlow "$@"; }
+HOME_DIR="/home/$MARLOW_USER"
+WD="$HOME_DIR/marlow-identity"
+DATA="$HOME_DIR/.marlow/data"
+REPO="${MARLOW_SERVER_REPO:-$HOME_DIR/marlow-server}"
+as_marlow() { sudo -u "$MARLOW_USER" "$@"; }
 
-systemctl stop marlow-server
+systemctl stop "$UNIT"
 stash=/var/tmp/onboarding-reset-$(date +%Y%m%d-%H%M%S)
 mkdir -p "$stash"
 for f in "$DATA"/transcript.db* "$DATA"/session_state.json \
@@ -51,8 +66,8 @@ echo "identity reset to its seed commit ${seed:0:7}"
 # without the unit's value it renders a bare `claude` cron can't find. The
 # values are paths, so word-splitting the list is safe.
 # shellcheck disable=SC2046
-as_marlow env $(systemctl show -p Environment --value marlow-server) \
-    bash -c "cd $REPO && /home/marlow/.venvs/marlow-server/bin/python -c \
+as_marlow env $(systemctl show -p Environment --value "$UNIT") \
+    bash -c "cd $REPO && $HOME_DIR/.venvs/marlow-server/bin/python -c \
     'from server.schedules import sync_after_turn; sync_after_turn()'"
 echo "crontab re-rendered from the seed schedule"
 
@@ -61,5 +76,18 @@ if [ "$FROM_CHECKOUT" = "--from-checkout" ]; then
     echo "copied FIRST-RUN.md and CLAUDE.md from $REPO (committed with the next turn)"
 fi
 
-systemctl start marlow-server
-echo "done: reload the client and pair again (sudo -u marlow $REPO/deploy/pair-device.sh)"
+systemctl start "$UNIT"
+
+# The seed commit also holds the CLAUDE.md, FIRST-RUN.md and shipped job
+# prompts install.sh seeded, which update.sh has replaced on every deploy
+# since. Left at the seed, Marlow would run on rules older than its code: a
+# tool the code has and the rules never mention gets routed around. update.sh
+# reinstalls them. On the branch the checkout is on, which it refuses to
+# leave without being named (a test box may be parked on one).
+#
+# exec, and last: update.sh may pull a new copy of this file, and bash reads a
+# script as it goes, so a line after it could come from the new copy.
+branch=$(as_marlow git -C "$REPO" rev-parse --abbrev-ref HEAD)
+echo "running update.sh for $MARLOW_USER on $branch, to reinstall the software's own identity files."
+echo "When it is done: reload the client and pair again (sudo -u $MARLOW_USER $REPO/deploy/pair-device.sh)"
+MARLOW_USER="$MARLOW_USER" exec "$REPO/deploy/update.sh" --branch "$branch"

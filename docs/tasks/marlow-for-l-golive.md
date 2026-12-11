@@ -106,6 +106,19 @@ service, which doesn't need the tunnel.
 
 ## 3. Pair her phone and onboard (L present)
 
+**First, a clean start.** Mike's test pairing in step 1 went through the
+start of her onboarding, and the conversation still holds turns from before
+strict mode. Just before she pairs, reset her instance (it clears the
+conversation, every pairing and the onboarding record, puts her identity
+back to its seed, then runs `update.sh` to reinstall the software's own
+rules):
+
+```sh
+sudo MARLOW_USER=l ~l/marlow-server/scripts/reset-onboarding.sh "$(hostname)"
+```
+
+Then:
+
 ```sh
 sudo -u l ~l/marlow-server/deploy/pair-device.sh "L's phone"
 ```

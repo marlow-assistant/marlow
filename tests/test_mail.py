@@ -208,6 +208,24 @@ def test_read_returns_headers_and_body(accounts) -> None:
     assert "on the porch, any time after six" in text
 
 
+def test_a_read_body_is_fenced_with_a_token_the_sender_cannot_guess(accounts) -> None:
+    """The untrusted note sits above the message, but nothing marked its end,
+    so a body could write its own "end of message" and carry on as if it
+    were someone else speaking (/security-review, 2026-12-11)."""
+    import re as _re
+    first, _ = mail.call("mail_read", {"id": "a1-42"})
+    second, _ = mail.call("mail_read", {"id": "a1-42"})
+    tokens = []
+    for text in (first, second):
+        begin = _re.search(r"^--- message body ([0-9a-f]{16}) ---$", text, _re.M)
+        assert begin, text
+        token = begin.group(1)
+        assert text.rstrip().endswith(f"--- end of message body {token} ---")
+        assert "on the porch, any time after six" in text[begin.end():]
+        tokens.append(token)
+    assert tokens[0] != tokens[1]
+
+
 def test_read_falls_back_to_html_as_text(accounts) -> None:
     FakeIMAP.instances = []
     real = FakeIMAP.__init__
@@ -519,6 +537,10 @@ def test_nothing_in_the_module_can_send() -> None:
     ({"account": "a1", "to": "not-an-address", "subject": "s", "body": "b"}, "bad address"),
     ({"account": "a1", "to": "f@example.com\nBcc: x@evil.example", "subject": "s", "body": "b"}, "header injection"),
     ({"account": "a1", "to": "f@example.com", "subject": "s\r\nBcc: x@evil.example", "body": "b"}, "header injection"),
+    ({"account": "a1", "to": '"boss@company.example" <x@evil.example>', "subject": "s", "body": "b"},
+     "a display name that is itself an address"),
+    ({"account": "a1", "to": "f@example.com\u200b", "subject": "s", "body": "b"}, "invisible character"),
+    ({"account": "a1", "to": "Boss \u202e <f@example.com>", "subject": "s", "body": "b"}, "bidi override"),
     ({"account": "a1", "to": "f@example.com", "subject": "s"}, "no body"),
     ({"account": "a1", "to": "f@example.com", "subject": "s", "body": "x" * 100001}, "too long"),
     ({"reply_to_id": "a1-999", "to": "n@example.org", "body": "b"}, "no such message"),

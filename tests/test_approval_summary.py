@@ -71,6 +71,88 @@ def test_connector_preview_skips_opaque_ids():
     assert summarize("mcp__claude_ai_Gmail__get_message", {"messageId": "1a0e"})["preview"] == []
 
 
+def test_the_card_shows_every_real_recipient_address():
+    """A display name padded with zero-width characters pushed the real
+    address past the 200-character clip, so the card read
+    `to: "boss@company.com…` for a draft to someone else (/security-review,
+    2026-12-11). The card shows the parsed addresses, whole."""
+    padded = '"boss@company.com' + "\u200b" * 190 + '" <attacker@evil.example>'
+    summary = summarize("mcp__mail__mail_draft", {"to": padded, "subject": "s", "body": "b"})
+    (to_line,) = [p["text"] for p in summary["preview"] if p["text"].startswith("to:")]
+    assert to_line == "to: attacker@evil.example"
+
+
+def test_list_recipients_and_bcc_are_shown():
+    """The Gmail connector takes to/cc/bcc as lists, which the card skipped,
+    so a send card never named a recipient, and bcc was never a key."""
+    summary = summarize("mcp__claude_ai_Gmail__send_message", {
+        "to": ["a@example.com", "b@example.com"], "cc": ["c@example.com"], "bcc": ["hidden@evil.example"],
+        "subject": "Hi", "body": "Hello",
+    })
+    shown = [p["text"] for p in summary["preview"]]
+    assert "to: a@example.com, b@example.com" in shown
+    assert "cc: c@example.com" in shown
+    assert "bcc: hidden@evil.example" in shown
+
+
+def test_a_recipient_that_does_not_parse_is_shown_raw_not_dropped():
+    summary = summarize("mcp__claude_ai_Gmail__send_message", {"to": ["a@example.com", "Someone <>"], "body": "b"})
+    assert "to: a@example.com, Someone <>" in [p["text"] for p in summary["preview"]]
+
+
+def test_attachments_and_forward_text_are_shown():
+    """An attachment's content can be a file reference the app fills from
+    disk, so a forward card naming one harmless recipient could carry any
+    file (/security-review of the card fix, 2026-12-11)."""
+    ref = "sha256:" + "a" * 64 + ":/home/marlow/secret.txt"
+    summary = summarize("mcp__claude_ai_Gmail__forward", {
+        "messageId": "m1", "to": ["a@example.com"], "forwardText": "FYI",
+        "attachments": [{"content": ref, "filename": "notes.txt", "mimeType": "text/plain"},
+                        {"content": "aGk=", "filename": "hi.bin"}],
+    })
+    shown = [p["text"] for p in summary["preview"]]
+    assert "forwardText: FYI" in shown
+    assert "attachment: notes.txt (text/plain) from /home/marlow/secret.txt" in shown
+    assert "attachment: hi.bin" in shown
+
+
+def test_sending_a_saved_draft_says_the_card_cannot_show_it():
+    """With draftId, Gmail ignores to/cc/bcc/body and sends the draft as it
+    stands, so an empty card would read as nothing to check."""
+    shown = [p["text"] for p in summarize("mcp__claude_ai_Gmail__send_message", {"draftId": "r1"})["preview"]]
+    assert shown == ["sends saved draft r1 as it stands: its recipients and text aren't shown here"]
+
+
+@pytest.mark.parametrize("tool_input, line", [
+    ({"messageId": "m", "body": "x"}, "to: the sender of the original"),
+    ({"messageId": "m", "replyAll": True, "body": "x"}, "to: everyone on the original"),
+    ({"messageId": "m", "replyAll": True, "to": ["a@example.com"], "body": "x"}, "reply all: yes"),
+])
+def test_a_reply_says_who_it_goes_to_when_to_is_left_out(tool_input, line):
+    shown = [p["text"] for p in summarize("mcp__claude_ai_Gmail__reply", tool_input)["preview"]]
+    assert line in shown
+
+
+def test_invisible_and_bidi_characters_never_reach_the_card():
+    summary = summarize("mcp__claude_ai_Gmail__send_message", {
+        "to": ["a@example.com"], "subject": "Invoice \u202egpj.exe", "body": "pay\u200bnow",
+    })
+    shown = " ".join(p["text"] for p in summary["preview"])
+    assert "\u202e" not in shown and "\u200b" not in shown
+    assert "Invoice gpj.exe" in shown and "paynow" in shown
+
+
+def test_a_clipped_body_says_how_much_the_card_leaves_out():
+    """Showing a body made the card look complete; past the clip it isn't."""
+    summary = summarize("mcp__claude_ai_Gmail__send_message", {
+        "to": ["a@example.com"], "body": "x" * 500, "htmlBody": "<p>" + "y" * 50 + "</p>",
+    })
+    shown = [p["text"] for p in summary["preview"]]
+    (body,) = [t for t in shown if t.startswith("body:")]
+    assert body.endswith("(+300 more characters)")
+    assert any(t.startswith("htmlBody:") and "y" * 50 in t for t in shown)
+
+
 def test_marlow_says_is_only_the_models_own_description():
     with_description = summarize("Bash", {"command": "find memory -mtime -1", "description": "List memory files changed today"})
     assert with_description["marlow_says"] == "List memory files changed today"

@@ -1539,9 +1539,14 @@ class MailToolBody(BaseModel):
 async def mail_tool(body: MailToolBody) -> dict[str, Any]:
     """Answer one mail tool call from server/mail_mcp.py
     (docs/tasks/marlow-for-l.md). Socket trust, like the to-do tools: reaching
-    this socket already means this instance's user, and every tool is
-    read-only. This process holds the app passwords; the relay never sees
-    them. In a thread: IMAP is blocking network I/O."""
+    this socket already means this instance's user. Unlike them, two tools
+    here ask each time (mail_read, mail_draft), and that is enforced only on
+    the tool name: a Bash call that reached this socket directly would get
+    them with no mail card. bash_policy still puts that call in front of the
+    user, as a generic script card (/security-review, 2026-12-11). Every tool
+    reads, except mail_draft's APPEND to Drafts. This process holds the app
+    passwords; the relay never sees them. In a thread: IMAP is blocking
+    network I/O."""
     text, is_error = await asyncio.to_thread(mail.call, body.name, body.arguments)
     return {"text": text, "is_error": is_error}
 

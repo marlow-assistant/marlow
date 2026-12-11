@@ -33,9 +33,9 @@ is live and its findings are folded back.
 ## 0. Where things stand (check first)
 
 - Merged on main: mail (IMAP), chats (Beeper), calendar (Google), the
-  approval-card fix. **Open:** per-instance strict mode (branch
-  `instance-strict-mcp`) and push status (branch `push-status`). Merge both before the deploy (ask Mike),
-  so one deploy of main carries everything.
+  approval-card fix, per-instance strict mode, and push status on both
+  clients. One deploy of main carries everything. Strict mode had not run
+  on a box when it merged: step 1 is its first.
 - L's instance was last deployed from the deny-list branch (closed unmerged),
   and may have a `policy-deny.json`. Its server may be stopped, with the
   watchdog moved aside. Check:

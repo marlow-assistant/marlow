@@ -169,6 +169,15 @@ def _get_client():
     return _client
 
 
+async def _record_apns(device_token: str, detail: str) -> None:
+    """How the send went, for deploy/devices.sh (docs/tasks/push-status.md).
+    Offloaded like the 410 clear (a blocking file write), and never raises."""
+    try:
+        await asyncio.to_thread(pairing_store.record_push, device_token, "apns", detail == "delivered", detail)
+    except Exception:
+        logger.exception("failed to record the APNs outcome (device=%s...)", device_token[:8])
+
+
 async def dispatch(device_token: str, payload: PushPayload) -> None:
     """Never raises into its callers — a dead APNs connection must not fail
     a permission round-trip or kill the queue's drain loop (same reasoning as
@@ -264,9 +273,11 @@ async def dispatch(device_token: str, payload: PushPayload) -> None:
             _DISPATCH_TIMEOUT_SECONDS,
             device_token[:8],
         )
+        await _record_apns(device_token, "timed out")
         return
-    except Exception:
+    except Exception as exc:
         logger.exception("APNs send failed; not delivered (device=%s...)", device_token[:8])
+        await _record_apns(device_token, f"failed ({type(exc).__name__})")
         return
 
     try:
@@ -281,10 +292,16 @@ async def dispatch(device_token: str, payload: PushPayload) -> None:
             # write here would stall the whole event loop, and everyone
             # else's push, for its duration.
             await asyncio.to_thread(pairing_store.clear_apns_token, device_token)
+            detail = "gone (410): the app must register again"
         elif not result.is_successful:
             logger.warning(
                 "APNs push not delivered: status=%s description=%s", result.status, result.description
             )
+            detail = f"refused ({result.status} {result.description})" if result.description \
+                else f"refused ({result.status})"
+        else:
+            detail = "delivered"
+        await _record_apns(device_token, detail)
     except Exception:
         # Same "never raises" contract as the send above — updating our own
         # bookkeeping after a delivered response must not be able to wedge

@@ -433,3 +433,50 @@ def test_a_redirecting_push_service_is_not_followed(key_dir):
     finally:
         target.shutdown()
         redirector.shutdown()
+
+
+# --- push status: the last send's outcome (docs/tasks/push-status.md) ---------
+
+def _last(token) -> dict:
+    return pairing_store._tokens[token].get("last_push") or {}
+
+
+def test_a_delivered_push_is_recorded(paired_device_token, sender) -> None:
+    _register(paired_device_token)
+    asyncio.run(dispatch_web(paired_device_token, PushPayload(type=PushType.TURN_READY, ref="t")))
+    last = _last(paired_device_token)
+    assert (last.get("channel"), last.get("ok"), last.get("detail")) == ("web", True, "delivered")
+    assert isinstance(last.get("at"), float)
+
+
+@pytest.mark.parametrize("subject, endpoint, status, detail", [
+    ("mailto:owner@example.com", GOOD_ENDPOINT, 500, "refused (500)"),
+    ("mailto:marlow@localhost", "https://web.push.apple.com/QGx", 403,
+     "refused (403): this box has no push contact address"),
+    ("mailto:owner@example.com", GOOD_ENDPOINT, 410, "gone (410): the browser must register again"),
+])
+def test_a_refused_push_is_recorded_with_why(paired_device_token, monkeypatch, key_dir,
+                                             subject, endpoint, status, detail) -> None:
+    monkeypatch.setattr(webpush_module, "settings", replace(webpush_module.settings, webpush_subject=subject))
+    _register(paired_device_token, endpoint)
+    monkeypatch.setattr(webpush_module, "_webpush_send", _Sender(status=status))
+    asyncio.run(dispatch_web(paired_device_token, PushPayload(type=PushType.TURN_READY, ref="t")))
+    last = _last(paired_device_token)
+    assert (last.get("channel"), last.get("ok"), last.get("detail")) == ("web", False, detail)
+
+
+def test_a_timed_out_or_failed_send_is_recorded(paired_device_token, monkeypatch, key_dir) -> None:
+    import time
+
+    _register(paired_device_token)
+    monkeypatch.setattr(webpush_module, "_SEND_TIMEOUT_SECONDS", 0.05)
+    monkeypatch.setattr(webpush_module, "_webpush_send", lambda **_: time.sleep(0.3))
+    asyncio.run(dispatch_web(paired_device_token, PushPayload(type=PushType.TURN_READY, ref="t")))
+    assert _last(paired_device_token).get("detail") == "timed out"
+
+    def explode(**_):
+        raise ConnectionError("network down")
+
+    monkeypatch.setattr(webpush_module, "_webpush_send", explode)
+    asyncio.run(dispatch_web(paired_device_token, PushPayload(type=PushType.TURN_READY, ref="t")))
+    assert _last(paired_device_token).get("detail") == "failed (ConnectionError)"

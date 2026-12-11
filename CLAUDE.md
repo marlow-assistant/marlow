@@ -15,14 +15,20 @@ from `docs/marlow-v2-implementation-plan.md`.
 - **`server/invoke.py` is the only module that shells out to `claude -p`,** in a
   **scrubbed env** (strip `CLAUDE_CODE_*`, `CLAUDECODE`, `AI_AGENT`; stdin
   `</dev/null`). Children inherit the toolset otherwise.
-  - **No `--strict-mcp-config`.** It also strips the account's Claude.ai
-    connectors, where Gmail and Calendar live, so the morning jobs can't run
-    with it; there is no middle path (`docs/tasks/v2-dogfood-parity.md`). The
-    guard instead is **`boundaries.AGENT_CONFIG_PATHS`**: without the flag the
-    CLI honours every MCP config source, and an `mcpServers` entry is a command
-    that runs at CLI *startup* — before the first tool call, so before the hook
-    exists to object. Those files being unwritable is the constraint. Don't
-    re-add the flag, and don't weaken the config denies.
+  - **Each instance gets the MCP servers its job needs** (Mike, 2026-12-10).
+    Where mail and calendar come from the account's claude.ai connectors
+    (Mike's and Taylor's instances), run **without `--strict-mcp-config`**:
+    it strips those connectors, and there is no middle path
+    (`docs/tasks/v2-dogfood-parity.md`). Where every MCP server is one we
+    manage (L's: IMAP, Beeper, weather), run **with** it
+    (`MARLOW_ACCOUNT_CONNECTORS=0`): only what `invoke.py` names loads, so
+    nothing the account connects later reaches the agent
+    (`docs/tasks/marlow-for-l.md`). Either way the guard is
+    **`boundaries.AGENT_CONFIG_PATHS`**: without the flag the CLI honours
+    every MCP config source, and an `mcpServers` entry is a command that runs
+    at CLI *startup* — before the first tool call, so before the hook exists
+    to object. Those files being unwritable is the constraint; don't weaken
+    the config denies.
 - **Detect tool denials via a non-empty `permission_denials` array — not exit
   code.** A denied tool still reports `exit=0` / `is_error=false`.
 - **Permission round-trip = fall-through to the PreToolUse hook, not

@@ -1114,6 +1114,28 @@ def test_weather_mcp_config_is_one_inline_token_ahead_of_the_separator(tmp_path,
     assert os.access(server["command"], os.X_OK)
 
 
+def test_an_instance_without_account_connectors_runs_strict(tmp_path, monkeypatch):
+    """An instance signed in to someone else's Claude account must not see
+    that account's claude.ai connectors (docs/tasks/marlow-for-l.md). With
+    MARLOW_ACCOUNT_CONNECTORS=0 the CLI loads only what --mcp-config names:
+    an allowlist by construction, where a deny list misses whatever the
+    account connects next."""
+    fake_bin = tmp_path / "claude"
+    write_executable(fake_bin, _ARGV_ECHO_CLAUDE)
+    monkeypatch.setattr(
+        "server.invoke.settings",
+        dataclasses.replace(real_settings, claude_bin=str(fake_bin), account_connectors=False),
+    )
+
+    argv = asyncio.run(run_claude("hello")).result_text.split("\x00")
+
+    assert "--strict-mcp-config" in argv
+    assert argv.index("--strict-mcp-config") < argv.index("--")
+    mcp = [arg for arg in argv if arg.startswith("--mcp-config=")]
+    assert len(mcp) == 1, "our own servers still ride along under the flag"
+    assert "weather" in json.loads(mcp[0].removeprefix("--mcp-config="))["mcpServers"]
+
+
 # --- Onboarding (docs/tasks/onboarding-v2.md, "Harness design") -------------
 
 _ARGV_ECHO_CLAUDE = """\

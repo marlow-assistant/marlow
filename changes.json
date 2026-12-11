@@ -1,5 +1,5 @@
 {
-  "_readme": "What the user is told changed. Policy and format: docs/tasks/whats-new.md. Add an entry in the same PR as the change; ids only go up and are never reused. 5 is skipped (a retired device test entry): the next id is 34.",
+  "_readme": "What the user is told changed. Policy and format: docs/tasks/whats-new.md. Add an entry in the same PR as the change; ids only go up and are never reused. 5 is skipped (a retired device test entry): the next id is 35.",
   "entries": [
     {
       "id": 1,
@@ -224,6 +224,13 @@
       "part": "server",
       "category": "fix",
       "text": "When Marlow asks before sending, replying to, forwarding or drafting an email, the request now lists every recipient by their actual address, Bcc included, along with any attached files. It also says when a reply goes to everyone on the thread, or when a saved draft is being sent whose contents it can't show. If a message is too long to show in full, it says how much is left out."
+    },
+    {
+      "id": 34,
+      "date": "2026-12-11",
+      "part": "server",
+      "category": "access",
+      "text": "Marlow can now be set up with your Google calendars directly, on a Marlow that isn't using a Calendar connected to your Claude account. It reads your calendars on its own; adding, changing or deleting an event asks you each time, and it only emails invitations when you ask for guests. Nothing changes unless this has been set up for you."
     }
   ]
 }

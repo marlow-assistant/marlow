@@ -179,6 +179,10 @@ _CONNECTOR_TITLES = {
     "mail_draft": "draft an email",
     "mail_read": "read an email",
     "mail_search": "search your email",
+    "cal_events": "check your calendar",
+    "cal_create": "add a calendar event",
+    "cal_update": "change a calendar event",
+    "cal_delete": "delete a calendar event",
     "chats_read": "read a WhatsApp or Messenger chat",
     "send_message": "send an email",
     "reply": "reply to an email",
@@ -200,20 +204,25 @@ _CONNECTOR_TITLES = {
 # 2026-08-18), and resolving it to a title is a network call on the latency
 # path of a prompt (tool-approval-ux.md piece 2).
 _CONNECTOR_PREVIEW_KEYS = (
-    "query", "q", "to", "cc", "bcc", "subject", "body", "htmlBody", "forwardText",
-    "summary", "title", "startTime", "endTime", "start", "end",
+    "event_title", "query", "q", "to", "cc", "bcc", "subject", "body", "htmlBody", "forwardText",
+    "summary", "title", "startTime", "endTime", "start", "end", "location", "attendees", "description",
+    "account", "calendar",
 )
+
+# Shown under another name. Our calendar's `event_title` is the event an
+# update or delete acts on, checked by server/gcal.py before it writes.
+_PREVIEW_LABELS = {"event_title": "event"}
 
 # Who a message goes to is the decision, so these are shown as the parsed
 # addresses, whole and never clipped. A display name is the sender's own
 # claim: padded with zero-width characters, `"boss@company.com..." <x@evil>`
 # clipped to `to: "boss@company.com…` and hid the real address
 # (/security-review, 2026-12-11).
-_RECIPIENT_KEYS = frozenset({"to", "cc", "bcc"})
+_RECIPIENT_KEYS = frozenset({"to", "cc", "bcc", "attendees"})
 
 # A body is clipped like any preview line, but says how much is missing:
 # showing one made the card look complete when it wasn't.
-_BODY_KEYS = frozenset({"body", "htmlBody", "forwardText"})
+_BODY_KEYS = frozenset({"body", "htmlBody", "forwardText", "description"})
 
 
 def _connector_parts(tool: str) -> tuple[str, str]:
@@ -273,6 +282,16 @@ def _connector_extras(action: str, tool_input: dict[str, Any]) -> list[str]:
     of the card fix, 2026-12-11): files it attaches, a saved draft it sends
     unseen, and the recipients a reply takes from the original."""
     lines = []
+    # Our calendar (server/gcal.py) emails people only in these cases.
+    if action == "cal_create" and _recipients(tool_input.get("attendees")):
+        return ["invitations are emailed to the attendees"]
+    if action in ("cal_update", "cal_delete"):
+        if tool_input.get("all_occurrences") is True:
+            lines.append("every occurrence of a repeating event")
+        if tool_input.get("notify_guests") is True:
+            lines.append("guests are emailed about the change" if action == "cal_update"
+                         else "guests are emailed that it's cancelled")
+        return lines
     if action == "send_message" and isinstance(tool_input.get("draftId"), str):
         return [f"sends saved draft {_clip(tool_input['draftId'], 60)} as it stands: "
                 "its recipients and text aren't shown here"]
@@ -424,7 +443,7 @@ def summarize(tool: str, tool_input: dict[str, Any]) -> dict[str, Any]:
             for key in _CONNECTOR_PREVIEW_KEYS:
                 shown = _connector_preview(key, tool_input.get(key))
                 if shown:
-                    preview.append({"op": "text", "text": f"{key}: {shown}"})
+                    preview.append({"op": "text", "text": f"{_PREVIEW_LABELS.get(key, key)}: {shown}"})
             extras = _connector_extras(action, tool_input)
             if action == "send_message" and isinstance(tool_input.get("draftId"), str):
                 preview = []  # Gmail ignores every other field

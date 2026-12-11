@@ -34,7 +34,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from server import active_turn, activity_log, changes, deny_detail, health, ideas, mail, onboarding, schedules, todo_tools, transcribe, transcript, transparency, usage_report, web_static, webpush
+from server import active_turn, activity_log, changes, deny_detail, health, ideas, mail, messaging, onboarding, schedules, todo_tools, transcribe, transcript, transparency, usage_report, web_static, webpush
 from server.auth_monitor import auth_watcher
 from server.body_limit import BodyLimitMiddleware
 from server.request_deadline import RequestDeadlineProtocol
@@ -1543,6 +1543,21 @@ async def mail_tool(body: MailToolBody) -> dict[str, Any]:
     read-only. This process holds the app passwords; the relay never sees
     them. In a thread: IMAP is blocking network I/O."""
     text, is_error = await asyncio.to_thread(mail.call, body.name, body.arguments)
+    return {"text": text, "is_error": is_error}
+
+
+class ChatsToolBody(BaseModel):
+    name: str
+    arguments: Any = None
+
+
+@internal_app.post("/internal/chats/tool")
+async def chats_tool(body: ChatsToolBody) -> dict[str, Any]:
+    """Answer one chats tool call from server/chats_mcp.py
+    (docs/tasks/marlow-for-l.md, "Messaging"). Socket trust, like the mail
+    tools; every tool reads. This process holds the Beeper token; the relay
+    never sees it. In a thread: blocking HTTP to the Beeper Server."""
+    text, is_error = await asyncio.to_thread(messaging.call, body.name, body.arguments)
     return {"text": text, "is_error": is_error}
 
 

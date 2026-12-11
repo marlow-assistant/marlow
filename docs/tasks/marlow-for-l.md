@@ -1,7 +1,8 @@
 # Marlow for L: a third instance, with messaging
 
-**Status: designing.** The Beeper Server trial on the install-trial VM went
-well (2026-12-10, below). Nothing is built. "L" is a code name for a family
+**Status: building.** The mail tools are on main, and the read-only chats
+tools are built (2026-12-11); neither has run on the box yet. The Beeper
+Server trial on the install-trial VM went well (2026-12-10, below). "L" is a code name for a family
 member of Mike's in the UK; the repo names no one else.
 
 ## What L wants
@@ -131,16 +132,66 @@ and the CLI's `--read-only` flag is enforced by the client that sets it. So:
 - Port 23373 is reachable by every user on the box. Without the token it is
   useless, which is why the token is the thing to guard.
 
+**Built 2026-12-11, against Beeper's published API and a fake server; not
+yet run against a real one.** `server/messaging.py` answers three tools
+through the relay `server/chats_mcp.py` (which shares `server/mcp_relay.py`
+with the mail relay):
+
+- `chats_list`: recent chats, most recent first, with network, title,
+  unread count and the last message; `unread_only`, `network`, `limit`.
+- `chats_read`: one chat's recent messages, oldest first. The chat id is
+  checked against Beeper's `!opaque:server` shape and %-quoted into the path.
+- `chats_search`: Beeper's message search, each hit naming its chat.
+- **Reads only, in the client too:** it issues GETs to three paths
+  (`/v1/chats`, `/v1/chats/<id>/messages`, `/v1/messages/search`) and
+  refuses any other, so send, edit, mark-read and `POST /v1/focus` are out
+  of reach whatever the arguments.
+- **The same split as mail** (Mike, 2026-12-11): `chats_list` and
+  `chats_search` are vetted and show the start of each message (200
+  characters); `chats_read`, a whole chat, asks each time, so a scheduled
+  turn never reads one. Anyone can message her, and scheduled turns fetch
+  web pages unasked, so the two grants would compound. That holds for whole
+  chats only: a short message fits in its 200-character snippet, so a
+  scheduled turn can still see, and fetch out, what list and search return.
+  Mail's list view and the Gmail connector's carry the same risk on main
+  (`_connector_comment`); the fix is the unprompted-WebFetch question across
+  all three, not a chats-only change (/security-review, 2026-12-11).
+- **The token only reaches the Beeper Server.** `setup` pins the uid
+  listening on the port (refusing our own) and every request checks it in
+  `/proc/net/tcp` first, so whoever grabs the port while Beeper is down
+  gets nothing; redirects are never followed, since urllib would carry the
+  token across one. `setup` prints the uid and its user: it should be the
+  Beeper Server's.
+- **Times** are shown in her zone (`todos.user_zone`), ordered by the full
+  timestamp.
+- **Token** in `~/.marlow/data/beeper.json` (0600), the data dir every
+  turn's sandbox hides; `setup` checks it against the server before saving
+  and accepts only a loopback URL. The server is added to a turn only where
+  that file exists.
+- **To try on the box**: the token is created in Beeper's settings
+  (Integrations, Approved connections), or by the CLI's own login. Then, as
+  `l`:
+
+  ```bash
+  sudo -iu l bash -c 'cd ~/marlow-server && ~/.venvs/marlow-server/bin/python -m server.messaging setup'
+  ```
+
+  Unverified until then: field names on real chats (`network` strings,
+  `preview`, `phoneNumber` on a WhatsApp participant), and whether the
+  messages endpoint's default page is enough without a `limit`.
+
 ### "Switch to WhatsApp / Messenger"
 
 A chip on a Marlow reply that opens the native app at the right chat, in
 **both clients**.
 
-- WhatsApp single chats: `https://wa.me/<number>`. Participant ids are
-  opaque hashes, but contacts carry `phoneNumber`; the server joins a chat's
-  participant to its contact. Unverified that the ids match.
-- Messenger: `https://m.me/<id>`, from the numeric Facebook id the bridge
-  reports.
+- WhatsApp single chats: `https://wa.me/<number>`. `chats_list` already
+  gives one, from the other participant's `phoneNumber`, which Beeper's API
+  documents on a chat's participants (unverified on a real chat; the trial
+  saw it on contacts). No number, no link.
+- Messenger: `https://m.me/<id>` would need a Facebook id, and Beeper's API
+  documents none (2026-12-11). Open the app and name the chat, as for a
+  group, unless the box shows one.
 - Groups (WhatsApp has no group deep link): open the app and name the chat.
 - The server sends structure (network, a link or none, the chat's title);
   the clients word and draw it.
@@ -190,13 +241,81 @@ updates after that, which means production APNs for her instance.
 - **Mail app passwords** are revoked when she changes her Google password.
 - **Root on the box** reads her messages too. Say it to her plainly.
 
-## Order
+## On the box: Mike's checklist
+
+In order; each part assumes the one before it. L is needed from part 3 on.
+`l` is her instance's Linux user.
+
+**1. Strict mode on her instance.**
+- `sudo mkdir -p /etc/systemd/system/marlow-server@l.service.d`, then write
+  `[Service]` / `Environment=MARLOW_ACCOUNT_CONNECTORS=0` to `20-local.conf`
+  there (`deploy/README.md` §12 has the exact lines) and
+  `sudo systemctl daemon-reload`.
+- `sudo rm /opt/marlow/instances/l/policy-deny.json` (left from the deny
+  list that strict mode replaced).
+- Deploy: `sudo MARLOW_USER=l ~l/marlow-server/deploy/update.sh` (add
+  `--branch instance-strict-mcp` if that PR isn't merged yet).
+- Check `systemctl show marlow-server@l -p Environment` lists the setting,
+  and the ToolSearch check in §12 says NONE.
+- Try weather and a to-do from her web client.
+- If the watchdog was moved aside to keep her server stopped, put
+  `/etc/cron.d/marlow-watchdog-l` back.
+
+**2. Mail and chats code.** Once both PRs are on main, deploy main to her
+instance (the command above, no `--branch`). Nothing new appears until 3 and
+4 set it up.
+
+**3. Mail, with L.** For each account:
+- 2-Step Verification on, then an app password (Google Account, Security,
+  App passwords). She types it; it is shown once.
+- `sudo -iu l bash -c 'cd ~/marlow-server && ~/.venvs/marlow-server/bin/python -m server.mail add'`,
+  which signs in before saving. `... -m server.mail check` tests them all.
+- Try: "what's come in today?", then "draft a reply to that": the draft
+  should appear in that account's Gmail Drafts, with an approval card first.
+
+**4. Beeper, with L.**
+- A system user for it: `sudo useradd -r -m -s /usr/sbin/nologin beeper`.
+- Install `beeper-cli` for that user, and check first that npm has an
+  x86_64 build (the trial only saw arm64).
+- As `beeper`: `beeper setup --server --install --email`, with an email of
+  L's for the Beeper account and its emailed code.
+- The CLI writes a systemd *user* unit. Copy its `ExecStart` (from
+  `systemctl --user cat`) into a system unit with `User=beeper`, enable that,
+  and disable the user one, so it starts at boot without linger.
+- `beeper accounts add local-whatsapp`: L scans the QR from WhatsApp, Linked
+  devices.
+- `beeper accounts add local-facebook`, Messenger Android: **L types her
+  password** (the CLI echoes it), then the SMS code; `clear` the terminal
+  after.
+- The access token: **unverified how to get one headless.** Try `beeper
+  auth status` and the CLI's config dir for the token it uses; Beeper's docs
+  only describe creating one in the desktop app's settings.
+- As `l`: `... -m server.messaging setup`, paste the token. It prints the uid
+  and user it found on the port: **that must say `beeper`**. Then
+  `... -m server.messaging check`.
+- Tell L plainly that root on the box can read her messages.
+
+**5. Try chats in her web client.**
+- "Anything unread on WhatsApp?" (should answer with no approval).
+- "What did <someone> say?" (should ask first, card titled "read a WhatsApp
+  or Messenger chat").
+- Tap an `open:` link from a one-to-one WhatsApp chat on a phone.
+
+**6. Bring back for the next round.** Paste me `check`'s output and one
+`chats_list` reply (shape only; no names or messages in the repo):
+- the `network` strings Beeper uses,
+- whether one-to-one WhatsApp chats got a link (the participant's
+  `phoneNumber`),
+- how many messages `chats_read` returns for a busy chat (Beeper's default
+  page),
+- after a week: did Messenger hit a security checkpoint?
+
 
 1. Instance on the box, Taylor's login, her connectors denied; web client
    paired. Tool listing checked.
 2. IMAP MCP and iCal calendar; morning brief over her three accounts.
 3. Beeper Server as its own user on the box; L links WhatsApp, then
    Messenger. Watch the Facebook session for a week.
-4. Read-only messaging MCP.
+4. Read-only messaging MCP (built, not yet on the box).
 5. The switch-to chip, both clients.
 6. Push-state visibility; then iOS.

@@ -875,6 +875,14 @@ VETTED_PATHLESS_TOOLS: frozenset[str] = frozenset({
     # nothing on it sends.
     "mcp__mail__mail_accounts",
     "mcp__mail__mail_search",
+    # Read-only WhatsApp and Messenger (server/chats_mcp.py). The same split
+    # as mail: the list view (a preview or search hit, clipped to a snippet)
+    # is a standing grant; `chats_read`, a whole conversation, is absent and
+    # asks each time. Anyone can message them, and a scheduled turn can fetch
+    # web pages unasked, so the two grants would compound (marlow-settings
+    # `_connector_comment`, the same reasoning that keeps get_thread out).
+    "mcp__chats__chats_list",
+    "mcp__chats__chats_search",
 })
 
 

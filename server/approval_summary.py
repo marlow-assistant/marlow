@@ -177,6 +177,7 @@ _CONNECTOR_TITLES = {
     "mail_draft": "draft an email",
     "mail_read": "read an email",
     "mail_search": "search your email",
+    "chats_read": "read a WhatsApp or Messenger chat",
     "send_message": "send an email",
     "reply": "reply to an email",
     "forward": "forward an email",

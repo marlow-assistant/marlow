@@ -12,46 +12,31 @@ Only on an instance with mail accounts set up (invoke.py checks for the file).
 """
 from __future__ import annotations
 
-import json
 import sys
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from server.internal_client import post_json  # noqa: E402
+from server import mcp_relay  # noqa: E402
+from server.mcp_relay import tool  # noqa: E402
 
 SERVER_INFO = {"name": "mail", "version": "1"}
-PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 ENDPOINT = "/internal/mail/tool"
 # A search signs in to every account in turn; three slow IMAP servers at the
 # server's 20 s connect timeout each is the worst case worth waiting for.
 TIMEOUT_SECONDS = 90.0
 
-
-def _tool(name: str, description: str, properties: dict, required: list[str]) -> dict:
-    return {
-        "name": name,
-        "description": description,
-        "inputSchema": {
-            "type": "object",
-            "properties": properties,
-            "required": required,
-            "additionalProperties": False,
-        },
-    }
-
-
 # Three read tools and one that saves a draft. There is no tool to send,
 # move, label or delete, and server/mail.py opens every mailbox read-only.
 TOOLS: list[dict] = [
-    _tool(
+    tool(
         "mail_accounts",
         "The user's mail accounts: an id (like a1) and the address for each.",
         {},
         [],
     ),
-    _tool(
+    tool(
         "mail_search",
         "Search the user's mail, across all their accounts unless one is named. Lists the newest "
         "first: id, date, sender, subject, unread, and a snippet. With no query: what came in over "
@@ -65,14 +50,14 @@ TOOLS: list[dict] = [
         },
         [],
     ),
-    _tool(
+    tool(
         "mail_read",
         "Read one message in full: headers and text. Takes an id from mail_search, like a1-1234. "
         "Doesn't mark it read.",
         {"id": {"type": "string"}},
         ["id"],
     ),
-    _tool(
+    tool(
         "mail_draft",
         "Save an email as a draft in the user's Drafts; it is NOT sent, and you can't send it. They "
         "review and send it from their mail app. Always give to (the user sees it when asked). For a "
@@ -90,80 +75,11 @@ TOOLS: list[dict] = [
         ["body", "to"],
     ),
 ]
-_NAMES = frozenset(t["name"] for t in TOOLS)
-
-Post = Callable[[str, dict], Any]
 
 
-def handle(message: Any, post: Post) -> dict | None:
-    """One JSON-RPC message in, one response out (None for a notification)."""
-    if not isinstance(message, dict) or "id" not in message:
-        return None
-    msg_id, method = message["id"], message.get("method")
-    params = message.get("params") if isinstance(message.get("params"), dict) else {}
-
-    def ok(result: dict) -> dict:
-        return {"jsonrpc": "2.0", "id": msg_id, "result": result}
-
-    def tool_result(text: str, is_error: bool) -> dict:
-        return ok({"content": [{"type": "text", "text": text}], "isError": is_error})
-
-    if method == "initialize":
-        asked = params.get("protocolVersion")
-        return ok({
-            "protocolVersion": asked if asked in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0],
-            "capabilities": {"tools": {}},
-            "serverInfo": SERVER_INFO,
-        })
-    if method == "ping":
-        return ok({})
-    if method == "tools/list":
-        return ok({"tools": TOOLS})
-    if method == "tools/call":
-        name = params.get("name")
-        if name not in _NAMES:
-            return {"jsonrpc": "2.0", "id": msg_id,
-                    "error": {"code": -32602, "message": f"unknown tool {name!r}"}}
-        try:
-            answer = post(ENDPOINT, {"name": name, "arguments": params.get("arguments", {})})
-            text, is_error = answer["text"], answer["is_error"]
-            if not isinstance(text, str) or not isinstance(is_error, bool):
-                raise ValueError("malformed answer")
-        except OSError as e:
-            return tool_result(f"Mail error: couldn't reach the Marlow server ({e}).", True)
-        except Exception as e:
-            return tool_result(f"Mail error: bad answer from the server ({type(e).__name__}).", True)
-        return tool_result(text, is_error)
-    return {"jsonrpc": "2.0", "id": msg_id, "error": {"code": -32601, "message": f"unknown method {method!r}"}}
-
-
-def _socket_path(argv: list[str]) -> Path | None:
-    if "--socket" in argv and argv.index("--socket") + 1 < len(argv):
-        return Path(argv[argv.index("--socket") + 1])
-    return None
-
-
-def main() -> None:
-    socket_path = _socket_path(sys.argv[1:])
-
-    def post(path: str, body: dict) -> Any:
-        if socket_path is None:
-            raise OSError("no --socket given")
-        return post_json(socket_path, path, body, timeout=TIMEOUT_SECONDS)
-
-    for line in sys.stdin:
-        if not line.strip():
-            continue
-        try:
-            message = json.loads(line)
-        except ValueError:
-            response = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}}
-        else:
-            response = handle(message, post)
-        if response is not None:
-            sys.stdout.write(json.dumps(response) + "\n")
-            sys.stdout.flush()
+def handle(message: Any, post: mcp_relay.Post) -> dict | None:
+    return mcp_relay.handle(message, post, tools=TOOLS, endpoint=ENDPOINT, server_info=SERVER_INFO, label="Mail")
 
 
 if __name__ == "__main__":
-    main()
+    mcp_relay.serve(handle, TIMEOUT_SECONDS)

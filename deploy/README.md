@@ -934,6 +934,27 @@ Update it by naming its user:
 sudo MARLOW_USER=taylor ~taylor/marlow-server/deploy/update.sh --branch <branch>
 ```
 
+**An instance on someone else's Claude account** (`docs/tasks/marlow-for-l.md`)
+inherits all of that account's claude.ai connectors. Turn them off for it
+alone, so only Marlow's own MCP servers load (`--strict-mcp-config`):
+
+```sh
+sudo mkdir -p /etc/systemd/system/marlow-server@l.service.d
+printf '[Service]\nEnvironment=MARLOW_ACCOUNT_CONNECTORS=0\n' \
+    | sudo tee /etc/systemd/system/marlow-server@l.service.d/20-local.conf
+sudo systemctl daemon-reload && sudo systemctl restart marlow-server@l
+```
+
+Check the setting reached the unit (`systemctl show marlow-server@l -p Environment`
+lists it), then ask that instance's agent the way a turn runs, with the flag:
+
+```sh
+sudo -iu l bash -c 'cd ~ && ~/.local/bin/claude -p --strict-mcp-config "Use ToolSearch to find every tool whose name starts with mcp__claude_ai. Reply with only the exact names, or NONE." </dev/null'
+```
+
+It must say NONE. Never on an instance that uses its own account's Gmail and
+Calendar: the flag strips those too.
+
 **The two update independently.** Nothing either instance's update writes is
 the other's, so a branch deployed to the first (`update.sh --branch ...`)
 never reaches the second, which can stay on `main`. What they still share is

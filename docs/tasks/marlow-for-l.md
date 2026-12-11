@@ -241,7 +241,75 @@ updates after that, which means production APNs for her instance.
 - **Mail app passwords** are revoked when she changes her Google password.
 - **Root on the box** reads her messages too. Say it to her plainly.
 
-## Order
+## On the box: Mike's checklist
+
+In order; each part assumes the one before it. L is needed from part 3 on.
+`l` is her instance's Linux user.
+
+**1. Strict mode on her instance.**
+- `sudo mkdir -p /etc/systemd/system/marlow-server@l.service.d`, then write
+  `[Service]` / `Environment=MARLOW_ACCOUNT_CONNECTORS=0` to `20-local.conf`
+  there (`deploy/README.md` §12 has the exact lines) and
+  `sudo systemctl daemon-reload`.
+- `sudo rm /opt/marlow/instances/l/policy-deny.json` (left from the deny
+  list that strict mode replaced).
+- Deploy: `sudo MARLOW_USER=l ~l/marlow-server/deploy/update.sh` (add
+  `--branch instance-strict-mcp` if that PR isn't merged yet).
+- Check `systemctl show marlow-server@l -p Environment` lists the setting,
+  and the ToolSearch check in §12 says NONE.
+- Try weather and a to-do from her web client.
+- If the watchdog was moved aside to keep her server stopped, put
+  `/etc/cron.d/marlow-watchdog-l` back.
+
+**2. Mail and chats code.** Once both PRs are on main, deploy main to her
+instance (the command above, no `--branch`). Nothing new appears until 3 and
+4 set it up.
+
+**3. Mail, with L.** For each account:
+- 2-Step Verification on, then an app password (Google Account, Security,
+  App passwords). She types it; it is shown once.
+- `sudo -iu l bash -c 'cd ~/marlow-server && ~/.venvs/marlow-server/bin/python -m server.mail add'`,
+  which signs in before saving. `... -m server.mail check` tests them all.
+- Try: "what's come in today?", then "draft a reply to that": the draft
+  should appear in that account's Gmail Drafts, with an approval card first.
+
+**4. Beeper, with L.**
+- A system user for it: `sudo useradd -r -m -s /usr/sbin/nologin beeper`.
+- Install `beeper-cli` for that user, and check first that npm has an
+  x86_64 build (the trial only saw arm64).
+- As `beeper`: `beeper setup --server --install --email`, with an email of
+  L's for the Beeper account and its emailed code.
+- The CLI writes a systemd *user* unit. Copy its `ExecStart` (from
+  `systemctl --user cat`) into a system unit with `User=beeper`, enable that,
+  and disable the user one, so it starts at boot without linger.
+- `beeper accounts add local-whatsapp`: L scans the QR from WhatsApp, Linked
+  devices.
+- `beeper accounts add local-facebook`, Messenger Android: **L types her
+  password** (the CLI echoes it), then the SMS code; `clear` the terminal
+  after.
+- The access token: **unverified how to get one headless.** Try `beeper
+  auth status` and the CLI's config dir for the token it uses; Beeper's docs
+  only describe creating one in the desktop app's settings.
+- As `l`: `... -m server.messaging setup`, paste the token. It prints the uid
+  and user it found on the port: **that must say `beeper`**. Then
+  `... -m server.messaging check`.
+- Tell L plainly that root on the box can read her messages.
+
+**5. Try chats in her web client.**
+- "Anything unread on WhatsApp?" (should answer with no approval).
+- "What did <someone> say?" (should ask first, card titled "read a WhatsApp
+  or Messenger chat").
+- Tap an `open:` link from a one-to-one WhatsApp chat on a phone.
+
+**6. Bring back for the next round.** Paste me `check`'s output and one
+`chats_list` reply (shape only; no names or messages in the repo):
+- the `network` strings Beeper uses,
+- whether one-to-one WhatsApp chats got a link (the participant's
+  `phoneNumber`),
+- how many messages `chats_read` returns for a busy chat (Beeper's default
+  page),
+- after a week: did Messenger hit a security checkpoint?
+
 
 1. Instance on the box, Taylor's login, her connectors denied; web client
    paired. Tool listing checked.

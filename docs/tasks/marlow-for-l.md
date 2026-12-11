@@ -67,7 +67,9 @@ IMAP also takes any non-Gmail account she adds later.
   `mail_draft` saves a new email or a reply to the account's `\Drafts`
   mailbox with the `\Draft` flag: an IMAP APPEND, the module's one write.
   Gmail shows it in Drafts on every device, a reply threaded under the
-  original (In-Reply-To, References, `Re:`). L sends it herself. There is
+  original (In-Reply-To, References, `Re:`). The recipient is always the
+  `to` Marlow passes, never the original's Reply-To, so the approval card
+  shows it. L sends it herself. There is
   no SMTP in the module, and a test checks the imports.
 - **Policy:** the same split as Mike's Gmail connector. `mail_accounts` and
   `mail_search` (sender, subject, a snippet) are a standing grant, so the

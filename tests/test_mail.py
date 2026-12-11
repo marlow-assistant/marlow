@@ -472,7 +472,8 @@ def test_a_draft_is_saved_to_drafts_flagged_as_a_draft(accounts) -> None:
 
 
 def test_a_reply_threads_under_the_original_and_goes_to_its_sender(accounts) -> None:
-    text, is_error = mail.call("mail_draft", {"reply_to_id": "a1-42", "body": "Thanks, I'll come by at seven."})
+    text, is_error = mail.call("mail_draft", {"reply_to_id": "a1-42", "to": "Neighbour <n@example.org>",
+                                              "body": "Thanks, I'll come by at seven."})
     assert not is_error, text
     (draft,) = _appended()
     original_id = draft["In-Reply-To"]
@@ -491,13 +492,13 @@ def test_a_reply_keeps_an_existing_re(accounts, monkeypatch) -> None:
         self.messages[45] = (b"()", _message("RE: plans", "x@example.com", "hi"))
 
     monkeypatch.setattr(FakeIMAP, "__init__", init)
-    mail.call("mail_draft", {"reply_to_id": "a1-45", "body": "ok"})
+    mail.call("mail_draft", {"reply_to_id": "a1-45", "to": "x@example.com", "body": "ok"})
     assert _appended()[0]["Subject"] == "RE: plans"
 
 
 def test_drafting_only_ever_appends_to_the_drafts_mailbox(accounts) -> None:
     mail.call("mail_draft", {"account": "a1", "to": "f@example.com", "subject": "s", "body": "b"})
-    mail.call("mail_draft", {"reply_to_id": "a1-42", "body": "b"})
+    mail.call("mail_draft", {"reply_to_id": "a1-42", "to": "n@example.org", "body": "b"})
     sent = {c[1] if c[0] == "UID" else c[0] for imap in FakeIMAP.instances for c in imap.commands}
     assert sent <= {"LOGIN", "LIST", "SELECT", "SEARCH", "FETCH", "APPEND", "LOGOUT"}
     assert {c[1] for c in _sent("APPEND")} == {'"[Gmail]/Drafts"'}
@@ -520,7 +521,9 @@ def test_nothing_in_the_module_can_send() -> None:
     ({"account": "a1", "to": "f@example.com", "subject": "s\r\nBcc: x@evil.example", "body": "b"}, "header injection"),
     ({"account": "a1", "to": "f@example.com", "subject": "s"}, "no body"),
     ({"account": "a1", "to": "f@example.com", "subject": "s", "body": "x" * 100001}, "too long"),
-    ({"reply_to_id": "a1-999", "body": "b"}, "no such message"),
+    ({"reply_to_id": "a1-999", "to": "n@example.org", "body": "b"}, "no such message"),
+    ({"reply_to_id": "a1-42", "body": "b"}, "a reply names its recipient, so the card shows it"),
+    ({"reply_to_id": "a1-42", "account": "a2", "to": "n@example.org", "body": "b"}, "account contradicts the reply"),
 ])
 def test_a_bad_draft_is_refused_and_nothing_is_saved(accounts, args, why) -> None:
     text, is_error = mail.call("mail_draft", args)
@@ -550,3 +553,22 @@ def test_the_approval_card_shows_the_draft() -> None:
     assert summary["title"] == "mail: draft an email"
     shown = " ".join(p["text"] for p in summary["preview"])
     assert "f@example.com" in shown and "Saturday" in shown and "See you at ten." in shown
+
+
+def test_a_reply_never_takes_its_recipient_from_reply_to(accounts) -> None:
+    """The approval card shows only what the model passed, so the recipient
+    must be one of those (/code-review 2026-12-11): a stranger's Reply-To
+    would otherwise address the draft somewhere the user never saw."""
+    _, is_error = mail.call("mail_draft", {"reply_to_id": "a1-42", "body": "b"})
+    assert is_error and not _sent("APPEND")
+
+
+def test_a_plain_drafts_folder_is_used_when_nothing_is_flagged(accounts, monkeypatch) -> None:
+    def listing(self):
+        self.commands.append(("LIST",))
+        return "OK", [b'(\\HasNoChildren) "/" "INBOX"', b'(\\HasNoChildren) "/" "Drafts"']
+
+    monkeypatch.setattr(FakeIMAP, "list", listing)
+    text, is_error = mail.call("mail_draft", {"account": "a2", "to": "f@example.com", "subject": "s", "body": "b"})
+    assert not is_error, text
+    assert [c[1] for c in _sent("APPEND")] == ['"Drafts"']

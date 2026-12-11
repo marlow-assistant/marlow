@@ -212,6 +212,19 @@ def _special_mailbox(imap: Any, use: bytes) -> str | None:
     return None
 
 
+def _named_mailbox(imap: Any, names: tuple[str, ...]) -> str | None:
+    """A mailbox LIST shows under one of `names`, for a server that marks no
+    special-use flags."""
+    status, lines = imap.list()
+    for line in lines or []:
+        m = _LIST_LINE.match(line) if isinstance(line, bytes) else None
+        if status == "OK" and m:
+            name = m.group("name").decode("utf-8", "replace").strip('"')
+            if name in names:
+                return name
+    return None
+
+
 def _mailbox(imap: Any, account: Account) -> str:
     """Gmail: the \\All mailbox, where X-GM-RAW sees everything. Anywhere
     else: INBOX."""
@@ -419,10 +432,10 @@ def _reply_headers(imap: Any, account: Account, uid: int, raw_id: str) -> dict[s
         raise MailError(f"message {raw_id} not found; it may have been deleted")
     _, original = fetched[uid]
     subject = _header(original, "subject")
-    headers = {
-        "To": _header(original, "reply-to") or _header(original, "from"),
-        "Subject": subject if subject.lower().startswith("re:") else f"Re: {subject}".strip(),
-    }
+    # No "To" from here: the recipient is always the caller's `to`, which the
+    # approval card shows. Taking it from the original's Reply-To would let a
+    # stranger address the draft somewhere the user approved without seeing.
+    headers = {"Subject": subject if subject.lower().startswith("re:") else f"Re: {subject}".strip()}
     msg_id = _header(original, "message-id")
     if msg_id:
         headers["In-Reply-To"] = msg_id
@@ -441,7 +454,8 @@ def _tool_draft(accounts: list[Account], args: dict) -> str:
         raise MailError("body is needed")
     if len(body) > MAX_DRAFT_CHARS:
         raise MailError(f"body is longer than {MAX_DRAFT_CHARS} characters")
-    to = _header_value(args, "to", required=False)
+    # Required for a reply too, so the approval card always shows who it's to.
+    to = _header_value(args, "to", required=True)
     cc = _header_value(args, "cc", required=False)
     subject = _header_value(args, "subject", required=False)
     reply_to = args.get("reply_to_id")
@@ -453,22 +467,22 @@ def _tool_draft(accounts: list[Account], args: dict) -> str:
         account = next((a for a in accounts if a.id == m.group(1)), None)
         if account is None:
             raise MailError(f"no account {m.group(1)!r}")
+        if args.get("account") is not None and account not in _pick_accounts(accounts, args.get("account")):
+            raise MailError(f"{reply_to} is in {account.id}; a reply is saved in the account it came to")
     else:
         if args.get("account") is None and len(accounts) > 1:
             raise MailError("say which account it's from (mail_accounts lists them)")
         account = _pick_accounts(accounts, args.get("account"))[0]
-        if not to:
-            raise MailError("to is needed for a new email")
 
     imap = _connect(account)
     try:
         headers = _reply_headers(imap, account, int(m.group(2)), reply_to) if reply_to is not None else {}
-        drafts = _special_mailbox(imap, b"\\Drafts")
+        drafts = _special_mailbox(imap, b"\\Drafts") or _named_mailbox(imap, ("Drafts", "INBOX.Drafts"))
         if not drafts:
             raise MailError(f"couldn't find a Drafts mailbox for {account.address}")
         msg = email.message.EmailMessage()
         msg["From"] = account.address
-        msg["To"] = _addresses(to or headers.get("To", ""), "to")
+        msg["To"] = _addresses(to, "to")
         if cc:
             msg["Cc"] = _addresses(cc, "cc")
         msg["Subject"] = subject or headers.get("Subject", "")

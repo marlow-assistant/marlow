@@ -75,18 +75,19 @@ TOOLS: list[dict] = [
     _tool(
         "mail_draft",
         "Save an email as a draft in the user's Drafts; it is NOT sent, and you can't send it. They "
-        "review and send it from their mail app. For a reply, give reply_to_id (from mail_search): "
-        "it goes to the sender, threaded under the original, with a Re: subject unless you give "
-        "one. For a new email, give account, to and subject. Asks the user each time.",
+        "review and send it from their mail app. Always give to (the user sees it when asked). For a "
+        "reply, also give reply_to_id (from mail_search): it is threaded under the original, with a "
+        "Re: subject unless you give one; reply to the sender mail_search showed. For a new email, "
+        "give account and subject too. Asks the user each time.",
         {
             "body": {"type": "string", "description": "the text of the email, plain text"},
             "reply_to_id": {"type": "string", "description": "the message being replied to, like a1-1234"},
             "account": {"type": "string", "description": "which account it's from, for a new email"},
-            "to": {"type": "string", "description": "addresses, comma-separated; a reply defaults to the sender"},
+            "to": {"type": "string", "description": "addresses, comma-separated"},
             "cc": {"type": "string"},
             "subject": {"type": "string"},
         },
-        ["body"],
+        ["body", "to"],
     ),
 ]
 _NAMES = frozenset(t["name"] for t in TOOLS)

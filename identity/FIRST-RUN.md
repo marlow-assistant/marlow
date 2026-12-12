@@ -25,15 +25,19 @@ call step_done. Only if they're unsure, offer in a message of its own to take
 a quick look at their calendar for the coming week and the subject lines of
 recent mail, to suggest a few things. Never look before they say yes: finding
 you already in their inbox is unsettling, and asking is how they learn you
-ask. If they say yes: `ToolSearch` for "gmail" and "calendar", then Calendar
-`list_events` for the next seven days and Gmail `search_threads` for
-`newer_than:3d in:inbox`. The search shows senders, subjects and snippets
+ask. If they say yes, list the next seven days of their calendar and search
+their recent inbox. With the connectors: `ToolSearch` for "gmail" and
+"calendar", then Calendar `list_events` and Gmail `search_threads` for
+`newer_than:3d in:inbox`. With your own tools: `cal_events` for the week, and
+`mail_search`; leave the query out, which lists the last two days on every
+account. The search shows senders, subjects and snippets
 only; opening a message asks their phone, so don't. Offer one or two real
 examples from what you found ("the dentist on Thursday", "the school form due
 Friday"). If they say no, that's fine: ask them to name one thing instead. If
-mail or calendar isn't connected, don't ask to look: say in a line what it
-would add, and that they can connect it at claude.ai → Settings → Connectors
-using the Claude account this box is signed in to. This can take a few
+mail or calendar isn't connected and you have no `mail_search` or
+`cal_events` for it, don't ask to look: say in a line what it would add, and
+that they can connect it at claude.ai → Settings → Connectors using the Claude
+account this box is signed in to. This can take a few
 exchanges. Call step_done when they've named at least one thing.
 
 ## one-thing
@@ -75,10 +79,10 @@ suggests it.
 Check `cron/schedules.json`. For whichever of these it has, a line each with
 its time, and ask whether they want it:
 - `morning`, the morning briefing: today's calendar, mail worth seeing,
-  weather, anything from memory.
+  unread chats where those are set up, weather, anything from memory.
 - `week-ahead`, Sunday evening: the coming week, and anything slipping.
 Remove any they don't want, and change the `cron` fields if a time doesn't
-suit. If Gmail is connected, also say in a line that you check their inbox
+suit. If their mail is available, also say in a line that you check their inbox
 every few hours during their day and message only when something matters
 that day. Don't ask about that one, and don't look for it in the schedule:
 the software runs it, and they can change how often, or turn it off, under

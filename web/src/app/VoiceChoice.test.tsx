@@ -369,3 +369,36 @@ describe("Settings › Voice", () => {
     });
   });
 });
+
+// iOS mutes an "ambient" page on the silent switch, and a preview tapped on a
+// phone set to silent played to no one (lib/audioSession.ts).
+describe("Settings › Voice › audio session", () => {
+  let session: { type: string };
+  beforeEach(() => {
+    session = { type: "auto" };
+    Object.defineProperty(navigator, "audioSession", { value: session, configurable: true });
+  });
+  afterEach(() => {
+    delete (navigator as { audioSession?: unknown }).audioSession;
+  });
+
+  it("plays a Phonon preview through the silent switch, and hands the session back on leaving", () => {
+    phononCanRun();
+    load.mockResolvedValue(new FakeEngine());
+    const view = open();
+    expect(session.type).toBe("auto");
+    fireEvent.click(within(group()).getByRole("radio", { name: /Zoey/ }));
+    expect(session.type).toBe("playback");
+    view.unmount();
+    expect(session.type).toBe("auto");
+  });
+
+  it("does the same for a device voice's preview", () => {
+    synth.voices = [voice("Daniel", "en-GB")];
+    const view = open();
+    fireEvent.click(within(group()).getByRole("radio", { name: /Daniel/ }));
+    expect(session.type).toBe("playback");
+    view.unmount();
+    expect(session.type).toBe("auto");
+  });
+});

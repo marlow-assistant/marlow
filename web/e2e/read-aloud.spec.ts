@@ -62,3 +62,31 @@ test("holding a reply offers Read aloud; the pill stops it", async ({ newDevice 
   await expect(pill).toHaveCount(0);
   expect(await cancels()).toBeGreaterThan(before);
 });
+
+/** Safari's audio session, which Chromium has none of: a stand-in that only
+ * records its type (lib/audioSession.ts). */
+async function fakeAudioSession(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "audioSession", { value: { type: "auto" }, configurable: true });
+  });
+}
+
+test("a read plays through the silent switch, and hands the session back when stopped", async ({ newDevice }) => {
+  const { page } = await newDevice({
+    setup: async (p) => {
+      await fakeSpeech(p);
+      await fakeAudioSession(p);
+    },
+  });
+  const sessionType = () => page.evaluate(() => (navigator as unknown as { audioSession: { type: string } }).audioSession.type);
+  const { reply } = await exchange(page);
+  expect(await sessionType()).toBe("auto");
+  await reply.locator(".bubble").click({ button: "right" });
+  await page.getByTestId("copy-menu").getByRole("menuitem", { name: "Read aloud" }).click();
+  const pill = page.getByTestId("reading-pill");
+  await expect(pill).toBeVisible();
+  expect(await sessionType()).toBe("playback");
+  await pill.click();
+  await expect(pill).toHaveCount(0);
+  await expect.poll(sessionType).toBe("auto");
+});

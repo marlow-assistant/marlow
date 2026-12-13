@@ -15,6 +15,7 @@ import { facePropName, type Face } from "../lib/faces";
 import type { LocationSharing, LocationStatus } from "../lib/location";
 import { MODEL_CHOICES, modelChoice, type ModelChoice } from "../lib/modelName";
 import { NOTICES, noticeText, type Notice } from "../lib/notices";
+import { claimAudioSession } from "../lib/audioSession";
 import { accentOf, browserVoiceEngine, choosableVoices, previewVoice, voiceKey, type VoiceEngine } from "../lib/browserSpeech";
 import {
   loadPhonon,
@@ -634,11 +635,20 @@ function useVoiceChoice(engine: VoiceEngine | null): { summary: string; picker: 
     };
   }, []);
 
+  // Held from the first preview until Settings closes: a preview on a phone
+  // set to silent otherwise plays to no one (lib/audioSession.ts).
+  const releaseSession = useRef<(() => void) | null>(null);
+  const holdSession = () => {
+    releaseSession.current ??= claimAudioSession("playback");
+  };
+
   // Safari caps the AudioContexts a page holds.
   useEffect(
     () => () => {
       speech.current?.close();
       speech.current = null;
+      releaseSession.current?.();
+      releaseSession.current = null;
     },
     [],
   );
@@ -696,6 +706,7 @@ function useVoiceChoice(engine: VoiceEngine | null): { summary: string; picker: 
       setChosen(null);
       void kvDelete(KV_VOICE).catch(() => {});
     } else if ("accent" in voice) {
+      holdSession();
       setChosen(phononVoiceKey(voice.name));
       void kvSet(KV_VOICE, phononVoiceKey(voice.name)).catch(() => {});
       previewPhonon(voice);
@@ -704,6 +715,7 @@ function useVoiceChoice(engine: VoiceEngine | null): { summary: string; picker: 
       void kvSet(KV_VOICE, voiceKey(voice)).catch(() => {});
       speech.current?.stopSpeaking();
       waiting.current = false;
+      holdSession();
       if (engine) previewVoice(engine, voice);
     }
   };

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
 /** RND-4: whole-message Copy, the way iOS offers it: press and hold the bubble
@@ -6,6 +6,11 @@ import { createPortal } from "react-dom";
  * Replaced a "Copy" link beside every reply (Mike, 2026-10-02, on the Android
  * emulator). Android Chrome and Firefox both surface a long press as a
  * `contextmenu` event, so one handler covers touch, mouse and keyboard.
+ * iOS Safari fires none for a long press, and `.copyable` turns off its own
+ * callout, so on an iPhone a press and hold did nothing and Read aloud could
+ * not be reached (Mike's iPhone, 2026-12-13). A touch held still for
+ * LONG_PRESS_MS opens the menu itself; Android's contextmenu, arriving after,
+ * finds it open and keeps the one menu.
  *
  * A reader who has selected part of the text gets the browser's own menu
  * instead, so copying a sentence still works on desktop. */
@@ -22,6 +27,32 @@ export function Copyable({
   readAloud?: ReadAloudItem;
 }) {
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  const open = useRef(false);
+  open.current = at !== null;
+  const press = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number } | null>(null);
+  const endPress = () => {
+    if (press.current) clearTimeout(press.current.timer);
+    press.current = null;
+  };
+  useEffect(() => endPress, []);
+  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    endPress();
+    if (e.pointerType !== "touch") return;
+    const x = e.clientX;
+    const y = e.clientY;
+    press.current = {
+      x,
+      y,
+      timer: setTimeout(() => {
+        press.current = null;
+        if (!open.current) setAt({ x, y });
+      }, LONG_PRESS_MS),
+    };
+  };
+  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    const p = press.current;
+    if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > LONG_PRESS_SLOP) endPress();
+  };
   const onContextMenu = (e: MouseEvent<HTMLDivElement>) => {
     if (at) {
       e.preventDefault();
@@ -41,12 +72,25 @@ export function Copyable({
     setAt({ x, y });
   };
   return (
-    <div className={`${className} copyable`} tabIndex={0} onContextMenu={onContextMenu}>
+    <div
+      className={`${className} copyable`}
+      tabIndex={0}
+      onContextMenu={onContextMenu}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={endPress}
+      onPointerCancel={endPress}
+    >
       {children}
       {at && <CopyMenu text={text} at={at} readAloud={readAloud} onClose={() => setAt(null)} />}
     </div>
   );
 }
+
+/** About iOS's own long-press delay. */
+const LONG_PRESS_MS = 500;
+/** How far a finger may drift and still be holding, not scrolling. */
+const LONG_PRESS_SLOP = 10;
 
 export interface ReadAloudItem {
   /** This message is the one being read: the item stops it instead. */

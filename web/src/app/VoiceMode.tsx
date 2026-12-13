@@ -8,6 +8,7 @@ import { Microphone } from "../lib/segmentRecorder";
 import { loadPhonon, PhononSpeech, usesPhonon } from "../lib/phononSpeech";
 import { isPhononKey, phononVoiceFor } from "../lib/phononVoices";
 import { KV_VOICE, kvGet } from "../lib/storage";
+import { claimAudioSession } from "../lib/audioSession";
 import { VoiceDebugLog } from "../lib/voiceDebug";
 import { VoiceModeController, type VoicePhase } from "../lib/voiceMode";
 import { playEarcon, unlockAudio } from "./feedback";
@@ -22,8 +23,8 @@ import { useChatState } from "./hooks";
  *
  * An overlay inside Chat, under the approval card, so a request that arrives
  * mid-conversation still shows, with its tap, on this screen. It owns the
- * mode's lifetime: the microphone, the screen staying awake and the controller
- * all start when it mounts and end when it goes. */
+ * mode's lifetime: the screen staying awake and the controller start when it
+ * mounts and end when it goes; the microphone is opened per press. */
 export function VoiceMode({ store, api, onClose }: { store: ChatStore; api: Api; onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [level, setLevel] = useState(0);
@@ -41,10 +42,36 @@ export function VoiceMode({ store, api, onClose }: { store: ChatStore; api: Api;
   const state = useChatState(store);
 
   useEffect(() => {
-    // The microphone opens on entry and stays open, so a press records at
-    // once and nothing from before it.
-    const microphone = new Microphone();
+    // Opened on each press and closed when that recording ends
+    // (VoiceDictation), so the phone's mic indicator is on only while it is
+    // recording. Opening on entry saved the press a few hundred ms, but kept
+    // the iPhone's orange dot on for as long as the mode was open.
+    // Heard with the phone set to silent: a page left at "auto" plays Web
+    // Audio as ambient, which the switch mutes (lib/audioSession.ts). Held
+    // from open to close, never switched mid-turn: switching to playback
+    // while Marlow spoke muted the mic for half a second as it reopened and
+    // left the level meter reading nothing (Mike's iPhone, 2026-12-13).
+    // Claiming it with the mic opened on entry made the phone record silence;
+    // with the mic opened on the press, as dictation does, it records.
+    const releaseSession = claimAudioSession("play-and-record");
     const log = debugLog.current;
+    const note = (event: string) => log.note(event);
+    const sessionType = () =>
+      (navigator as Navigator & { audioSession?: { type: string } }).audioSession?.type ?? "none";
+    note(`opened, session ${sessionType()}`);
+    // The mic track's state for the report, since a muted track records
+    // silence.
+    const microphone = new Microphone((c) =>
+      navigator.mediaDevices.getUserMedia(c).then((stream) => {
+        for (const t of stream.getAudioTracks()) {
+          note(`mic open, muted=${t.muted}, session ${sessionType()}`);
+          t.addEventListener("mute", () => note("mic muted"));
+          t.addEventListener("unmute", () => note("mic unmuted"));
+          t.addEventListener("ended", () => note("mic ended"));
+        }
+        return stream;
+      }),
+    );
     const browser = new BrowserSpeech();
     const speech = new PhononSpeech({
       fallback: browser,
@@ -53,7 +80,10 @@ export function VoiceMode({ store, api, onClose }: { store: ChatStore; api: Api;
       now: () => performance.now(),
     });
     speechRef.current = speech;
-    speech.onSpeak = () => log.latest?.spoke();
+    speech.onSpeak = () => {
+      log.latest?.spoke();
+      note(`speaking, audio ${speech.audioState}, session ${sessionType()}`);
+    };
     speech.onSynthesized = (ms, seconds) => log.latest?.synthesized(ms, seconds);
     speech.onLoad = (status) => setDownload(status.state === "loading" ? status.fraction : null);
     // The voice picked in Settings. Read long before the first reply, which
@@ -73,7 +103,10 @@ export function VoiceMode({ store, api, onClose }: { store: ChatStore; api: Api;
       api,
       microphone,
       setError,
-      (l, threshold) => setLevel(Math.min(1, l / Math.max(threshold * 4, 0.05))),
+      (l, threshold) => {
+        log.latest?.level(l);
+        setLevel(Math.min(1, l / Math.max(threshold * 4, 0.05)));
+      },
       log,
     );
     const voice = new VoiceModeController({
@@ -87,9 +120,9 @@ export function VoiceMode({ store, api, onClose }: { store: ChatStore; api: Api;
       earcon: playEarcon,
     });
     setController(voice);
-    void microphone.open().catch(() => {
-      // Said on the first press, where it matters (micErrorText).
-    });
+    const notePhase = () => note(`phase ${voice.phase}, session ${sessionType()}, audio ${speech.audioState}`);
+    notePhase();
+    const offPhase = voice.subscribe(notePhase);
     const offProgress = store.onReplyProgress((id, text, marks) => voice.replyProgress(id, text, marks));
 
     // A car-mode screen: it stays on while the mode is open. The lock goes
@@ -112,6 +145,7 @@ export function VoiceMode({ store, api, onClose }: { store: ChatStore; api: Api;
     // and iOS stops there too. Stop cleanly, send nothing, and let go of the
     // mic so the phone's indicator goes off; the next press reopens it.
     const onHidden = () => {
+      note(`page ${document.visibilityState}`);
       if (document.visibilityState === "visible") {
         holdAwake();
         return;
@@ -125,6 +159,8 @@ export function VoiceMode({ store, api, onClose }: { store: ChatStore; api: Api;
     return () => {
       left = true;
       voice.stopAll();
+      offPhase();
+      releaseSession();
       offProgress();
       document.removeEventListener("visibilitychange", onHidden);
       window.removeEventListener("pagehide", onHidden);
@@ -222,6 +258,7 @@ function LevelMeter({ level }: { level: number }) {
 
 const CAPTION: Record<VoicePhase, string> = {
   idle: "Tap to talk",
+  starting: "Starting the mic…",
   recording: "Listening — tap to send",
   transcribing: "Transcribing…",
   waiting: "Marlow is thinking — tap to interrupt",
@@ -230,6 +267,7 @@ const CAPTION: Record<VoicePhase, string> = {
 
 const LABEL: Record<VoicePhase, string> = {
   idle: "Talk to Marlow",
+  starting: "Starting the microphone, tap to cancel",
   recording: "Send",
   transcribing: "Transcribing",
   waiting: "Interrupt and talk",
@@ -238,6 +276,7 @@ const LABEL: Record<VoicePhase, string> = {
 
 const ICON: Record<VoicePhase, ReactNode> = {
   idle: <MicIcon size="1em" />,
+  starting: <MicIcon size="1em" />,
   recording: "↑",
   transcribing: "…",
   waiting: "…",

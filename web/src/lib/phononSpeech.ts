@@ -197,6 +197,12 @@ export class PhononSpeech implements SpeechOutput {
     this.onLoad?.(status);
   }
 
+  /** The AudioContext's state, or "none" before the first tap: for the debug
+   * report's timeline. */
+  get audioState(): string {
+    return this.ctx?.state ?? "none";
+  }
+
   /** What reads replies, and if it isn't Phonon, why not: for the debug report. */
   get voiceName(): string {
     const s = this.status;

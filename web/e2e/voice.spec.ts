@@ -120,6 +120,45 @@ test("voice mode: talk, send as spoken, hear the reply, and every turn is in the
   await expect(page.locator(".row[data-role=user]").filter({ hasText: heard })).toBeVisible();
 });
 
+/** The mic is open only while recording, so the phone's mic indicator means
+ * what it says (Mike, 2026-12-13: on an iPhone the orange dot stayed on for
+ * as long as voice mode was open). Counts getUserMedia streams and live tracks. */
+test("voice mode: the mic opens on the press and closes once the recording ends", async ({ newDevice }) => {
+  const { page } = await newDevice({
+    setup: async (p) => {
+      await fakeTranscription(p, "hello there");
+      await p.addInitScript(() => {
+        const w = window as unknown as { __opens: number; __tracks: MediaStreamTrack[] };
+        w.__opens = 0;
+        w.__tracks = [];
+        const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+        navigator.mediaDevices.getUserMedia = async (c) => {
+          const stream = await real(c);
+          w.__opens += 1;
+          w.__tracks.push(...stream.getTracks());
+          return stream;
+        };
+      });
+    },
+  });
+  const mic = () =>
+    page.evaluate(() => {
+      const w = window as unknown as { __opens: number; __tracks: MediaStreamTrack[] };
+      return { opens: w.__opens, live: w.__tracks.filter((t) => t.readyState === "live").length };
+    });
+  await page.getByTestId("voice-open").click();
+  await expect(bigButton(page)).toBeVisible();
+  await page.waitForTimeout(800);
+  expect(await mic()).toEqual({ opens: 0, live: 0 });
+  await bigButton(page).click();
+  await expect(bigButton(page)).toHaveAttribute("data-phase", "recording");
+  await expect.poll(mic).toEqual({ opens: 1, live: 1 });
+  await page.waitForTimeout(800);
+  await bigButton(page).click();
+  await expect.poll(async () => (await mic()).live).toBe(0);
+  await page.getByRole("button", { name: "Leave voice mode" }).click();
+});
+
 test("voice mode: leaving mid-recording sends nothing", async ({ newDevice }) => {
   let uploads: Upload[] = [];
   const { page } = await newDevice({
@@ -156,13 +195,12 @@ test("dictation: the mic types what was heard into the draft, and sends nothing 
   expect(posts).toHaveLength(0);
 });
 
-/** Voice mode leaves Safari's audio session alone. Claiming play-and-record
- * as it opened made an iPhone record silence in voice mode (Mike's iPhone,
- * 2026-12-13: 3.8 s recorded, a 5 KB upload, 0 words), though dictation
- * records fine under the same claim. So replies there are still muted by the
- * silent switch until a way is found that keeps the mic (lib/audioSession.ts).
- * Chromium has no audioSession, so a stand-in records the type. */
-test("voice mode leaves the audio session alone", async ({ newDevice }) => {
+/** iOS mutes an "ambient" page on the silent switch, so voice mode holds
+ * play-and-record from open to close (lib/audioSession.ts). Claimed with the
+ * mic opened on entry, the phone recorded silence; with the mic opened on the
+ * press it records (Mike's iPhone, 2026-12-13). Chromium has no audioSession,
+ * so a stand-in records the type. */
+test("voice mode holds play-and-record while open, through a whole turn, and hands it back", async ({ newDevice }) => {
   const { page } = await newDevice({
     setup: async (p) => {
       await fakeTranscription(p, "anything");
@@ -172,11 +210,17 @@ test("voice mode leaves the audio session alone", async ({ newDevice }) => {
     },
   });
   const sessionType = () => page.evaluate(() => (navigator as unknown as { audioSession: { type: string } }).audioSession.type);
+  expect(await sessionType()).toBe("auto");
   await page.getByTestId("voice-open").click();
   await expect(bigButton(page)).toBeVisible();
+  expect(await sessionType()).toBe("play-and-record");
   await bigButton(page).click();
   await expect(bigButton(page)).toHaveAttribute("data-phase", "recording");
-  expect(await sessionType()).toBe("auto");
+  expect(await sessionType()).toBe("play-and-record");
+  await page.waitForTimeout(500);
+  await bigButton(page).click();
+  await expect(bigButton(page)).not.toHaveAttribute("data-phase", "recording");
+  expect(await sessionType()).toBe("play-and-record");
   await page.getByRole("button", { name: "Leave voice mode" }).click();
   expect(await sessionType()).toBe("auto");
 });
@@ -279,3 +323,4 @@ test("no mic and no voice mode when the box can't transcribe", async ({ page }) 
   await expect(page.getByTestId("mic")).toHaveCount(0);
   await expect(page.getByTestId("voice-open")).toHaveCount(0);
 });
+

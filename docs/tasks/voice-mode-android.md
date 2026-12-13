@@ -252,6 +252,12 @@ contains speech from before the press. Guard: open the mic when voice mode opens
 keep the stream, and trim the first segment to the press time. The emulator's mic
 is the Mac's audio, not phone hardware; the stream stays open across cuts so
 hardware warm-up shouldn't matter, but a real phone hasn't confirmed it.
+Reversed 2026-12-13: the mic now opens on each press and closes when the
+recording ends, because open on entry kept the iPhone's orange mic dot on for
+as long as voice mode was, and was why claiming Safari's play-and-record
+session recorded silence (`web/src/lib/audioSession.ts`). The button stays
+"starting" until the mic is live, which took 0.65 s on an iPhone, so nothing
+before the press can reach a segment.
 
 ## The pause cutter and the 110M on real speech (cloud run, 2026-10-22)
 

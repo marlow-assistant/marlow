@@ -7,16 +7,17 @@
 // debug report showed first speech at 4.9 s and nothing came out). Other
 // browsers have no audioSession, and this does nothing there.
 //
-// Voice mode doesn't claim, so its replies are still muted on silent. Claiming
-// play-and-record as it opened made Mike's iPhone record silence there
-// (2026-12-13: 3.8 s recorded, a 5 KB upload, 0 words), while dictation under
-// the same claim recorded fine and a playback preview was heard on silent.
-// Voice mode keeps the mic open and makes its AudioContext while it is live,
-// which dictation doesn't; that is the likeliest difference, untested.
+// Voice mode holds play-and-record from open to close. The first try,
+// claiming it with the mic opened on entry, made Mike's iPhone record silence
+// (2026-12-13: 3.8 s recorded, a 5 KB upload, 0 words). A lab of three ways
+// on the same phone, the mic now opened on each press: holding play-and-record
+// worked; switching to playback while Marlow spoke muted the mic for half a
+// second as it reopened; playing through an <audio> element looped glitched
+// audio after the app was swiped away.
 //
 // Claims, not a plain setter, because the users overlap: read-aloud stops as
-// a dictation opens the mic, and its release can land after; Settings can
-// preview a voice over a dictation still recording. A claim that
+// voice mode or a dictation opens, and its release can land after; Settings
+// can preview a voice over a dictation still recording. A claim that
 // records wins over any playback one, since a playback-only session can cut
 // a live capture on iOS; otherwise the newest decides, and with none, "auto".
 

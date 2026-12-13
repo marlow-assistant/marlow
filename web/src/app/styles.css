@@ -1489,6 +1489,15 @@ button {
   color: var(--accent);
 }
 
+/* Pressed, the mic still opening: the idle look, dimmed, so red means it is
+   really recording. */
+.voice-starting {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border: 3px solid var(--accent);
+  color: var(--accent);
+  opacity: 0.6;
+}
+
 .voice-recording {
   background: var(--red);
 }

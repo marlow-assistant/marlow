@@ -10,10 +10,21 @@ class FakeRecorder implements VoiceRecorder {
   finishes = 0;
   cancels = 0;
   private onResult: ((text: string | null) => void) | null = null;
+  /** The mic comes up at once unless a test holds it, to say when. */
+  holdLive = false;
+  private onLive: (() => void) | null = null;
 
-  begin(onResult: (text: string | null) => void) {
+  begin(onResult: (text: string | null) => void, onLive?: () => void) {
     this.begins += 1;
     this.onResult = onResult;
+    if (this.holdLive) this.onLive = onLive ?? null;
+    else onLive?.();
+  }
+  /** The held mic comes up. */
+  live() {
+    const fn = this.onLive;
+    this.onLive = null;
+    fn?.();
   }
   finish() {
     this.finishes += 1;
@@ -104,6 +115,41 @@ describe("VoiceModeController", () => {
     talk(c);
     vi.advanceTimersByTime(25);
     expect(earcons).toEqual(["listening", "sent", "working"]);
+  });
+
+  // The mic opens on the press (VoiceDictation), and on an iPhone that took
+  // 0.65 to 2 s (2026-12-13). Red and "listening" before it is live would
+  // have the first words spoken into nothing.
+  it("starts, and turns to recording with its sound only once the mic is live", () => {
+    const c = make();
+    recorder.holdLive = true;
+    c.press();
+    expect(c.phase).toBe("starting");
+    expect(earcons).toEqual([]);
+    recorder.live();
+    expect(c.phase).toBe("recording");
+    expect(earcons).toEqual(["listening"]);
+  });
+
+  it("a press while starting gives up: nothing recorded, nothing sent", () => {
+    const c = make();
+    recorder.holdLive = true;
+    c.press();
+    c.press();
+    expect(c.phase).toBe("idle");
+    expect(recorder.cancels).toBe(1);
+    recorder.live();
+    expect(c.phase).toBe("idle");
+    expect(earcons).toEqual([]);
+  });
+
+  it("a mic that fails while starting goes back to idle", () => {
+    const c = make();
+    recorder.holdLive = true;
+    c.press();
+    recorder.deliver(null);
+    expect(c.phase).toBe("idle");
+    expect(texts).toEqual([]);
   });
 
   it("talks on a press and sends on the next", () => {
@@ -331,7 +377,7 @@ describe("VoiceModeController", () => {
     const seen: string[] = [];
     c.subscribe(() => seen.push(c.getPhase()));
     talk(c);
-    expect(seen).toEqual(["recording", "transcribing", "waiting"]);
+    expect(seen).toEqual(["starting", "recording", "transcribing", "waiting"]);
   });
 });
 

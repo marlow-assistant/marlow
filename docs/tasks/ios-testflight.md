@@ -16,11 +16,11 @@ The recommendation is the cable build, with the web app kept as a fallback.
   The server has no minimum-version check, so an older app keeps working
   unless an API change breaks it. Being "stuck" means missing new app
   features, not losing the app.
-- **The native app is better on exactly what went wrong.** Voice mode works
-  with the phone on silent; on the web it is still muted there, because
-  claiming Safari's play-and-record session made voice mode record silence
-  (`web/src/lib/audioSession.ts`). The web now has send-while-dictating,
-  the long-press menu and previews on silent, but native had them first.
+- **The native app had all of what went wrong first.** The web has since
+  caught up: send-while-dictating, the long-press menu, previews on silent
+  and, after a lab on Mike's iPhone, voice mode on silent
+  (`web/src/lib/audioSession.ts`). The case for native is now that it is the
+  better iPhone app generally, not that the web fails there.
 - **One-time cost while the phone is at hand:** register it to the team
   (Xcode does that the first time it is plugged in), turn on Developer Mode
   (Settings → Privacy & Security, then restart), install, and pair to her

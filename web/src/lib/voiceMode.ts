@@ -13,13 +13,17 @@ import type { Earcon } from "./earcons";
 import { CodeFenceFilter, plainSpeech, SentenceChunker } from "./spokenReply";
 import type { ChatMessage } from "./types";
 
-export type VoicePhase = "idle" | "recording" | "transcribing" | "waiting" | "speaking";
+/** `starting`: pressed, the mic still opening. The web opens it per press,
+ * which took 0.65 to 2 s on an iPhone (2026-12-13); showing "recording" before
+ * it is live would lose the first words. */
+export type VoicePhase = "idle" | "starting" | "recording" | "transcribing" | "waiting" | "speaking";
 
 /** Recording behind a seam, so the state machine is tested without a mic. */
 export interface VoiceRecorder {
   /** Starts listening. `onResult` fires exactly once per `begin` that isn't
-   * cancelled: the transcript, or null when nothing came of it. */
-  begin(onResult: (text: string | null) => void): void;
+   * cancelled: the transcript, or null when nothing came of it. `onLive`
+   * fires once the mic is actually recording. */
+  begin(onResult: (text: string | null) => void, onLive?: () => void): void;
   /** Stops listening and transcribes; the result goes to `begin`'s callback. */
   finish(): void;
   /** Stops listening and reports nothing. */
@@ -103,6 +107,12 @@ export class VoiceModeController {
       case "idle":
         this.listen();
         break;
+      case "starting":
+        // Changed their mind before the mic came up: nothing to send.
+        this.recording++;
+        this.recorder.cancel();
+        this.setPhase("idle");
+        break;
       case "recording":
         this.setPhase("transcribing");
         this.recorder.finish();
@@ -123,7 +133,7 @@ export class VoiceModeController {
    * stop talking, stop listening, send nothing. */
   stopAll(): void {
     this.silenceReply();
-    if (this.phase === "recording" || this.phase === "transcribing") {
+    if (this.phase === "starting" || this.phase === "recording" || this.phase === "transcribing") {
       this.recording++;
       this.recorder.cancel();
     }
@@ -131,17 +141,23 @@ export class VoiceModeController {
   }
 
   private listen(): void {
-    this.setPhase("recording");
-    this.earcon("listening");
+    this.setPhase("starting");
     const mine = ++this.recording;
-    this.recorder.begin((text) => {
-      if (mine === this.recording) this.transcribed(text);
-    });
+    this.recorder.begin(
+      (text) => {
+        if (mine === this.recording) this.transcribed(text);
+      },
+      () => {
+        if (mine !== this.recording || this.phase !== "starting") return;
+        this.setPhase("recording");
+        this.earcon("listening");
+      },
+    );
   }
 
   private transcribed(text: string | null): void {
     // Exited or cancelled in the meantime.
-    if (this.phase !== "recording" && this.phase !== "transcribing") return;
+    if (this.phase !== "starting" && this.phase !== "recording" && this.phase !== "transcribing") return;
     const id = text ? this.send(text) : null;
     if (!id) {
       this.setPhase("idle");
@@ -285,7 +301,8 @@ export class VoiceModeController {
     if (requestId === this.approval) return;
     this.approval = requestId;
     // A chime while recording would land in the recording.
-    if (requestId !== null && this.phase !== "recording" && this.phase !== "transcribing") this.earcon("approval");
+    if (requestId !== null && this.phase !== "starting" && this.phase !== "recording" && this.phase !== "transcribing")
+      this.earcon("approval");
     if (this.phase === "waiting") this.startWorkingTicks();
   }
 }

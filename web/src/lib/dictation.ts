@@ -112,7 +112,9 @@ export interface DictationSession {
 }
 
 /** Mic → pause-cut recorder → uploader. One per utterance; `microphone` may
- * be shared and outlive it (voice mode keeps it open). */
+ * be shared and outlive it. With `releaseMic`, the mic is closed as soon as
+ * the recording stops, before the upload finishes, so the phone's mic
+ * indicator goes off with it (voice mode). */
 export class Dictation implements DictationSession {
   private recorder: SegmentRecorder | null = null;
   private uploader: SegmentUploader | null = null;
@@ -126,6 +128,7 @@ export class Dictation implements DictationSession {
     private readonly microphone: Microphone,
     private readonly onLevel: (level: number, threshold: number) => void = () => {},
     private readonly debug: UtteranceDebug | null = null,
+    private readonly releaseMic = false,
   ) {}
 
   begin(): Promise<void> {
@@ -158,19 +161,26 @@ export class Dictation implements DictationSession {
   async finish(): Promise<string> {
     await this.started?.catch(() => {});
     if (this.controller.signal.aborted) throw new CancelledError();
-    if (!this.recorder || !this.uploader) return "";
+    if (!this.recorder || !this.uploader) {
+      if (this.releaseMic) this.microphone.close();
+      return "";
+    }
     const last = await this.recorder.stop();
+    if (this.releaseMic) this.microphone.close();
     return (await this.uploader.finish(last)).trim();
   }
 
   cancel(): void {
     this.controller.abort();
     this.recorder?.cancel();
+    if (this.releaseMic) this.microphone.close();
   }
 }
 
 /** Voice mode's recorder (lib/voiceMode.ts `VoiceRecorder`) over one
- * Dictation per press, sharing the microphone the mode holds open. */
+ * Dictation per press. The mic opens on the press and closes when the
+ * recording ends: open for as long as voice mode was, it kept the iPhone's
+ * orange mic dot on when nothing was being recorded (Mike, 2026-12-13). */
 export class VoiceDictation {
   private current: { dictation: Dictation; report: (text: string | null) => void } | null = null;
 
@@ -183,10 +193,10 @@ export class VoiceDictation {
     private readonly log: VoiceDebugLog | null = null,
   ) {}
 
-  begin(onResult: (text: string | null) => void): void {
+  begin(onResult: (text: string | null) => void, onLive?: () => void): void {
     this.onError(null);
     const debug = this.log?.start() ?? null;
-    const dictation = new Dictation(this.api, this.microphone, this.onLevel, debug);
+    const dictation = new Dictation(this.api, this.microphone, this.onLevel, debug, true);
     let reported = false;
     const report = (text: string | null) => {
       if (reported) return;
@@ -196,10 +206,15 @@ export class VoiceDictation {
       onResult(text);
     };
     this.current = { dictation, report };
-    dictation.begin().catch((e) => {
-      this.onError(transcribeErrorText(e));
-      report(null);
-    });
+    dictation.begin().then(
+      // begin() also resolves when cancelled while the mic opened; the
+      // controller ignores a live from a recording it has dropped.
+      () => onLive?.(),
+      (e) => {
+        this.onError(transcribeErrorText(e));
+        report(null);
+      },
+    );
   }
 
   finish(): void {

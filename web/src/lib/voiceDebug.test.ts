@@ -18,4 +18,40 @@ describe("VoiceDebugLog", () => {
     log.start().released();
     expect(log.format()).not.toContain("synthesis");
   });
+
+  it("reports the loudest level each recording heard, so silence shows as silence", () => {
+    const log = new VoiceDebugLog(() => 0);
+    const u = log.start();
+    u.level(0.004);
+    u.level(0.0312);
+    u.level(0.01);
+    u.released();
+    expect(log.format()).toContain("peak level 0.0312");
+  });
+
+  it("keeps a timeline of audio events against the mode's start", () => {
+    let now = 1000;
+    const log = new VoiceDebugLog(() => now);
+    now = 1250;
+    log.note("session -> playback");
+    now = 2000;
+    log.note("mic open, muted=false");
+    const text = log.format();
+    expect(text).toContain("events:");
+    expect(text).toContain("  +250 ms session -> playback");
+    expect(text).toContain("  +1000 ms mic open, muted=false");
+  });
+
+  it("keeps only the latest events", () => {
+    let now = 0;
+    const log = new VoiceDebugLog(() => now);
+    for (let i = 0; i < 60; i++) {
+      now = i;
+      log.note(`e${i}`);
+    }
+    const text = log.format();
+    expect(text).not.toContain(" e0\n");
+    expect(text).toContain(" e59");
+    expect(text.split("\n").filter((l) => /^  \+\d+ ms e/.test(l))).toHaveLength(40);
+  });
 });

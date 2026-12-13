@@ -30,6 +30,8 @@ export class UtteranceDebug {
   synthMs = 0;
   synthSeconds = 0;
   outcome: string | null = null;
+  /** The loudest level the recording heard (RMS, as the cutter reads it). */
+  peak: number | null = null;
 
   constructor(
     readonly startedAt: number,
@@ -70,6 +72,10 @@ export class UtteranceDebug {
     this.synthSeconds += audioSeconds;
   }
 
+  level(rms: number): void {
+    if (this.peak === null || rms > this.peak) this.peak = rms;
+  }
+
   failed(why: string): void {
     this.outcome = why;
   }
@@ -84,11 +90,24 @@ export class VoiceDebugLog {
   voice = "the engine's default";
   /** Every English voice on offer, so a poor pick can be told from a poor list. */
   voices = "";
+  /** Audio events (phases, the audio session, the mic track's state, the
+   * AudioContext's), timed from the mode's start: what the phone did. They
+   * found why voice mode was silent on an iPhone set to silent
+   * (lib/audioSession.ts). */
+  private readonly events: string[] = [];
+  private readonly openedAt: number;
 
   constructor(
     private readonly now: () => number = () => performance.now(),
     private readonly keep = 5,
-  ) {}
+  ) {
+    this.openedAt = now();
+  }
+
+  note(event: string): void {
+    this.events.push(`  +${Math.round(this.now() - this.openedAt)} ms ${event}`);
+    if (this.events.length > 40) this.events.shift();
+  }
 
   start(): UtteranceDebug {
     const u = new UtteranceDebug(this.now(), this.now);
@@ -113,7 +132,8 @@ export class VoiceDebugLog {
     if (this.utterances.length === 0) lines.push("", "(no utterances yet)");
     this.utterances.forEach((u, i) => {
       const spoken = u.releasedAt !== null ? (u.releasedAt - u.startedAt) / 1000 : null;
-      lines.push("", `utterance ${i + 1}${spoken !== null ? `: ${s1(spoken)} recorded` : ""}${u.outcome ? ` (${u.outcome})` : ""}`);
+      const peak = u.peak !== null ? `, peak level ${u.peak.toFixed(4)}` : "";
+      lines.push("", `utterance ${i + 1}${spoken !== null ? `: ${s1(spoken)} recorded` : ""}${peak}${u.outcome ? ` (${u.outcome})` : ""}`);
       u.segments.forEach((seg, n) => {
         const parts = [`  seg ${n}: ${s1(seg.seconds)}, cut: ${seg.reason}, threshold ${seg.threshold.toFixed(3)}`];
         if (seg.bytes !== undefined) parts.push(`${Math.round(seg.bytes / 1024)} KB`);
@@ -130,6 +150,7 @@ export class VoiceDebugLog {
         }
       }
     });
+    if (this.events.length > 0) lines.push("", "events:", ...this.events);
     return lines.join("\n");
   }
 }

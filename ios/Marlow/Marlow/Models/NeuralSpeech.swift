@@ -37,6 +37,9 @@ final class NeuralSpeech: SpeechOutput {
     /// sentences that will never play (`/code-review high`, 2026-10-21).
     private var live: Set<Int> = []
     private var nextBuffer = 0
+    /// Numbers sentences for `VoiceTrace`, so a line about one can be
+    /// matched to the line about its making and its playing.
+    private var nextSentence = 0
     private var usingFallback = false
     private var configObserver: NSObjectProtocol?
     private static let log = Logger(subsystem: "com.marlow.app", category: "voice")
@@ -65,21 +68,35 @@ final class NeuralSpeech: SpeechOutput {
     }
 
     func speak(_ text: String) {
-        if usingFallback { return fallback.speak(text) }
+        let n = nextSentence
+        nextSentence += 1
+        if usingFallback {
+            VoiceTrace.note("sentence \(n) to system voice, chars=\(text.count)")
+            return fallback.speak(text)
+        }
+        VoiceTrace.note("sentence \(n) queued, chars=\(text.count)")
         let started = generation
         let synth = self.synth
         let current = self.current
         queue.async { [weak self] in
             // Cut off before its turn came: don't spend a second making it.
-            guard current.withLock({ $0 }) == started else { return }
+            guard current.withLock({ $0 }) == started else {
+                VoiceTrace.note("sentence \(n) skipped, stopped before synthesis")
+                return
+            }
+            let began = Date()
             let result = synth.generate(text)
+            let took = Date().timeIntervalSince(began)
             DispatchQueue.main.async {
-                MainActor.assumeIsolated { self?.synthesised(result, text: text, generation: started) }
+                MainActor.assumeIsolated {
+                    self?.synthesised(result, text: text, generation: started, sentence: n, took: took)
+                }
             }
         }
     }
 
     func stopSpeaking() {
+        if !live.isEmpty { VoiceTrace.note("speech stopped, \(live.count) sentence(s) cut") }
         generation += 1
         live.removeAll()
         player.stop()
@@ -89,6 +106,10 @@ final class NeuralSpeech: SpeechOutput {
     private func engineReset() {
         format = nil
         let lost = live.count
+        // The likeliest silent cut: nothing else says the sentences went.
+        VoiceTrace.note(
+            "engine configuration change, \(lost) sentence(s) dropped, route=\(VoiceTrace.route()), running=\(engine.isRunning)"
+        )
         live.removeAll()
         player.stop()
         for _ in 0..<lost { onUtteranceFinished?() }
@@ -97,26 +118,53 @@ final class NeuralSpeech: SpeechOutput {
     /// A buffer's end, once: a flushed buffer's late completion is dropped.
     private func played(_ id: Int) {
         guard live.remove(id) != nil else { return }
+        VoiceTrace.note("buffer \(id) played")
         onUtteranceFinished?()
     }
 
-    private func synthesised(_ result: PhononSynth.Result, text: String, generation started: Int) {
-        guard started == generation else { return }
+    private func synthesised(
+        _ result: PhononSynth.Result, text: String, generation started: Int, sentence n: Int, took: TimeInterval
+    ) {
+        guard started == generation else {
+            VoiceTrace.note("sentence \(n) made but discarded, speech was stopped")
+            return
+        }
         switch result {
         case .unavailable:
             // The model didn't load. Everything from here on, this sentence
             // included, is Apple's.
-            Self.log.error("neural voice unavailable, using the system voice")
+            VoiceTrace.error("sentence \(n): neural voice unavailable, system voice from here on")
             usingFallback = true
             fallback.speak(text)
         case .audio(let samples, let sampleRate):
-            guard !samples.isEmpty, let buffer = buffer(samples, sampleRate: sampleRate), startEngine(sampleRate) else {
+            // Seconds of audio against characters of text: speech runs at
+            // roughly 15 characters a second, so a sentence that came out far
+            // shorter than that was ended early by the model itself.
+            let seconds = Double(samples.count) / Double(max(sampleRate, 1))
+            let rate = seconds > 0 ? Double(text.count) / seconds : 0
+            VoiceTrace.note(String(
+                format: "sentence %d made, chars=%d audio=%.2fs synth=%.2fs chars/s=%.1f",
+                n, text.count, seconds, took, rate
+            ))
+            guard !samples.isEmpty else {
+                VoiceTrace.error("sentence \(n) made no audio")
+                onUtteranceFinished?()
+                return
+            }
+            guard let buffer = buffer(samples, sampleRate: sampleRate) else {
+                VoiceTrace.error("sentence \(n): couldn't build an audio buffer")
+                onUtteranceFinished?()
+                return
+            }
+            guard startEngine(sampleRate) else {
+                VoiceTrace.error("sentence \(n): engine didn't start, route=\(VoiceTrace.route())")
                 onUtteranceFinished?()
                 return
             }
             let id = nextBuffer
             nextBuffer += 1
             live.insert(id)
+            VoiceTrace.note("sentence \(n) playing as buffer \(id), \(live.count - 1) ahead of it, route=\(VoiceTrace.route())")
             player.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated { self?.played(id) }

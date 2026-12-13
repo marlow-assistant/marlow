@@ -177,13 +177,24 @@ private struct VoiceModeScreen: View {
             // Nothing keeps speaking or listening in the background yet
             // (no `audio` background mode), so stop cleanly rather than be
             // cut off mid-word by the system.
-            if phase == .background { voice.stopAll() }
+            if phase == .background {
+                VoiceTrace.note("app went to the background")
+                voice.stopAll()
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { note in
             // A call, Siri, navigation: whatever took the audio, stop and
             // wait for a press, rather than inherit what the framework does.
             let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            let reason = note.userInfo?[AVAudioSessionInterruptionReasonKey] as? UInt
+            VoiceTrace.note("audio interruption type=\(raw.map(String.init) ?? "?") reason=\(reason.map(String.init) ?? "-")")
             if raw == AVAudioSession.InterruptionType.began.rawValue { voice.stopAll() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: DispatchQueue.main)) { note in
+            // Diagnostics only: a route change is what silently drops queued
+            // sentences in `NeuralSpeech` (VoiceTrace).
+            let reason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+            VoiceTrace.note("route change reason=\(reason.map(String.init) ?? "?") now=\(VoiceTrace.route())")
         }
     }
 
@@ -260,6 +271,7 @@ private struct VoiceModeScreen: View {
         Self.owner = token
         do {
             try VoiceAudioSession.activate()
+            VoiceTrace.note("voice mode opened, route=\(VoiceTrace.route())")
         } catch {
             audioError = "Couldn't start audio."
         }
@@ -271,6 +283,7 @@ private struct VoiceModeScreen: View {
     }
 
     private func leave() {
+        VoiceTrace.note("voice mode closed")
         voice.stopAll()
         guard Self.owner == token else { return }
         Self.owner = nil

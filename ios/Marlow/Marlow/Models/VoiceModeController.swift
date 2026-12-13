@@ -36,7 +36,9 @@ final class VoiceModeController: ObservableObject {
         case speaking
     }
 
-    @Published private(set) var phase: Phase = .idle
+    @Published private(set) var phase: Phase = .idle {
+        didSet { if phase != oldValue { VoiceTrace.note("phase \(oldValue) -> \(phase)") } }
+    }
 
     private let recorder: VoiceRecorder
     private let speech: SpeechOutput
@@ -79,6 +81,7 @@ final class VoiceModeController: ObservableObject {
     // MARK: - The button
 
     func press() {
+        VoiceTrace.note("button pressed while \(phase)")
         switch phase {
         case .idle:
             listen()
@@ -140,6 +143,7 @@ final class VoiceModeController: ObservableObject {
         guard id == reply, !replyFinished else { return }
         replyFinished = true
         guard let text else {
+            VoiceTrace.note("reply failed or vanished, \(queued) sentence(s) cut")
             stopWorkingTicks()
             speech.stopSpeaking()
             queued = 0
@@ -148,7 +152,9 @@ final class VoiceModeController: ObservableObject {
             if phase == .waiting || phase == .speaking { phase = .idle }
             return
         }
-        speak(chunker.finish(text))
+        let rest = chunker.finish(text)
+        VoiceTrace.note("reply done, chars=\(text.count), \(rest.count) last sentence(s), \(queued) still to play")
+        speak(rest)
         finishIfDrained()
     }
 

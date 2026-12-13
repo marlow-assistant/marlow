@@ -26,6 +26,9 @@ Tags: *not started*, *specced* (ready for an implementor), *in progress*,
   accounts, Google calendars, and read-only WhatsApp and Messenger. Mail,
   chats and calendar tools are on main; go-live runbook in
   `marlow-for-l-golive.md`. *in progress*
+- **Native iOS for L, then TestFlight** (`ios-testflight.md`): a cable
+  build now with the web app as a fallback; TestFlight with Taylor first,
+  then L. *not started*
 - **Onboarding without account connectors** (`marlow-for-l.md`): first-run
   setup still tells the user to connect Gmail and Calendar in their Claude
   account, which is wrong where our own mail and calendar tools stand in.

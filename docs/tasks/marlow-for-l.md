@@ -255,9 +255,9 @@ Web first, and likely web for good (Mike, 2026-12-11): the web app updates
 with every deploy, so no cable or TestFlight, and it has voice mode too.
 Push state is visible remotely on both clients (`push-status.md`):
 whether permission was granted, a token or subscription registered, and how
-the last push went. If she moves to the native app, a USB install while
-Mike is in the UK (the dev profile lasts about a year); TestFlight for
-updates after that, which means production APNs for her instance.
+the last push went. Revisited 2026-12-13, after the web client's iPhone
+gaps showed up in use: native by cable now, the web app kept as a fallback,
+then TestFlight. Recommended, not yet decided; plan in `ios-testflight.md`.
 
 ## Beeper trial (2026-12-10, install-trial VM, Mike's own accounts)
 

@@ -258,7 +258,7 @@
       "date": "2026-12-13",
       "part": "app",
       "category": "fix",
-      "text": "In the web app on an iPhone, voice mode, Read aloud and the voice previews in Settings are now heard when the phone is set to silent, as in the iPhone app. Before, Marlow spoke but nothing came out."
+      "text": "In the web app on an iPhone, Read aloud and the voice previews in Settings are now heard when the phone is set to silent, as in the iPhone app. Voice mode is still silent then: turn the silent switch off to hear its replies."
     }
   ]
 }

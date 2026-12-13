@@ -156,11 +156,13 @@ test("dictation: the mic types what was heard into the draft, and sends nothing 
   expect(posts).toHaveLength(0);
 });
 
-/** iOS mutes an "ambient" page on the silent switch: voice mode made each
- * reply and played it to no one on a phone set to silent (2026-12-12). It
- * holds play-and-record, which plays through the switch and keeps the mic;
+/** Voice mode leaves Safari's audio session alone. Claiming play-and-record
+ * as it opened made an iPhone record silence in voice mode (Mike's iPhone,
+ * 2026-12-13: 3.8 s recorded, a 5 KB upload, 0 words), though dictation
+ * records fine under the same claim. So replies there are still muted by the
+ * silent switch until a way is found that keeps the mic (lib/audioSession.ts).
  * Chromium has no audioSession, so a stand-in records the type. */
-test("voice mode plays through the silent switch, and hands the session back on leaving", async ({ newDevice }) => {
+test("voice mode leaves the audio session alone", async ({ newDevice }) => {
   const { page } = await newDevice({
     setup: async (p) => {
       await fakeTranscription(p, "anything");
@@ -170,12 +172,13 @@ test("voice mode plays through the silent switch, and hands the session back on 
     },
   });
   const sessionType = () => page.evaluate(() => (navigator as unknown as { audioSession: { type: string } }).audioSession.type);
-  expect(await sessionType()).toBe("auto");
   await page.getByTestId("voice-open").click();
   await expect(bigButton(page)).toBeVisible();
-  await expect.poll(sessionType).toBe("play-and-record");
+  await bigButton(page).click();
+  await expect(bigButton(page)).toHaveAttribute("data-phase", "recording");
+  expect(await sessionType()).toBe("auto");
   await page.getByRole("button", { name: "Leave voice mode" }).click();
-  await expect.poll(sessionType).toBe("auto");
+  expect(await sessionType()).toBe("auto");
 });
 
 /** Send while dictating ends it and sends what was typed plus what was heard,

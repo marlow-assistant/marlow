@@ -5,7 +5,6 @@ import type { ChatStore } from "../lib/chatStore";
 import { VoiceDictation } from "../lib/dictation";
 import { MicIcon, SpeakerIcon } from "./Icons";
 import { Microphone } from "../lib/segmentRecorder";
-import { claimAudioSession } from "../lib/audioSession";
 import { loadPhonon, PhononSpeech, usesPhonon } from "../lib/phononSpeech";
 import { isPhononKey, phononVoiceFor } from "../lib/phononVoices";
 import { KV_VOICE, kvGet } from "../lib/storage";
@@ -42,10 +41,6 @@ export function VoiceMode({ store, api, onClose }: { store: ChatStore; api: Api;
   const state = useChatState(store);
 
   useEffect(() => {
-    // Before the mic opens and any AudioContext is made: replies are heard
-    // with the phone set to silent, and the mic still records
-    // (lib/audioSession.ts).
-    const releaseSession = claimAudioSession("play-and-record");
     // The microphone opens on entry and stays open, so a press records at
     // once and nothing from before it.
     const microphone = new Microphone();
@@ -136,7 +131,6 @@ export function VoiceMode({ store, api, onClose }: { store: ChatStore; api: Api;
       void wakeLock?.release().catch(() => {});
       speech.close();
       microphone.close();
-      releaseSession();
     };
   }, [store, api]);
 

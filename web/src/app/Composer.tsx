@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type ClipboardEvent, typ
 import { useMenuDismiss } from "./CopyMenu";
 import type { Api } from "../lib/api";
 import type { ChatStore } from "../lib/chatStore";
+import { claimAudioSession } from "../lib/audioSession";
 import { Dictation, PartialTranscriptError, transcribeErrorText } from "../lib/dictation";
 import { FileIcon, MicIcon, PaperclipIcon, StopIcon, WaveformIcon } from "./Icons";
 import { fileKind, formatSize } from "../lib/fileInfo";
@@ -161,7 +162,17 @@ export function Composer({
   // send puts the same thumbnails back.
   useEffect(() => () => stagedRef.current.forEach(revokeThumb), []);
 
-  const canSend = (text.trim() !== "" || staged.length > 0 || todo !== null) && dictating === "idle";
+  // A send that waits on a transcription reads these after the wait.
+  const textRef = useRef(text);
+  textRef.current = text;
+  const todoRef = useRef(todo);
+  todoRef.current = todo;
+
+  // While recording, Send means "finish and send", as on iOS: stop means
+  // "let me look at it", send means "send it". The web had only the stop
+  // (found on an iPhone home-screen app, 2026-12-12).
+  const canSend =
+    dictating === "recording" || ((text.trim() !== "" || staged.length > 0 || todo !== null) && dictating === "idle");
 
   // A staged to-do means they're about to say something about it.
   useEffect(() => {
@@ -195,11 +206,23 @@ export function Composer({
     dictationRef.current?.dictation.cancel();
     dictationRef.current?.microphone.close();
     dictationRef.current = null;
+    releaseSession();
+  }
+
+  // The mic's audio session, held from before it opens until it closes, so a
+  // read-aloud still letting go, or a Settings preview over a recording,
+  // can't leave the capture in a playback-only one (lib/audioSession.ts).
+  const sessionRef = useRef<(() => void) | null>(null);
+  function releaseSession() {
+    sessionRef.current?.();
+    sessionRef.current = null;
   }
 
   async function startDictation() {
     if (!voice) return;
     unlockAudio();
+    releaseSession();
+    sessionRef.current = claimAudioSession("play-and-record");
     const microphone = new Microphone();
     const dictation = new Dictation(voice.api, microphone);
     dictationRef.current = { dictation, microphone };
@@ -214,18 +237,23 @@ export function Composer({
     }
   }
 
-  async function finishDictation() {
+  /** Ends the dictation. "review" puts what was heard in the draft; "send"
+   * sends the draft with it, unless a segment failed: then it goes in the
+   * draft to be read first, as a review does. */
+  async function finishDictation(endpoint: "review" | "send" = "review") {
     const current = dictationRef.current;
     if (!current || dictatingRef.current !== "recording") return;
     dictatingRef.current = "transcribing";
     setDictating("transcribing");
     const insert = (heard: string) => {
-      if (heard) setText((t) => (t.trim() ? `${t.trimEnd()} ${heard}` : heard));
+      if (heard) setText((t) => joinHeard(t, heard));
     };
+    let outgoing: string | null = null;
     try {
       const heard = await current.dictation.finish();
       if (dictationRef.current !== current) return;
-      insert(heard);
+      if (endpoint === "send") outgoing = joinHeard(textRef.current, heard);
+      else insert(heard);
     } catch (e) {
       if (dictationRef.current !== current) return;
       // What was heard before a segment failed still goes in the draft, where
@@ -237,10 +265,13 @@ export function Composer({
       if (dictationRef.current === current) {
         current.microphone.close();
         dictationRef.current = null;
+        releaseSession();
         setDictating("idle");
-        taRef.current?.focus();
+        // Nothing to send (nothing heard, nothing typed): back to the field.
+        if (outgoing === null || !hasSomethingToSend(outgoing)) taRef.current?.focus();
       }
     }
+    if (outgoing !== null) await sendDraft(outgoing);
   }
 
   /** One notice line, shared by the photo and the mic, on one timer so an
@@ -282,11 +313,21 @@ export function Composer({
   async function send() {
     if (!canSend) return;
     unlockAudio();
+    if (dictatingRef.current === "recording") await finishDictation("send");
+    else await sendDraft(text);
+  }
+
+  function hasSomethingToSend(draft: string): boolean {
+    return draft.trim() !== "" || stagedRef.current.length > 0 || todoRef.current !== null;
+  }
+
+  async function sendDraft(draft: string) {
     // CMP-1: read and clear text and attachments in one step; put both back
     // if the send refuses.
-    const draft = text;
+    // Send pressed mid-dictation with nothing heard and nothing else staged.
+    if (!hasSomethingToSend(draft)) return;
     const sending = stagedRef.current;
-    const about = todo;
+    const about = todoRef.current;
     setText("");
     stagedRef.current = [];
     setStaged([]);
@@ -532,6 +573,12 @@ export function Composer({
       </div>
     </div>
   );
+}
+
+/** Dictated words go after what was already typed, never in its place. */
+function joinHeard(draft: string, heard: string): string {
+  if (!heard) return draft;
+  return draft.trim() ? `${draft.trimEnd()} ${heard}` : heard;
 }
 
 const PLACEHOLDER: Record<Dictating, string> = {

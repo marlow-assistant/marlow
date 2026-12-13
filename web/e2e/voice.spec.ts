@@ -156,6 +156,93 @@ test("dictation: the mic types what was heard into the draft, and sends nothing 
   expect(posts).toHaveLength(0);
 });
 
+/** iOS mutes an "ambient" page on the silent switch: voice mode made each
+ * reply and played it to no one on a phone set to silent (2026-12-12). It
+ * holds play-and-record, which plays through the switch and keeps the mic;
+ * Chromium has no audioSession, so a stand-in records the type. */
+test("voice mode plays through the silent switch, and hands the session back on leaving", async ({ newDevice }) => {
+  const { page } = await newDevice({
+    setup: async (p) => {
+      await fakeTranscription(p, "anything");
+      await p.addInitScript(() => {
+        Object.defineProperty(navigator, "audioSession", { value: { type: "auto" }, configurable: true });
+      });
+    },
+  });
+  const sessionType = () => page.evaluate(() => (navigator as unknown as { audioSession: { type: string } }).audioSession.type);
+  expect(await sessionType()).toBe("auto");
+  await page.getByTestId("voice-open").click();
+  await expect(bigButton(page)).toBeVisible();
+  await expect.poll(sessionType).toBe("play-and-record");
+  await page.getByRole("button", { name: "Leave voice mode" }).click();
+  await expect.poll(sessionType).toBe("auto");
+});
+
+/** Send while dictating ends it and sends what was typed plus what was heard,
+ * as on iOS: stop means "let me look at it", send means "send it". The web
+ * had only the stop (an Android-client user on an iPhone, 2026-12-12). */
+test("dictation: send while recording stops, transcribes and sends it all in one go", async ({ newDevice }) => {
+  const heard = "pick up oat milk";
+  let uploads: Upload[] = [];
+  const { page } = await newDevice({
+    setup: async (p) => {
+      uploads = await fakeTranscription(p, heard);
+    },
+  });
+  const posts = messagePosts(page);
+  await composerInput(page).fill("Reminder:");
+  const mic = page.getByTestId("mic");
+  await mic.click();
+  await expect(mic).toHaveAttribute("aria-pressed", "true");
+  await page.waitForTimeout(1_000);
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect.poll(() => posts.length).toBe(1);
+  expect(posts[0].text).toBe(`Reminder: ${heard}`);
+  expect(uploads.some((u) => u.final)).toBe(true);
+  await expect(composerInput(page)).toHaveValue("");
+  await expect(mic).toHaveAttribute("aria-pressed", "false");
+});
+
+/** Dictation holds the mic's session too, so a read-aloud still releasing as
+ * the mic opens, or a Settings preview over it, can't leave the capture in a
+ * playback-only session (lib/audioSession.ts). */
+test("dictation holds play-and-record while recording, and hands it back after", async ({ newDevice }) => {
+  const { page } = await newDevice({
+    setup: async (p) => {
+      await fakeTranscription(p, "anything");
+      await p.addInitScript(() => {
+        Object.defineProperty(navigator, "audioSession", { value: { type: "auto" }, configurable: true });
+      });
+    },
+  });
+  const sessionType = () => page.evaluate(() => (navigator as unknown as { audioSession: { type: string } }).audioSession.type);
+  const mic = page.getByTestId("mic");
+  await mic.click();
+  await expect(mic).toHaveAttribute("aria-pressed", "true");
+  expect(await sessionType()).toBe("play-and-record");
+  await page.waitForTimeout(500);
+  await mic.click();
+  await expect(mic).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(sessionType).toBe("auto");
+});
+
+test("dictation: send with nothing heard and nothing typed sends nothing and leaves the field ready", async ({ newDevice }) => {
+  const { page } = await newDevice({
+    setup: async (p) => {
+      await fakeTranscription(p, "");
+    },
+  });
+  const posts = messagePosts(page);
+  const mic = page.getByTestId("mic");
+  await mic.click();
+  await expect(mic).toHaveAttribute("aria-pressed", "true");
+  await page.waitForTimeout(500);
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(mic).toHaveAttribute("aria-pressed", "false");
+  await expect(composerInput(page)).toBeFocused();
+  expect(posts).toHaveLength(0);
+});
+
 /** As text they were whatever the device's emoji font drew, and 〰 was a
  * squiggle (Mike, 2026-11-06). */
 test("the mic and voice mode draw their own icons, with a stop to end dictating", async ({ newDevice }) => {

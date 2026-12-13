@@ -1,6 +1,7 @@
 // "Read aloud" on a reply's long-press menu (docs/tasks/read-aloud.md): the
 // reader Chat owns, how a row reaches it, and the pill that stops it.
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
+import { claimAudioSession } from "../lib/audioSession";
 import { BrowserSpeech } from "../lib/browserSpeech";
 import { MessageReader } from "../lib/messageReader";
 import { loadPhonon, PhononSpeech, usesPhonon } from "../lib/phononSpeech";
@@ -91,9 +92,22 @@ export function useMessageReader(): Reader | null {
         if (usesPhonon(stored)) return speech.ready();
       },
     });
+    // Held while a read is on, so it is heard with the phone set to silent
+    // (lib/audioSession.ts); let go when it ends, so dictation's mic isn't
+    // left in a playback-only session.
+    let releaseSession: (() => void) | null = null;
+    const offReading = r.subscribe(() => {
+      if (r.reading !== null) releaseSession ??= claimAudioSession("playback");
+      else {
+        releaseSession?.();
+        releaseSession = null;
+      }
+    });
     setReader(r);
     return () => {
+      offReading();
       r.close();
+      releaseSession?.();
       setReader(null);
     };
   }, []);

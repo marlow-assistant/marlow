@@ -1,5 +1,5 @@
 {
-  "_readme": "What the user is told changed. Policy and format: docs/tasks/whats-new.md. Add an entry in the same PR as the change; ids only go up and are never reused. 5 is skipped (a retired device test entry): the next id is 37.",
+  "_readme": "What the user is told changed. Policy and format: docs/tasks/whats-new.md. Add an entry in the same PR as the change; ids only go up and are never reused. 5 is skipped (a retired device test entry): the next id is 39.",
   "entries": [
     {
       "id": 1,
@@ -245,6 +245,20 @@
       "part": "server",
       "category": "unattended",
       "text": "Where your WhatsApp and Messenger chats are set up, your check-ins and the morning briefing for a new Marlow now also look at your unread chats and mention any that seem to need you. They read only the list of chats and each one's latest message, never a whole chat. Your check-ins and briefing also now work with mail and calendars set up directly on your Marlow, not only ones connected to your Claude account."
+    },
+    {
+      "id": 37,
+      "date": "2026-12-13",
+      "part": "app",
+      "category": "feature",
+      "text": "In the web app, pressing send while you're dictating now stops, transcribes and sends it in one go, as on iPhone. The stop button still puts the words in the message box for you to check first."
+    },
+    {
+      "id": 38,
+      "date": "2026-12-13",
+      "part": "app",
+      "category": "fix",
+      "text": "In the web app on an iPhone, voice mode, Read aloud and the voice previews in Settings are now heard when the phone is set to silent, as in the iPhone app. Before, Marlow spoke but nothing came out."
     }
   ]
 }

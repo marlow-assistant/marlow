@@ -183,13 +183,25 @@ def _connect(account: Account) -> Any:
         raise MailError(f"couldn't reach {account.host} ({type(e).__name__})") from None
     try:
         imap.login(account.address, account.password)
-    except imaplib.IMAP4.error:
+    except imaplib.IMAP4.error as e:
         _logout(imap)
         raise MailError(
-            f"couldn't sign in to {account.address}: its app password may have been "
-            "revoked (a Google password change does that)"
+            f'couldn\'t sign in to {account.address}: the server said "{_server_reason(e)}". '
+            "An app password works only with the address of the account it was made "
+            "on, spelt as that account signs in; a Google password change revokes it"
         ) from None
     return imap
+
+
+def _server_reason(error: imaplib.IMAP4.error) -> str:
+    """The server's own words for a refusal, which tell a wrong address or
+    account apart from IMAP being off (setup for a second user, 2026-12-17,
+    needed a one-off script to see them). imaplib raises the server's bytes;
+    a custom host is any server, so one printable line, clipped."""
+    raw = error.args[0] if error.args else ""
+    text = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else str(raw)
+    text = " ".join("".join(c if c.isprintable() else " " for c in text).split())
+    return text[:200] or "nothing"
 
 
 def _logout(imap: Any) -> None:

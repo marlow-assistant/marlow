@@ -1,8 +1,11 @@
 # Marlow for L: a third instance, with messaging
 
-**Status: building.** The mail tools are on main, and the read-only chats
-tools are built (2026-12-11); neither has run on the box yet. The Beeper
-Server trial on the install-trial VM went well (2026-12-10, below). "L" is a code name for a family
+**Status: live on the box, finishing remotely.** Mail (two Google
+accounts, one of them a Workspace domain), calendar (one account) and
+read-only WhatsApp run on L's instance; Messenger was skipped. Approvals
+worked for chat reads and calendar writes, and the WhatsApp `open:` links
+open the right chat (2026-12-17). What remains is in
+`marlow-for-l-golive.md`, "Later, over FaceTime". "L" is a code name for a family
 member of Mike's in the UK; the repo names no one else.
 
 ## What L wants
@@ -229,9 +232,11 @@ with the mail relay):
   sudo -iu l bash -c 'cd ~/marlow-server && ~/.venvs/marlow-server/bin/python -m server.messaging setup'
   ```
 
-  Unverified until then: field names on real chats (`network` strings,
-  `preview`, `phoneNumber` on a WhatsApp participant), and whether the
-  messages endpoint's default page is enough without a `limit`.
+  Seen on L's box (2026-12-17, counts only): `network` is exactly
+  `WhatsApp` (plus `Beeper` for Beeper's own chats); every one-to-one
+  WhatsApp chat lists two participants; all but one carry `phoneNumber` on
+  the other side. Still unverified: whether the messages endpoint's default
+  page is enough without a `limit`.
 
 ### "Switch to WhatsApp / Messenger"
 
@@ -240,8 +245,9 @@ A chip on a Marlow reply that opens the native app at the right chat, in
 
 - WhatsApp single chats: `https://wa.me/<number>`. `chats_list` already
   gives one, from the other participant's `phoneNumber`, which Beeper's API
-  documents on a chat's participants (unverified on a real chat; the trial
-  saw it on contacts). No number, no link.
+  documents on a chat's participants. On L's box 124 of 125 one-to-one
+  chats got a link (12 digits for UK numbers, 11 for North American), and
+  tapping one opened the right chat (2026-12-17). No number, no link.
 - Messenger: `https://m.me/<id>` would need a Facebook id, and Beeper's API
   documents none (2026-12-11). Open the app and name the chat, as for a
   group, unless the box shows one.

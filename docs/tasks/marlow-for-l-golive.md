@@ -3,13 +3,11 @@
 **Status:** written 2026-12-11 for a supervised go-live with L present.
 On 2026-12-12 her phone was paired and onboarded, and WhatsApp was set up.
 On 2026-12-16 the Beeper token and push were both still working. On
-2026-12-17 Mike set up the Google project and saved its client on the box.
-**Mail and calendar remain.** Next comes a short session in person on her
-main Google account: Google's security settings are done with Mike beside
-her, not by text. Everything after that is over FaceTime from Canada; the
-box is on Tailscale, so nothing else needs the same room. The design and the
-reasons are in `marlow-for-l.md`. Delete this file once L is live and its
-findings are folded back.
+2026-12-17 Mike set up the Google project, then in person with L added mail
+for two Google accounts and calendar for one. **What remains needs no
+shared room** ("Later, over FaceTime"); the box is on Tailscale. The design
+and the reasons are in `marlow-for-l.md`. Delete this file once L is live
+and its findings are folded back.
 
 ## For the session guiding this
 
@@ -121,8 +119,8 @@ that's the answer. The fix is then a long-lived token (the Desktop API's
 "approved connections") or having setup read the CLI's file each time.
 
 Worked in her app: "anything unread on WhatsApp?" (no approval) and "what
-did <someone> say?" (asked first). Not yet seen: whether a one-to-one chat
-comes with an `open:` link.
+did <someone> say?" (asked first). One-to-one chats come with an `open:`
+link that opens the chat in WhatsApp (2026-12-17).
 
 ## Done, 2026-12-17: the Google project (Mike alone)
 
@@ -162,82 +160,82 @@ sudo -iu l bash -c 'cd ~/marlow-server && ~/.venvs/marlow-server/bin/python -m s
 It printed `Saved the Google sign-in client.` The JSON was then deleted from
 Downloads, so no copy is left anywhere but the box's store.
 
-## Before the session
+## Done, 2026-12-17: mail and calendar, in person
 
-- **She brings the sticky note** with her new Gmail password. Google asks
-  for it again before 2-Step Verification and app passwords, and on the
-  calendar sign-in if Safari isn't signed in.
-- **Just before you sit down**, open two terminals on the Mac, each
-  `ssh marlow`:
-  - Terminal 1: start `mail add` and type her address, leaving it waiting
-    at `App password (not shown):`.
+How it went, for the next instance. Two terminals on the Mac, each
+`ssh marlow`, started before sitting down: `mail add` waiting at the
+password prompt, and `gcal add` waiting at `Address:` with its link already
+texted to her (the link keeps until it's used).
 
-    ```sh
-    sudo -iu l bash -c 'cd ~/marlow-server && ~/.venvs/marlow-server/bin/python -m server.mail add'
-    ```
+```sh
+sudo -iu l bash -c 'cd ~/marlow-server && ~/.venvs/marlow-server/bin/python -m server.mail add'
+sudo -iu l bash -c 'cd ~/marlow-server && ~/.venvs/marlow-server/bin/python -m server.gcal add'
+```
 
-  - Terminal 2: start `gcal add`. It prints a long link and waits at
-    `Address:`. Text her the link now; it doesn't expire until she uses it.
+**2-Step Verification** was already on. Quickest check on an iPhone:
+myaccount.google.com/signinoptions/two-step-verification in Safari.
 
-    ```sh
-    sudo -iu l bash -c 'cd ~/marlow-server && ~/.venvs/marlow-server/bin/python -m server.gcal add'
-    ```
+**Mail.** She has two Google accounts: a gmail.com one and one on a Google
+Workspace domain. Both took. What went wrong first, and the lessons:
 
-## The session with L (5 to 10 minutes)
+- **An app password works only for the account that made it.** Safari
+  falls back to the account last used, so the first app password was made
+  on the gmail.com account while `mail add` was signing in as the other.
+  Before tapping Create, tap the profile picture and check the address.
+- **The address must be the one Google signs in with.** The Workspace one
+  failed until it was spelt the way the account is (a near-miss spelling,
+  or an alias, is refused the same way). The admin console, Directory,
+  Users shows the primary address.
+- **A Workspace address isn't @gmail.com**, so `mail add` asks for an IMAP
+  host: `imap.gmail.com`. The domain's admin settings (Apps, Google
+  Workspace, Gmail, End user access, POP and IMAP access) were already on.
+- **Spaces in the app password don't matter**; it's 16 lower-case letters,
+  no digits. Nothing echoes.
+- `mail add` reported every refusal as "may have been revoked", hiding
+  Google's reason. This shows it, on any machine, with nothing saved:
 
-In this order. If time runs out, calendar is the one to leave for FaceTime:
-it needs no security change, only a link and a copied address.
+  ```sh
+  python3 -c "import imaplib,getpass; m=imaplib.IMAP4_SSL('imap.gmail.com'); print(m.login(input('Address: '), ''.join(getpass.getpass('App password: ').split())))"
+  ```
 
-**2-Step Verification, 0 to 3 minutes.** On her phone:
-myaccount.google.com/security, "How you sign in to Google". If 2-Step
-Verification is on, skip ahead. If off, turn it on together: the password
-from the sticky note, then her phone number and the code texted to it. App
-passwords need it.
+  `Invalid credentials` means the address and password don't match (wrong
+  account, wrong spelling, typo); a message about IMAP means it's off for
+  that mailbox (on Workspace, the user's own Gmail setting, Forwarding and
+  POP/IMAP, as well as the admin's).
 
-**Mail, about 2 minutes.** On her phone: myaccount.google.com/apppasswords.
-She enters the password if asked, names it "Marlow", and taps Create. It
-shows 16 letters once. At terminal 1 **she types them herself**; spaces
-don't matter. Expect `added a1: <address> (signed in fine)`.
+**Calendar.** The gmail.com account only, by choice: she doesn't use a
+calendar yet. Invitations sent to the Workspace address won't show; adding
+it later is one more `gcal add`. The sign-in went as written: Advanced, "Go
+to <app name>", Allow, then the page that fails to load, its address copied
+from Safari and pasted at `Address:`.
 
-**Calendar, about 2 minutes.** She taps the link you texted. It should open
-in Safari, not the Marlow app. She picks her main account, sees "Google
-hasn't verified this app", taps Advanced, then "Go to <app name>", then
-Allow. If there's a checkbox for calendar access, she ticks it. The page
-then fails to load (`127.0.0.1:8765`); that's expected. Easiest in person:
-she hands you the phone. Copy the whole address from Safari's address bar
-and AirDrop or message it to yourself, then paste it at terminal 2 within a
-few minutes. Expect `Saved c1: <address>.`
-
-**One try each, about 1 minute**, in her app: "what's come in today?" and
-"what's on this week?". Neither should ask for approval.
-
-Anything left over goes to FaceTime.
+**Tried in her app:** "what's come in today?" (both accounts, no approval)
+and "what's on this week?" (no approval). Asked about things it already
+knew of, Marlow proposed seven events: seven approval cards, each tapped,
+each in her Google Calendar. WhatsApp `open:` links: 124 of 125 one-to-one
+chats get one, and tapping it opens the right chat.
 
 ## Later, over FaceTime
 
-- **More Google accounts, mail.** She creates the app password as above and
+- **The Workspace calendar**, if she starts using it: run `gcal add`, text
+  her the link, she picks that account and allows access, then copies the
+  address of the page that fails to load and messages it back. Paste it
+  while you're both on the call: the code expires in minutes.
+- **A further mail account**: she creates the app password as above and
   reads it out; Mike types it at `mail add`. Mike has root on the box and
   can read the stored password anyway, so this widens nothing. She can
   revoke it at the same page any time. `... -m server.mail check` tests
   every account.
-- **More Google accounts, calendar.** Run `gcal add` and text her the link.
-  She allows access, then on the page that fails to load, taps the address
-  bar, copies the address and messages it back. Paste it while both of you
-  are on the call: the code expires in minutes.
 - **The rest of the tries:**
   - Mail: "read the one from X" (asks); "draft a reply" (asks; the card
     shows to, subject, body; the draft appears in her Gmail Drafts,
     threaded, not sent).
-  - Calendar: "put a haircut in on Monday at 10" (asks; the card shows
-    title, start, account; it appears in her Google Calendar), then move it,
-    then delete it.
-  - WhatsApp: does a one-to-one chat come with an `open:` link?
+  - Calendar: move one of the new events, then delete it (each asks).
 - **Voice on her iPhone.** One dictated message (the box transcribes it)
   and one voice-mode exchange from the home-screen app. Note how fast and
   how accurate it is on her phone (`docs/tasks/voice-mode-android.md`).
 - **The next morning brief** should cover her mail and calendar and not
-  mention Gmail connectors. Until mail is set up, check it doesn't complain
-  about missing mail.
+  mention Gmail connectors.
 - **Her schedules** in Settings: Your day (when she wakes and sleeps, in her
   UK zone) and Check-ins. The 07:00 UK brief on 2026-12-16 suggests these
   are right.

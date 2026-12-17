@@ -12,6 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 from server import messaging
+from server.transcribe import HeardNote
 
 
 def _user(uid: str, name: str, *, phone: str | None = None, self_: bool = False) -> dict:
@@ -105,12 +106,15 @@ class FakeVoice:
         elif text == "!fail":
             future.set_exception(RuntimeError("model crashed"))
         else:
-            future.set_result(text)
+            future.set_result(HeardNote(text=text, seconds=self.seconds))
         return future
+
+    # How long every note it hears turns out to be.
+    seconds = 134.0
 
     def finish(self) -> None:
         for future, text in self.pending:
-            future.set_result(text)
+            future.set_result(HeardNote(text=text, seconds=self.seconds))
 
 
 Any = object
@@ -754,6 +758,22 @@ def test_only_beepers_own_media_urls_are_fetched(beeper, monkeypatch, url) -> No
     assert _serves(beeper) == []
     with pytest.raises(messaging.MessagingError):
         messaging._fetch_asset(url)
+
+
+def test_a_whatsapp_note_as_beeper_gives_it_is_heard(beeper, monkeypatch) -> None:
+    """The shape of a real one (L's box, 2026-12-17): a localmxc URL whose
+    server name has an underscore, a file:// srcURL, and no duration, so
+    the length shown is the decoded audio's."""
+    url = "localmxc://local-whatsapp_ab12cd34/AbC-dEf_123"
+    voice = _with_voice(monkeypatch, beeper, url=url, src="file:///var/lib/beeper-l/media/x.ogg", seconds=None)
+    for m in beeper.messages[FRIEND_Q]:
+        for a in m.get("attachments", []):
+            a.pop("duration", None)
+    voice.seconds = 75.4
+    beeper.assets[url] = b"OggSon my way"
+    text, _ = messaging.call("chats_read", {"chat": FRIEND})
+    assert '[voice note, 1:15] "on my way"' in text
+    assert _serves(beeper) == [url]
 
 
 def test_the_media_url_may_be_the_attachments_src(beeper, monkeypatch) -> None:

@@ -138,6 +138,15 @@ class Audio:
     seconds: float
 
 
+@dataclass(frozen=True)
+class HeardNote:
+    """A voice note's words, and its length as decoded: Beeper gives no
+    duration for a WhatsApp note (L's box, 2026-12-17)."""
+
+    text: str
+    seconds: float
+
+
 class SpeechEngine(Protocol):
     def available(self) -> bool:
         """Cheap: can this box transcribe at all? Never loads the model."""
@@ -473,7 +482,7 @@ class Transcriber:
         return engine.recognize(audio), time.monotonic() - started
 
     def note(self, data: bytes, container: str) -> Future:
-        """A voice note from a chat, to text: a Future, safe to ask for from
+        """A voice note from a chat, to a HeardNote: a Future, safe to ask for from
         any thread. Decoding (with the cut) is one job on the worker and each
         piece another, queued as the one before finishes, so a dictation
         segment waits for at most one piece, never a whole note. Notes go
@@ -517,7 +526,7 @@ class Transcriber:
             if i == len(pieces):
                 self._mark_used()
                 logger.info("transcribed a voice note: %d piece(s) in %.1fs", len(pieces), time.monotonic() - started)
-                outer.set_result(" ".join(t for t in texts if t))
+                outer.set_result(HeardNote(" ".join(t for t in texts if t), sum(p.seconds for p in pieces)))
                 return
 
             def piece() -> str:

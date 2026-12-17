@@ -1,7 +1,7 @@
 # Voice notes from chats, as text
 
 **Status:** built on a branch 2026-12-17, proactive in check-ins (Mike's
-pick); not yet run against a real voice note. Waits on the shape probe and
+pick); the probe on a real note passed. Waits on
 a box test. *in progress*
 
 ## Why
@@ -43,12 +43,14 @@ answers without a token, and from Beeper's published docs and SDK.
   made in the app and its scope is unknown. A read-only token would be a
   second guard on the send side, worth a separate look.
 
-**Unverified until the probe runs** (built to the spec meanwhile): that a real WhatsApp voice note has
-`isVoiceNote`, which of `id` or `srcURL` is the `mxc://` one, that `serve`
-returns Ogg/Opus (`OggS`), whether `transcription` is filled and by what
-engine, and that `fileSize`/`duration` are present. The probe is a
-shape-only script (keys, schemes, sizes; no text, names or audio), run as
-L's user; it is not in the repo.
+**The probe on L's box (2026-12-17), a real WhatsApp voice note:**
+`isVoiceNote` true, message `type` `VOICE`, `isUnread` present,
+`mimeType` `audio/ogg; codecs=opus`, `fileSize` present, **no
+`duration`** (the length shown comes from the decoded audio). The `id` is
+`localmxc://` with an underscore in its server name and one path segment;
+`srcURL` is a `file://` path on Beeper's disk, refused. `serve` on the `id`
+returned the whole file, starting `OggS`. Beeper's own `transcription` was
+empty, so the box's engine is needed.
 
 ## Transcription
 
@@ -125,15 +127,12 @@ matters there, and voice notes should get the same treatment. So
 
 ## To check on the box
 
-1. The shape probe first (above): confirms the field names this is built
-   on (`isVoiceNote`, `isUnread`, which field holds the `mxc://` URL) and
-   that the bytes are Ogg. If a name differs, the feature quietly shows
-   `[voice note]` as before; nothing breaks.
+1. Done: the shape probe (above).
 2. Deploy the branch to Mike's box; on L's instance ask "any new voice
    notes?" and "what did the voice note from … say?". Then let a check-in
    run with an unread note in a chat she writes in, and one in a group.
 3. Look for the log line "transcribed a voice note: N piece(s) in Xs" and
    how long a long note took.
 
-Open: English only (Parakeet v3 if many notes aren't), and whether
-Beeper's own `transcription` field is filled (the probe says).
+Open: English only (Parakeet v3 if many notes aren't), and whether the
+CLI allows an MCP tool call the 90 s the relay now waits.

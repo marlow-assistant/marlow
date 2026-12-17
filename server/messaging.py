@@ -49,9 +49,10 @@ MAX_VOICE_CHATS = 10
 # Notes heard (or failed, or under way) this process, by media URL.
 MAX_NOTES_KEPT = 256
 # Beeper's own media URLs: a server name, then path segments with no dots,
-# so no `..`. Nothing else ever reaches /v1/assets/serve, which also reads
+# so no `..`. A WhatsApp note's is `localmxc://local-whatsapp_<account>/<id>`
+# (L's box, 2026-12-17), so the server name may have an underscore. Nothing else ever reaches /v1/assets/serve, which also reads
 # file:// paths as the Beeper user: its database and token store included.
-_ASSET_URL = re.compile(r"(?:mxc|localmxc)://[A-Za-z0-9][A-Za-z0-9.\-]{0,252}(?::\d{1,5})?(?:/[A-Za-z0-9_\-=]{1,255}){1,4}")
+_ASSET_URL = re.compile(r"(?:mxc|localmxc)://[A-Za-z0-9][A-Za-z0-9._\-]{0,252}(?::\d{1,5})?(?:/[A-Za-z0-9_\-=]{1,255}){1,4}")
 
 # Said once, above any message text. The senders wrote it, not the user.
 UNTRUSTED_NOTE = (
@@ -358,7 +359,7 @@ def _hear(messages: list[dict]) -> dict[int, str]:
             shown[id(message)] = f"{label}, {note}]"
         else:
             try:
-                text = note.result(timeout=max(0.0, deadline - time.monotonic()))
+                heard = note.result(timeout=max(0.0, deadline - time.monotonic()))
             except FutureTimeout:
                 shown[id(message)] = f"{label}, still being transcribed: ask again in a minute]"
             except TranscribeError as e:
@@ -367,7 +368,10 @@ def _hear(messages: list[dict]) -> dict[int, str]:
             except Exception:  # noqa: BLE001 - a model crash or a bad file is one line, not the tool
                 shown[id(message)] = f"{label}, couldn't be transcribed]"
             else:
-                shown[id(message)] = f'{label}] "{_one_line(text)}"' if text.strip() else f"{label}, no words heard]"
+                if _seconds(attachment) is None:
+                    label = f"[voice note{_clock(heard.seconds)}"
+                text = _one_line(heard.text)
+                shown[id(message)] = f'{label}] "{text}"' if text else f"{label}, no words heard]"
     return shown
 
 

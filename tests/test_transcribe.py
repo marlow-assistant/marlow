@@ -504,8 +504,10 @@ def _words(n: int) -> str:
 def test_a_voice_note_is_decoded_whole_then_heard_a_piece_at_a_time(tmp_path):
     fake = NoteEngine()
     t = Transcriber(engine=fake, used_marker_path=tmp_path / "stt_has_been_used")
-    text = t.note(f"130|{_words(130)}".encode(), "ogg").result(timeout=5)
-    assert text == _words(130)
+    heard = t.note(f"130|{_words(130)}".encode(), "ogg").result(timeout=5)
+    assert heard.text == _words(130)
+    # Its length, from the audio: Beeper gives no duration for a WhatsApp note.
+    assert heard.seconds == 130
     assert fake.limits == [transcribe.NOTE_MAX_SECONDS]
     assert fake.pieces == 6  # 25 s pieces
     assert fake.most_at_once == 1
@@ -558,7 +560,7 @@ def test_a_dictation_segment_gets_in_between_a_notes_pieces(tmp_path):
                         data=b"1|dictated", container="matroska")
         return await asyncio.wrap_future(note)
 
-    assert asyncio.run(run()) == _words(250)
+    assert asyncio.run(run()).text == _words(250)
     assert heard.index("dictated") < len(heard) - 1
     assert fake.most_at_once == 1
     t.shutdown()
@@ -592,7 +594,7 @@ def test_voice_notes_are_heard_one_after_another_not_decoded_all_at_once(tmp_pat
     t = Transcriber(engine=Logs(), used_marker_path=tmp_path / "m")
     first = t.note(b"60|a1 " + b"x " * 59, "ogg")
     second = t.note(b"60|b1 " + b"y " * 59, "ogg")
-    assert first.result(timeout=5).startswith("a1") and second.result(timeout=5).startswith("b1")
+    assert first.result(timeout=5).text.startswith("a1") and second.result(timeout=5).text.startswith("b1")
     assert events.index("decode b1") > max(i for i, e in enumerate(events) if e.startswith("hear a1") or e == "hear x")
     t.shutdown()
 
@@ -603,5 +605,5 @@ def test_a_failed_note_does_not_stop_the_next(tmp_path):
     good = t.note(b"3|fine words here", "ogg")
     with pytest.raises(TranscribeError):
         bad.result(timeout=5)
-    assert good.result(timeout=5) == "fine words here"
+    assert good.result(timeout=5).text == "fine words here"
     t.shutdown()

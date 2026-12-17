@@ -8,14 +8,21 @@ import os
 import re
 import socket
 import sys
+import threading
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone, tzinfo
 from pathlib import Path
-from typing import Any, Callable
+from concurrent.futures import Future
+from concurrent.futures import TimeoutError as FutureTimeout
+from typing import Any, Callable, Protocol
 from urllib.parse import quote, urlencode, urlsplit
 
 from server.config import settings
+from server.log import get_logger
+
+logger = get_logger(__name__)
 
 TIMEOUT_SECONDS = 20.0
 DEFAULT_LIMIT = 30
@@ -29,6 +36,23 @@ MAX_MESSAGES = 100
 # into a URL path, and quoted there as well.
 _CHAT_ID = re.compile(r"![A-Za-z0-9_\-.=+]{1,200}(:[A-Za-z0-9_.\-]{1,90})?")
 NETWORKS = {"whatsapp": "WhatsApp", "messenger": "Messenger"}
+
+# Voice notes, heard on the box (docs/tasks/voice-note-transcription.md).
+# How long one tool call waits for them; a note not done by then is shown
+# as still being transcribed and carries on, so the next call has it. The
+# relay waits longer than this plus two Beeper round trips (chats_mcp).
+VOICE_BUDGET_SECONDS = 40.0
+# A 15-minute note is ~2 MB of Opus; the download is read no further.
+VOICE_MAX_BYTES = 10 * 1024 * 1024
+# Unread chats whose messages a list call fetches, looking for voice notes.
+MAX_VOICE_CHATS = 10
+# Notes heard (or failed, or under way) this process, by media URL.
+MAX_NOTES_KEPT = 256
+# Beeper's own media URLs: a server name, then path segments with no dots,
+# so no `..`. A WhatsApp note's is `localmxc://local-whatsapp_<account>/<id>`
+# (L's box, 2026-12-17), so the server name may have an underscore. Nothing else ever reaches /v1/assets/serve, which also reads
+# file:// paths as the Beeper user: its database and token store included.
+_ASSET_URL = re.compile(r"(?:mxc|localmxc)://[A-Za-z0-9][A-Za-z0-9._\-]{0,252}(?::\d{1,5})?(?:/[A-Za-z0-9_\-=]{1,255}){1,4}")
 
 # Said once, above any message text. The senders wrote it, not the user.
 UNTRUSTED_NOTE = (
@@ -96,6 +120,49 @@ def _proc_listener_uid(host: str, port: int, paths: tuple = _PROC_TCP) -> int | 
     return None
 
 
+def _urllib_fetch(url: str, headers: dict, timeout: float, max_bytes: int) -> tuple[int, bytes]:
+    """GET bytes, no redirects (as `_urllib_transport`), read no further
+    than `max_bytes`."""
+    request = urllib.request.Request(url, method="GET", headers=headers)
+    try:
+        with _OPENER.open(request, timeout=timeout) as response:
+            body = response.read(max_bytes + 1)
+    except urllib.error.HTTPError as e:
+        return e.code, b""
+    if len(body) > max_bytes:
+        raise MessagingError("the voice note is too large to fetch")
+    return response.status, body
+
+
+FETCH: Callable[[str, dict, float, int], tuple[int, bytes]] = _urllib_fetch
+
+
+class _Voice(Protocol):
+    def available(self) -> bool: ...
+    def note(self, data: bytes, container: str) -> Future: ...
+
+
+class _BoxVoice:
+    """The box's transcriber, imported when first asked: server.transcribe
+    is cheap to import, but `python -m server.messaging setup` needs none of
+    it."""
+
+    def available(self) -> bool:
+        from server.transcribe import transcriber
+
+        return transcriber.available()
+
+    def note(self, data: bytes, container: str) -> Future:
+        from server.transcribe import transcriber
+
+        return transcriber.note(data, container)
+
+
+VOICE: _Voice = _BoxVoice()
+_NOTES: dict[str, Future] = {}
+_NOTES_LOCK = threading.Lock()
+
+
 # Who is listening on the Beeper port. While the Beeper Server is down, any
 # user on the box can bind 127.0.0.1:23373, and the token would go to them;
 # so setup pins the uid that answered, and every request checks it first.
@@ -126,13 +193,17 @@ def _get(path: str, params: dict | None = None) -> list[dict]:
     return _request(*_config(), path, params)
 
 
+def _check_listener(base: str, listener_uid: int) -> None:
+    parts = urlsplit(base)
+    if LISTENER_UID(parts.hostname or "", parts.port or 80) != listener_uid:
+        raise MessagingError("the Beeper Server isn't the one listening on its port (it may be down)")
+
+
 def _request(base: str, token: str, listener_uid: int, path: str, params: dict | None) -> list[dict]:
     """GET one read path; its `items`, each a dict, or a MessagingError."""
     if not _READ_PATHS.fullmatch(path):
         raise MessagingError(f"not a read endpoint: {path}")
-    parts = urlsplit(base)
-    if LISTENER_UID(parts.hostname or "", parts.port or 80) != listener_uid:
-        raise MessagingError("the Beeper Server isn't the one listening on its port (it may be down)")
+    _check_listener(base, listener_uid)
     url = base.rstrip("/") + path + (f"?{urlencode(params)}" if params else "")
     try:
         status, body = TRANSPORT("GET", url, {"Authorization": f"Bearer {token}"}, TIMEOUT_SECONDS)
@@ -148,6 +219,160 @@ def _request(base: str, token: str, listener_uid: int, path: str, params: dict |
     if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
         raise MessagingError("the Beeper Server's answer wasn't the expected shape")
     return items
+
+
+def _fetch_asset(asset_url: str) -> bytes:
+    """One voice note's audio, over the loopback API: `GET /v1/assets/serve`,
+    the only way to Beeper's files that keeps them on its side of the user
+    boundary (POST /v1/assets/download answers with a path on its disk).
+    Only Beeper's own media URLs, taken from its message answer."""
+    if not isinstance(asset_url, str) or not _ASSET_URL.fullmatch(asset_url):
+        raise MessagingError("not a Beeper media URL")
+    base, token, listener_uid = _config()
+    _check_listener(base, listener_uid)
+    url = base.rstrip("/") + "/v1/assets/serve?" + urlencode({"url": asset_url})
+    try:
+        status, body = FETCH(url, {"Authorization": f"Bearer {token}"}, TIMEOUT_SECONDS, VOICE_MAX_BYTES)
+    except (OSError, http.client.HTTPException) as e:
+        raise MessagingError(f"couldn't reach the Beeper Server ({type(e).__name__})") from None
+    if status != 200:
+        raise MessagingError(f"the Beeper Server answered {status} for a voice note")
+    return body
+
+
+def _voice_attachment(message: dict) -> dict | None:
+    for a in message.get("attachments") or []:
+        if isinstance(a, dict) and (
+            a.get("isVoiceNote") is True or (message.get("type") == "VOICE" and a.get("type") == "audio")
+        ):
+            return a
+    return None
+
+
+def _asset_url(attachment: dict) -> str | None:
+    for key in ("id", "srcURL"):
+        value = attachment.get(key)
+        if isinstance(value, str) and _ASSET_URL.fullmatch(value):
+            return value
+    return None
+
+
+def _seconds(attachment: dict) -> float | None:
+    value = attachment.get("duration")
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0 else None
+
+
+def _failed(reason: str) -> Future:
+    future: Future = Future()
+    future.set_exception(MessagingError(reason))
+    return future
+
+
+def _start_note(attachment: dict, deadline: float) -> Future | str | None:
+    """Begin hearing a voice note: its Future (shared with any other call
+    asking for it), a reason it isn't heard, or None for one to show as it
+    is (no model, no media URL, Beeper unreachable: tried again next time).
+    Past `deadline` nothing new is downloaded: a call's budget covers the
+    fetching too, so a slow Beeper can't push it past the relay's timeout."""
+    from server.transcribe import NOTE_MAX_SECONDS
+
+    url = _asset_url(attachment)
+    if url is None or not VOICE.available():
+        return None
+    seconds, size = _seconds(attachment), attachment.get("fileSize")
+    if (seconds is not None and seconds > NOTE_MAX_SECONDS) or (
+        isinstance(size, (int, float)) and size > VOICE_MAX_BYTES
+    ):
+        return "too long to transcribe"
+    with _NOTES_LOCK:
+        if url in _NOTES:
+            return _NOTES[url]
+        if time.monotonic() >= deadline:
+            return "not transcribed yet: ask again in a minute"
+        # Claimed before the download, so a call in parallel waits on this
+        # one rather than fetching and hearing the note a second time.
+        note: Future = Future()
+        _NOTES[url] = note
+        while len(_NOTES) > MAX_NOTES_KEPT:
+            oldest = next((k for k, f in _NOTES.items() if f.done()), None)
+            if oldest is None:
+                break
+            del _NOTES[oldest]
+    try:
+        data = _fetch_asset(url)
+    except MessagingError as e:
+        _forget(url, note)
+        note.set_exception(e)
+        return None
+    # WhatsApp records Ogg/Opus. Anything else never reaches the decoder.
+    heard = VOICE.note(data, "ogg") if data.startswith(b"OggS") else _failed("not Ogg")
+    heard.add_done_callback(lambda f: _settle(url, note, f))
+    return note
+
+
+def _forget(url: str, note: Future) -> None:
+    with _NOTES_LOCK:
+        if _NOTES.get(url) is note:
+            del _NOTES[url]
+
+
+def _settle(url: str, note: Future, heard: Future) -> None:
+    """Pass a note's outcome on; logged once, here, not on every call that
+    shows it. A box that couldn't transcribe at all for a moment (503: the
+    model missing, the server stopping) is asked again next time."""
+    from server.transcribe import TranscribeError
+
+    error = heard.exception()
+    if error is None:
+        note.set_result(heard.result())
+        return
+    if isinstance(error, TranscribeError) and error.status == 503:
+        _forget(url, note)
+    if isinstance(error, (TranscribeError, MessagingError)):
+        logger.info("a voice note was not transcribed: %s", error)
+    else:
+        logger.warning("a voice note could not be transcribed", exc_info=error)
+    note.set_exception(error)
+
+
+def _clock(seconds: float | None) -> str:
+    if seconds is None:
+        return ""
+    whole = int(round(seconds))
+    return f", {whole // 60}:{whole % 60:02d}"
+
+
+def _hear(messages: list[dict]) -> dict[int, str]:
+    """Each voice note among `messages`, as the text to show for it, keyed
+    by id(message). All are started before any is waited for, and the wait
+    is one budget for the call."""
+    from server.transcribe import TranscribeError
+
+    deadline = time.monotonic() + VOICE_BUDGET_SECONDS
+    started = [(m, a, _start_note(a, deadline)) for m in messages if (a := _voice_attachment(m)) is not None]
+    shown: dict[int, str] = {}
+    for message, attachment, note in started:
+        label = f"[voice note{_clock(_seconds(attachment))}"
+        if note is None:
+            shown[id(message)] = label + "]"
+        elif isinstance(note, str):
+            shown[id(message)] = f"{label}, {note}]"
+        else:
+            try:
+                heard = note.result(timeout=max(0.0, deadline - time.monotonic()))
+            except FutureTimeout:
+                shown[id(message)] = f"{label}, still being transcribed: ask again in a minute]"
+            except TranscribeError as e:
+                reason = "too long to transcribe" if e.status == 413 else "couldn't be transcribed"
+                shown[id(message)] = f"{label}, {reason}]"
+            except Exception:  # noqa: BLE001 - a model crash or a bad file is one line, not the tool
+                shown[id(message)] = f"{label}, couldn't be transcribed]"
+            else:
+                if _seconds(attachment) is None:
+                    label = f"[voice note{_clock(heard.seconds)}"
+                text = _one_line(heard.text)
+                shown[id(message)] = f'{label}] "{text}"' if text else f"{label}, no words heard]"
+    return shown
 
 
 def _one_line(value: Any) -> str:
@@ -228,11 +453,15 @@ def _tool_list(args: dict) -> str:
     if network is not None and network not in NETWORKS:
         raise MessagingError(f"network must be one of {', '.join(NETWORKS)}")
     lines = [UNTRUSTED_NOTE]
-    for chat in _get("/v1/chats", {"limit": limit}):
-        if network is not None and _network(chat) != NETWORKS[network]:
-            continue
-        if args.get("unread_only") and not chat.get("unreadCount"):
-            continue
+    chats = [
+        chat for chat in _get("/v1/chats", {"limit": limit})
+        if (network is None or _network(chat) == NETWORKS[network])
+        and not (args.get("unread_only") and not chat.get("unreadCount"))
+    ]
+    unheard = _unread_voice_notes(chats)
+    shown = _hear([m for notes, _ in unheard.values() for m in notes])
+    for chat in chats:
+        notes, in_full = unheard.get(id(chat), ([], False))
         line = (f"- [{_one_line(chat.get('id'))}] {_network(chat)} | {_one_line(chat.get('title'))}"
                 f" | {_one_line(chat.get('type'))}")
         if isinstance(chat.get("unreadCount"), int) and chat["unreadCount"] > 0:
@@ -242,16 +471,54 @@ def _tool_list(args: dict) -> str:
         if link:
             lines.append(f"  open: {link}")
         preview = chat.get("preview")
+        preview_id = preview.get("id") if isinstance(preview, dict) else None
+        for note in notes:
+            if preview_id is None or note.get("id") != preview_id:
+                lines.append(f"  {_when(note)} {_describe(note, clip=not in_full, body=shown.get(id(note)))}")
         if isinstance(preview, dict):
-            lines.append(f"  {_describe(preview, clip=True)}")
+            heard = next((n for n in notes if preview_id is not None and n.get("id") == preview_id), None)
+            body = shown.get(id(heard)) if heard is not None else None
+            lines.append(f"  {_describe(preview, clip=not (in_full and body), body=body)}")
     return "\n".join(lines)
 
 
-def _describe(message: dict, clip: bool = False) -> str:
+def _unread_voice_notes(chats: list[dict]) -> dict[int, tuple[list[dict], bool]]:
+    """For a list call, the unread voice notes in each unread chat, oldest
+    first, and whether to show them whole. Whole only in a one-to-one chat
+    where the user has written in its recent messages: anyone can message
+    them, and a check-in runs unattended, so a stranger's or a group's note
+    gets the same snippet as any text (Mike, 2026-12-17: people ramble, and
+    the opening alone often says nothing). Fetches nothing on a box that
+    can't transcribe."""
+    if not VOICE.available():
+        return {}
+    found: dict[int, tuple[list[dict], bool]] = {}
+    for chat in [c for c in chats if isinstance(c.get("unreadCount"), int) and c["unreadCount"] > 0][:MAX_VOICE_CHATS]:
+        chat_id = chat.get("id")
+        if not isinstance(chat_id, str) or not _CHAT_ID.fullmatch(chat_id):
+            continue
+        try:
+            messages = _get(f"/v1/chats/{quote(chat_id, safe='')}/messages")
+        except MessagingError:
+            continue
+        notes = sorted(
+            (m for m in messages if m.get("isUnread") is True and _voice_attachment(m) is not None), key=_order
+        )
+        if notes:
+            written = any(m.get("isSender") is True for m in messages)
+            found[id(chat)] = (notes, chat.get("type") == "single" and written)
+    return found
+
+
+def _describe(message: dict, clip: bool = False, body: str | None = None) -> str:
     """`who: text`. Clipped to a snippet in the list view; whole when a chat
-    is read, which asks first."""
+    is read, which asks first. `body` stands in for the text: a voice note,
+    heard."""
     who = "you" if message.get("isSender") is True else (_one_line(message.get("senderName")) or "?")
-    text = _one_line(message.get("text"))
+    text = body if body is not None else _one_line(message.get("text"))
+    voice = _voice_attachment(message) if not text else None
+    if voice is not None:
+        text = f"[voice note{_clock(_seconds(voice))}]"
     kind = _one_line(message.get("type")) or "TEXT"
     if not text and kind != "TEXT":
         text = f"[{kind.lower()}]"
@@ -267,8 +534,9 @@ def _tool_read(args: dict) -> str:
     limit = _limit(args, DEFAULT_MESSAGES, MAX_MESSAGES)
     items = _get(f"/v1/chats/{quote(chat, safe='')}/messages")
     newest = sorted(items, key=_order)[-limit:]
+    shown = _hear(newest)
     zone = ZONE()
-    return "\n".join([UNTRUSTED_NOTE] + [f"- {_when(m, zone)} {_describe(m)}" for m in newest])
+    return "\n".join([UNTRUSTED_NOTE] + [f"- {_when(m, zone)} {_describe(m, body=shown.get(id(m)))}" for m in newest])
 
 
 def _tool_search(args: dict) -> str:

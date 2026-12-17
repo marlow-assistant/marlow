@@ -5,12 +5,14 @@ from __future__ import annotations
 
 import json
 import sys
+from concurrent.futures import Future
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
 from server import messaging
+from server.transcribe import HeardNote
 
 
 def _user(uid: str, name: str, *, phone: str | None = None, self_: bool = False) -> dict:
@@ -54,6 +56,9 @@ class FakeBeeper:
     def __init__(self) -> None:
         self.requests: list[tuple[str, str, dict]] = []
         self.status = 200
+        # Other chats' messages, by %-quoted id; audio by asset URL.
+        self.messages: dict[str, list] = {}
+        self.assets: dict[str, bytes] = {}
 
     def __call__(self, method: str, url: str, headers: dict, timeout: float) -> tuple[int, Any]:
         self.requests.append((method, url, headers))
@@ -64,7 +69,52 @@ class FakeBeeper:
             return 200, {"items": CHATS, "hasMore": False}
         if path == "/v1/chats/%21wa1%3Alocal-whatsapp.localhost/messages":
             return 200, {"items": MESSAGES, "hasMore": False}
+        quoted = path.removeprefix("/v1/chats/").removesuffix("/messages")
+        if quoted in self.messages:
+            return 200, {"items": self.messages[quoted], "hasMore": False}
         raise AssertionError(f"unexpected {method} {path}")
+
+    def fetch(self, url: str, headers: dict, timeout: float, max_bytes: int) -> tuple[int, bytes]:
+        self.requests.append(("GET", url, headers))
+        if self.status != 200:
+            return self.status, b""
+        assert urlsplit(url).path == "/v1/assets/serve", url
+        asset = _query(url)["url"][0]
+        return (200, self.assets[asset]) if asset in self.assets else (404, b"")
+
+
+class FakeVoice:
+    """Stands in for the box's transcriber: hears Ogg bytes as the text
+    after the `OggS` magic. `hold` keeps every note pending."""
+
+    def __init__(self, *, available: bool = True, hold: bool = False):
+        self._available = available
+        self.hold = hold
+        self.heard: list[bytes] = []
+        self.pending: list[tuple[Future, str]] = []
+
+    def available(self) -> bool:
+        return self._available
+
+    def note(self, data: bytes, container: str) -> Future:
+        assert container == "ogg"
+        self.heard.append(data)
+        future: Future = Future()
+        text = data.removeprefix(b"OggS").decode()
+        if self.hold:
+            self.pending.append((future, text))
+        elif text == "!fail":
+            future.set_exception(RuntimeError("model crashed"))
+        else:
+            future.set_result(HeardNote(text=text, seconds=self.seconds))
+        return future
+
+    # How long every note it hears turns out to be.
+    seconds = 134.0
+
+    def finish(self) -> None:
+        for future, text in self.pending:
+            future.set_result(HeardNote(text=text, seconds=self.seconds))
 
 
 Any = object
@@ -81,6 +131,10 @@ def beeper(tmp_path, monkeypatch) -> FakeBeeper:
     config.write_text(json.dumps({"url": "http://127.0.0.1:23373", "token": "tok-secret", "listener_uid": BEEPER_UID}))
     monkeypatch.setattr(messaging, "config_path", lambda: config, raising=False)
     monkeypatch.setattr(messaging, "LISTENER_UID", lambda host, port: BEEPER_UID, raising=False)
+    monkeypatch.setattr(messaging, "FETCH", fake.fetch, raising=False)
+    # No speech model unless a test says so; and no note heard in another test.
+    monkeypatch.setattr(messaging, "VOICE", FakeVoice(available=False), raising=False)
+    monkeypatch.setattr(messaging, "_NOTES", {}, raising=False)
     return fake
 
 
@@ -549,3 +603,302 @@ def test_a_broken_response_is_an_error_not_a_crash(beeper, monkeypatch) -> None:
     monkeypatch.setattr(messaging, "TRANSPORT", cut_short)
     text, is_error = messaging.call("chats_list", {})
     assert is_error and "Beeper" in text
+
+
+
+# --- voice notes (docs/tasks/voice-note-transcription.md) --------------------------
+
+VOICE_URL = "mxc://local-whatsapp.localhost/AbCdEf123_-x"
+FRIEND = "!wa2:local-whatsapp.localhost"
+FRIEND_Q = "%21wa2%3Alocal-whatsapp.localhost"
+GROUP = "!wa3:local-whatsapp.localhost"
+GROUP_Q = "%21wa3%3Alocal-whatsapp.localhost"
+
+
+def _voice(i: int, sender: str, *, url: str = VOICE_URL, unread: bool = True, seconds: float = 134,
+           src: str | None = None, **attachment) -> dict:
+    a = {"id": url, "type": "audio", "isVoiceNote": True, "duration": seconds,
+         "mimeType": "audio/ogg; codecs=opus", "fileSize": 40_000, **attachment}
+    if src is not None:
+        a["srcURL"] = src
+    return {**_msg(i, sender, "", kind="VOICE"), "attachments": [a], "isUnread": unread}
+
+
+def _with_voice(monkeypatch, beeper, *, mine_in_chat: bool = True, chat_type: str = "single",
+                hold: bool = False, available: bool = True, **voice) -> FakeVoice:
+    """One unread chat whose last message is a voice note."""
+    note = _voice(30, "Friend", **voice)
+    chat = {"id": FRIEND, "network": "WhatsApp", "title": "Friend", "type": chat_type, "unreadCount": 1,
+            "participants": {"items": []}, "preview": note}
+    monkeypatch.setattr(sys.modules[__name__], "CHATS", [chat])
+    history = [_msg(28, "Me", "see you then", mine=True)] if mine_in_chat else [_msg(28, "Friend", "hello")]
+    beeper.messages[FRIEND_Q] = [note, *history]
+    fake = FakeVoice(available=available, hold=hold)
+    monkeypatch.setattr(messaging, "VOICE", fake)
+    return fake
+
+
+def _serves(beeper) -> list[str]:
+    return [_query(u)["url"][0] for _, u, _ in beeper.requests if urlsplit(u).path == "/v1/assets/serve"]
+
+
+def test_reading_a_chat_shows_a_voice_note_as_its_words(beeper, monkeypatch) -> None:
+    voice = _with_voice(monkeypatch, beeper)
+    beeper.assets[VOICE_URL] = b"OggS" + b"can you pick up the kids " * 40
+    text, is_error = messaging.call("chats_read", {"chat": FRIEND})
+    assert not is_error, text
+    line = next(l for l in text.splitlines() if "Friend:" in l)
+    assert '[voice note, 2:14] "can you pick up the kids' in line
+    assert line.rstrip('"').endswith("kids")  # whole, not clipped: reading asks first
+    assert _serves(beeper) == [VOICE_URL] and len(voice.heard) == 1
+    assert all(m == "GET" for m, _, _ in beeper.requests)
+
+
+def test_a_check_in_hears_a_voice_note_from_someone_they_write_to_in_full(beeper, monkeypatch) -> None:
+    _with_voice(monkeypatch, beeper)
+    long = "so I was thinking about the weekend " * 20
+    beeper.assets[VOICE_URL] = b"OggS" + long.encode()
+    text, is_error = messaging.call("chats_list", {"unread_only": True})
+    assert not is_error, text
+    assert long.strip() in text
+
+
+@pytest.mark.parametrize("mine_in_chat, chat_type", [(False, "single"), (True, "group")])
+def test_a_voice_note_from_anyone_else_shows_only_its_start(beeper, monkeypatch, mine_in_chat, chat_type) -> None:
+    """Anyone can message them, and a check-in runs unattended: a stranger's
+    or a group's voice note gets the same snippet as a text message."""
+    _with_voice(monkeypatch, beeper, mine_in_chat=mine_in_chat, chat_type=chat_type)
+    beeper.assets[VOICE_URL] = b"OggS" + b"word " * 300
+    text, _ = messaging.call("chats_list", {"unread_only": True})
+    line = next(l for l in text.splitlines() if "[voice note" in l)
+    assert len(line) < messaging.SNIPPET_CHARS + 20 and line.endswith("…")
+
+
+def test_an_earlier_unread_voice_note_is_listed_too(beeper, monkeypatch) -> None:
+    """The list shows a chat's last message; a voice note followed by a text
+    would otherwise never be seen."""
+    _with_voice(monkeypatch, beeper)
+    earlier = _voice(25, "Friend", url="mxc://local-whatsapp.localhost/Earlier1")
+    old = _voice(20, "Friend", url="mxc://local-whatsapp.localhost/Heard1", unread=False)
+    beeper.messages[FRIEND_Q] += [earlier, old]
+    beeper.assets[VOICE_URL] = b"OggSthe latest"
+    beeper.assets["mxc://local-whatsapp.localhost/Earlier1"] = b"OggSthe earlier one"
+    text, _ = messaging.call("chats_list", {})
+    assert "the latest" in text and "the earlier one" in text
+    assert "mxc://local-whatsapp.localhost/Heard1" not in _serves(beeper)
+    assert text.count("the latest") == 1
+
+
+def test_a_note_is_fetched_and_heard_once(beeper, monkeypatch) -> None:
+    voice = _with_voice(monkeypatch, beeper)
+    beeper.assets[VOICE_URL] = b"OggShello"
+    messaging.call("chats_list", {})
+    text, _ = messaging.call("chats_read", {"chat": FRIEND})
+    assert '"hello"' in text
+    assert _serves(beeper) == [VOICE_URL] and len(voice.heard) == 1
+
+
+def test_a_note_still_being_heard_says_so_and_is_ready_next_time(beeper, monkeypatch) -> None:
+    voice = _with_voice(monkeypatch, beeper, hold=True)
+    monkeypatch.setattr(messaging, "VOICE_BUDGET_SECONDS", 0.05)
+    beeper.assets[VOICE_URL] = b"OggSworth the wait"
+    text, is_error = messaging.call("chats_list", {})
+    assert not is_error and "still being transcribed" in text
+    voice.finish()
+    text, _ = messaging.call("chats_list", {})
+    assert '"worth the wait"' in text and len(voice.heard) == 1
+
+
+def test_without_the_speech_model_a_voice_note_is_named_with_its_length(beeper, monkeypatch) -> None:
+    voice = _with_voice(monkeypatch, beeper, available=False)
+    text, _ = messaging.call("chats_read", {"chat": FRIEND})
+    assert "Friend: [voice note, 2:14]" in text
+    assert _serves(beeper) == [] and voice.heard == []
+    # And the list fetches no chat's messages for it.
+    beeper.requests.clear()
+    messaging.call("chats_list", {})
+    assert [urlsplit(u).path for _, u, _ in beeper.requests] == ["/v1/chats"]
+
+
+def test_a_note_too_long_to_hear_is_not_fetched(beeper, monkeypatch) -> None:
+    _with_voice(monkeypatch, beeper, seconds=20 * 60)
+    text, _ = messaging.call("chats_read", {"chat": FRIEND})
+    assert "[voice note, 20:00, too long to transcribe]" in text
+    assert _serves(beeper) == []
+
+
+def test_a_failed_or_unreadable_note_says_so(beeper, monkeypatch) -> None:
+    voice = _with_voice(monkeypatch, beeper)
+    beeper.assets[VOICE_URL] = b"OggS!fail"
+    text, is_error = messaging.call("chats_read", {"chat": FRIEND})
+    assert not is_error and "couldn't be transcribed" in text
+    # Not Ogg: never handed to the decoder.
+    monkeypatch.setattr(messaging, "_NOTES", {})
+    beeper.assets[VOICE_URL] = b"\x00\x00\x00\x18ftypM4A "
+    voice.heard.clear()
+    text, _ = messaging.call("chats_read", {"chat": FRIEND})
+    assert "couldn't be transcribed" in text and voice.heard == []
+
+
+@pytest.mark.parametrize("url", [
+    "file:///var/lib/beeper-l/index.db",
+    "https://example.com/a.ogg",
+    "localmxc://../../var/lib/beeper-l/x",
+    "mxc://server/a/../../b",
+    "mxc://server/a?url=file:///etc/passwd",
+    "mxc://server/a b",
+    "",
+])
+def test_only_beepers_own_media_urls_are_fetched(beeper, monkeypatch, url) -> None:
+    """The serve endpoint also reads file:// paths as the Beeper user, its
+    database and token store included; only mxc media ever goes to it."""
+    _with_voice(monkeypatch, beeper, url=url, src=url)
+    text, is_error = messaging.call("chats_read", {"chat": FRIEND})
+    assert not is_error and "[voice note, 2:14]" in text
+    assert _serves(beeper) == []
+    with pytest.raises(messaging.MessagingError):
+        messaging._fetch_asset(url)
+
+
+def test_a_whatsapp_note_as_beeper_gives_it_is_heard(beeper, monkeypatch) -> None:
+    """The shape of a real one (L's box, 2026-12-17): a localmxc URL whose
+    server name has an underscore, a file:// srcURL, and no duration, so
+    the length shown is the decoded audio's."""
+    url = "localmxc://local-whatsapp_ab12cd34/AbC-dEf_123"
+    voice = _with_voice(monkeypatch, beeper, url=url, src="file:///var/lib/beeper-l/media/x.ogg", seconds=None)
+    for m in beeper.messages[FRIEND_Q]:
+        for a in m.get("attachments", []):
+            a.pop("duration", None)
+    voice.seconds = 75.4
+    beeper.assets[url] = b"OggSon my way"
+    text, _ = messaging.call("chats_read", {"chat": FRIEND})
+    assert '[voice note, 1:15] "on my way"' in text
+    assert _serves(beeper) == [url]
+
+
+def test_the_media_url_may_be_the_attachments_src(beeper, monkeypatch) -> None:
+    _with_voice(monkeypatch, beeper, url="some-opaque-id", src="localmxc://local-whatsapp/Media42")
+    beeper.assets["localmxc://local-whatsapp/Media42"] = b"OggShi"
+    text, _ = messaging.call("chats_read", {"chat": FRIEND})
+    assert '"hi"' in text
+
+
+def test_audio_is_fetched_with_the_same_guards_as_every_request(beeper, monkeypatch) -> None:
+    monkeypatch.setattr(messaging, "LISTENER_UID", lambda host, port: 2002)
+    with pytest.raises(messaging.MessagingError):
+        messaging._fetch_asset(VOICE_URL)
+    assert beeper.requests == []
+
+
+def test_the_audio_transport_stops_at_its_cap_and_never_follows_a_redirect() -> None:
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    seen: list[str] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):  # noqa: N802
+            seen.append(self.path)
+            if "redirect" in self.path:
+                self.send_response(302)
+                self.send_header("Location", "/stolen")
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"x" * 5000)
+
+        def log_message(self, *a):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_port}"
+    try:
+        assert messaging._urllib_fetch(base + "/ok", {}, 5, 10_000) == (200, b"x" * 5000)
+        with pytest.raises(messaging.MessagingError):
+            messaging._urllib_fetch(base + "/ok", {}, 5, 1000)
+        assert messaging._urllib_fetch(base + "/redirect", {"Authorization": "Bearer t"}, 5, 1000)[0] == 302
+    finally:
+        server.shutdown()
+    assert "/stolen" not in seen
+
+
+def test_the_relay_waits_longer_than_a_check_in_waits_for_voice_notes() -> None:
+    from server import chats_mcp
+    assert chats_mcp.TIMEOUT_SECONDS > messaging.VOICE_BUDGET_SECONDS + 2 * messaging.TIMEOUT_SECONDS
+
+
+def test_downloads_stop_when_the_calls_budget_is_spent(beeper, monkeypatch) -> None:
+    """Fetching counts against the wait too, so a slow Beeper can't push a
+    call past the relay's timeout."""
+    import time as _time
+    _with_voice(monkeypatch, beeper)
+    second = "mxc://local-whatsapp.localhost/Second1"
+    beeper.messages[FRIEND_Q].insert(0, _voice(31, "Friend", url=second))
+    beeper.assets[VOICE_URL] = b"OggSfirst"
+    beeper.assets[second] = b"OggSsecond"
+    slow = beeper.fetch
+
+    def fetch(*a):
+        _time.sleep(0.1)
+        return slow(*a)
+
+    monkeypatch.setattr(messaging, "FETCH", fetch)
+    monkeypatch.setattr(messaging, "VOICE_BUDGET_SECONDS", 0.05)
+    text, is_error = messaging.call("chats_read", {"chat": FRIEND})
+    assert not is_error and len(_serves(beeper)) == 1
+    assert "not transcribed yet" in text
+
+
+def test_a_note_another_call_is_fetching_is_not_fetched_twice(beeper, monkeypatch) -> None:
+    import threading as _threading
+    voice = _with_voice(monkeypatch, beeper)
+    beeper.assets[VOICE_URL] = b"OggSonce"
+    gate = _threading.Event()
+    real = beeper.fetch
+
+    def fetch(*a):
+        gate.wait(2)
+        return real(*a)
+
+    monkeypatch.setattr(messaging, "FETCH", fetch)
+    results: list[str] = []
+    t = _threading.Thread(target=lambda: results.append(messaging.call("chats_read", {"chat": FRIEND})[0]))
+    t.start()
+    _time_wait = __import__("time").sleep
+    _time_wait(0.05)
+    second = _threading.Thread(target=lambda: results.append(messaging.call("chats_read", {"chat": FRIEND})[0]))
+    second.start()
+    _time_wait(0.05)
+    gate.set()
+    t.join(5)
+    second.join(5)
+    assert len(_serves(beeper)) == 1 and len(voice.heard) == 1
+    assert all('"once"' in r for r in results)
+
+
+def test_a_box_that_could_not_transcribe_for_a_moment_tries_again(beeper, monkeypatch) -> None:
+    from server.transcribe import TranscribeError
+    voice = _with_voice(monkeypatch, beeper)
+    beeper.assets[VOICE_URL] = b"OggSsecond time lucky"
+    real = voice.note
+
+    def once_unavailable(data, container):
+        voice.note = real
+        f: Future = Future()
+        f.set_exception(TranscribeError(503, "speech recognition model is missing"))
+        return f
+
+    voice.note = once_unavailable
+    text, _ = messaging.call("chats_read", {"chat": FRIEND})
+    assert "couldn't be transcribed" in text
+    text, _ = messaging.call("chats_read", {"chat": FRIEND})
+    assert '"second time lucky"' in text
+
+
+def test_a_heard_voice_note_preview_is_named_as_one(beeper, monkeypatch) -> None:
+    _with_voice(monkeypatch, beeper)
+    beeper.messages[FRIEND_Q][0]["isUnread"] = False
+    text, _ = messaging.call("chats_list", {})
+    assert "Friend: [voice note, 2:14]" in text and "[voice]" not in text

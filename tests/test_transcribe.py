@@ -447,3 +447,163 @@ def test_the_deploy_speed_check_times_the_real_model():
 
     seconds = bench(Path(REAL_MODEL).expanduser())
     assert 0 < seconds < 30
+
+
+# --- voice notes: one long recording, cut into pieces ------------------------------
+# (docs/tasks/voice-note-transcription.md)
+
+def test_cuts_fall_at_the_quietest_window_before_each_piece_runs_out():
+    # 0.5 s windows: loud speech, with quiet windows at 9.0 s and 21.0 s.
+    energies = [1.0] * 60
+    energies[18] = 0.01  # 9.0 s
+    energies[42] = 0.02  # 21.0 s
+    cuts = transcribe.cut_points(energies, window_seconds=0.5, most_seconds=12.0, look_back_seconds=6.0)
+    assert cuts == [18, 42]
+
+
+def test_with_no_quiet_window_a_piece_is_cut_at_its_longest():
+    cuts = transcribe.cut_points([1.0] * 50, window_seconds=0.5, most_seconds=10.0, look_back_seconds=4.0)
+    assert cuts == [20, 40]
+    # Every piece, the last included, is at most `most_seconds`.
+    bounds = [0, *cuts, 50]
+    assert all((b - a) * 0.5 <= 10.0 for a, b in zip(bounds, bounds[1:]))
+
+
+def test_a_recording_that_fits_in_one_piece_is_not_cut():
+    assert transcribe.cut_points([1.0] * 20, window_seconds=0.5, most_seconds=10.0, look_back_seconds=4.0) == []
+
+
+class NoteEngine(FakeEngine):
+    """Decodes `b"<seconds>|<w1 w2 ...>"` and splits it into pieces of whole
+    words, a word a second."""
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        self.limits: list[float] = []
+        self.pieces = 0
+
+    def decode(self, data: bytes, container: str, max_seconds: float = transcribe.MAX_SEGMENT_SECONDS) -> Audio:
+        self.limits.append(max_seconds)
+        audio = super().decode(data, container)
+        transcribe.check_length(audio.seconds, max_seconds)
+        return audio
+
+    def split(self, audio: Audio, most_seconds: float) -> list[Audio]:
+        words = audio.samples.split()
+        step = int(most_seconds)
+        pieces = [Audio(samples=" ".join(words[i:i + step]), seconds=float(len(words[i:i + step])))
+                  for i in range(0, len(words), step)]
+        self.pieces += len(pieces)
+        return pieces
+
+
+def _words(n: int) -> str:
+    return " ".join(f"w{i}" for i in range(n))
+
+
+def test_a_voice_note_is_decoded_whole_then_heard_a_piece_at_a_time(tmp_path):
+    fake = NoteEngine()
+    t = Transcriber(engine=fake, used_marker_path=tmp_path / "stt_has_been_used")
+    heard = t.note(f"130|{_words(130)}".encode(), "ogg").result(timeout=5)
+    assert heard.text == _words(130)
+    # Its length, from the audio: Beeper gives no duration for a WhatsApp note.
+    assert heard.seconds == 130
+    assert fake.limits == [transcribe.NOTE_MAX_SECONDS]
+    assert fake.pieces == 6  # 25 s pieces
+    assert fake.most_at_once == 1
+    t.shutdown()
+
+
+def test_a_voice_note_over_the_cap_is_refused(tmp_path):
+    t = Transcriber(engine=NoteEngine(), used_marker_path=tmp_path / "m")
+    too_long = transcribe.NOTE_MAX_SECONDS + 1
+    with pytest.raises(TranscribeError) as e:
+        t.note(f"{too_long}|x".encode(), "ogg").result(timeout=5)
+    assert e.value.status == 413
+    t.shutdown()
+
+
+def test_a_box_without_the_model_refuses_a_note_without_decoding(tmp_path):
+    fake = NoteEngine(available=False)
+    t = Transcriber(engine=fake, used_marker_path=tmp_path / "m")
+    with pytest.raises(TranscribeError) as e:
+        t.note(b"5|hi", "ogg").result(timeout=5)
+    assert e.value.status == 503 and fake.decoded == []
+
+
+def test_a_piece_that_fails_fails_the_note(tmp_path):
+    class Breaks(NoteEngine):
+        def recognize(self, audio):
+            if "w30" in audio.samples:
+                raise RuntimeError("model crashed")
+            return super().recognize(audio)
+
+    t = Transcriber(engine=Breaks(), used_marker_path=tmp_path / "m")
+    with pytest.raises(RuntimeError):
+        t.note(f"60|{_words(60)}".encode(), "ogg").result(timeout=5)
+    t.shutdown()
+
+
+def test_a_dictation_segment_gets_in_between_a_notes_pieces(tmp_path):
+    """A long note is many jobs on the one worker, not one, so someone
+    dictating waits for a piece, not for the whole note."""
+    fake = NoteEngine(delay=0.05)
+    t = Transcriber(engine=fake, used_marker_path=tmp_path / "m")
+    heard: list[str] = []
+    real = fake.recognize
+    fake.recognize = lambda audio: heard.append(audio.samples.split()[0]) or real(audio)
+
+    async def run():
+        note = t.note(f"250|{_words(250)}".encode(), "ogg")
+        await asyncio.sleep(0.08)  # the note is under way
+        await t.segment(token="tok", utterance_id="utt-00000001", seq=0, final=True,
+                        data=b"1|dictated", container="matroska")
+        return await asyncio.wrap_future(note)
+
+    assert asyncio.run(run()).text == _words(250)
+    assert heard.index("dictated") < len(heard) - 1
+    assert fake.most_at_once == 1
+    t.shutdown()
+
+
+@needs_pyav
+def test_a_long_ogg_note_decodes_and_splits_into_pieces_under_the_cap(tmp_path):
+    engine = ParakeetEngine(tmp_path, 1)
+    audio = engine.decode(_opus(70.0, container="ogg"), "ogg", max_seconds=transcribe.NOTE_MAX_SECONDS)
+    assert abs(audio.seconds - 70.0) < 0.2
+    pieces = engine.split(audio, transcribe.NOTE_PIECE_SECONDS)
+    assert len(pieces) >= 3
+    assert all(p.seconds <= transcribe.NOTE_PIECE_SECONDS for p in pieces)
+    assert abs(sum(p.seconds for p in pieces) - audio.seconds) < 0.01
+
+
+def test_voice_notes_are_heard_one_after_another_not_decoded_all_at_once(tmp_path):
+    """Each decoded note is held whole until its pieces are heard, so a
+    second note's decode waits for the first note to finish."""
+    events: list[str] = []
+
+    class Logs(NoteEngine):
+        def decode(self, data, container, max_seconds=transcribe.MAX_SEGMENT_SECONDS):
+            events.append("decode " + data.decode().split("|")[1].split()[0])
+            return super().decode(data, container, max_seconds)
+
+        def recognize(self, audio):
+            events.append("hear " + audio.samples.split()[0])
+            return super().recognize(audio)
+
+    t = Transcriber(engine=Logs(), used_marker_path=tmp_path / "m")
+    first = t.note(b"60|a1 " + b"x " * 59, "ogg")
+    second = t.note(b"60|b1 " + b"y " * 59, "ogg")
+    assert first.result(timeout=5).text.startswith("a1") and second.result(timeout=5).text.startswith("b1")
+    assert events.index("decode b1") > max(i for i, e in enumerate(events) if e.startswith("hear a1") or e == "hear x")
+    t.shutdown()
+
+
+def test_a_failed_note_does_not_stop_the_next(tmp_path):
+    t = Transcriber(engine=NoteEngine(), used_marker_path=tmp_path / "m")
+    bad = t.note(b"bad|x", "ogg")
+    good = t.note(b"3|fine words here", "ogg")
+    with pytest.raises(TranscribeError):
+        bad.result(timeout=5)
+    assert good.result(timeout=5).text == "fine words here"
+    t.shutdown()

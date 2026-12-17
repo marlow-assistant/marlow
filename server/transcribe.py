@@ -43,10 +43,10 @@ import os
 import re
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Callable, Protocol
 
 from server.log import get_logger
 
@@ -71,6 +71,15 @@ MAX_SEGMENTS = 256
 UTTERANCE_TTL_SECONDS = 600.0
 MAX_UTTERANCES = 32
 
+# Voice notes from chats (docs/tasks/voice-note-transcription.md): decoded
+# whole, then cut into pieces the recognizer takes one at a time, each at the
+# quietest moment in the last few seconds before it would run over, so a cut
+# rarely lands inside a word. 15 minutes of 16 kHz float samples is ~58 MB.
+NOTE_MAX_SECONDS = 15 * 60.0
+NOTE_PIECE_SECONDS = 25.0
+NOTE_LOOK_BACK_SECONDS = 8.0
+NOTE_WINDOW_SECONDS = 0.1
+
 UTTERANCE_ID_RE = re.compile(r"[A-Za-z0-9-]{8,64}")
 
 # Containers the decoder is allowed to open. PyAV would otherwise probe the
@@ -89,11 +98,35 @@ class TranscribeError(Exception):
         self.detail = detail
 
 
-def check_length(seconds: float) -> None:
+def check_length(seconds: float, most: float = MAX_SEGMENT_SECONDS) -> None:
     """The one place the segment cap is enforced: the engine calls it while
-    decoding, to stop early, and the transcriber after, for any engine."""
-    if seconds > MAX_SEGMENT_SECONDS:
-        raise TranscribeError(413, f"segment is over {MAX_SEGMENT_SECONDS:.0f} seconds")
+    decoding, to stop early, and the transcriber after, for any engine. A
+    voice note is decoded under its own, longer cap and heard in pieces
+    under this one."""
+    if seconds > most:
+        raise TranscribeError(413, f"audio is over {most:.0f} seconds")
+
+
+def cut_points(
+    energies: list[float], *, window_seconds: float, most_seconds: float, look_back_seconds: float
+) -> list[int]:
+    """Where to cut a recording, as indexes into its windows' loudness, so
+    that no piece is longer than `most_seconds`: each cut is the quietest
+    window in the `look_back_seconds` before the piece would run over (the
+    latest one, on a tie)."""
+    most = max(1, int(most_seconds / window_seconds))
+    look = max(1, int(look_back_seconds / window_seconds))
+    cuts: list[int] = []
+    start = 0
+    while len(energies) - start > most:
+        last = start + most
+        cut = last
+        for i in range(last, max(start + 1, last - look) - 1, -1):
+            if energies[i] < energies[cut]:
+                cut = i
+        cuts.append(cut)
+        start = cut
+    return cuts
 
 
 @dataclass(frozen=True)
@@ -105,14 +138,27 @@ class Audio:
     seconds: float
 
 
+@dataclass(frozen=True)
+class HeardNote:
+    """A voice note's words, and its length as decoded: Beeper gives no
+    duration for a WhatsApp note (L's box, 2026-12-17)."""
+
+    text: str
+    seconds: float
+
+
 class SpeechEngine(Protocol):
     def available(self) -> bool:
         """Cheap: can this box transcribe at all? Never loads the model."""
 
-    def decode(self, data: bytes, container: str) -> Audio:
+    def decode(self, data: bytes, container: str, max_seconds: float = MAX_SEGMENT_SECONDS) -> Audio:
         """Compressed upload to 16 kHz mono. Raises TranscribeError 400 for
-        audio it can't read, 413 for a segment over MAX_SEGMENT_SECONDS
-        (stopping as soon as it knows, rather than decoding the rest)."""
+        audio it can't read, 413 for audio over `max_seconds` (stopping as
+        soon as it knows, rather than decoding the rest)."""
+
+    def split(self, audio: Audio, most_seconds: float) -> list[Audio]:
+        """Decoded audio in pieces of at most `most_seconds`, cut at quiet
+        moments (`cut_points`). Cheap; runs on the worker with the decode."""
 
     def recognize(self, audio: Audio) -> str:
         """Decoded speech to text. Loads the model on first use."""
@@ -150,7 +196,7 @@ class ParakeetEngine:
         )
         return self._available
 
-    def decode(self, data: bytes, container: str) -> Audio:
+    def decode(self, data: bytes, container: str, max_seconds: float = MAX_SEGMENT_SECONDS) -> Audio:
         import av
         import numpy as np
 
@@ -174,7 +220,7 @@ class ParakeetEngine:
                         pcm = out.to_ndarray().reshape(-1)
                         chunks.append(pcm)
                         total += len(pcm)
-                        check_length(total / SAMPLE_RATE)
+                        check_length(total / SAMPLE_RATE, max_seconds)
 
                 # Chrome's MediaRecorder writes no duration and no cues; PyAV
                 # decodes the packets as a stream, which needs neither.
@@ -187,6 +233,20 @@ class ParakeetEngine:
             raise TranscribeError(400, "the audio could not be decoded") from e
         samples = np.concatenate(chunks).astype(np.float32) if chunks else np.zeros(0, dtype=np.float32)
         return Audio(samples=samples, seconds=len(samples) / SAMPLE_RATE)
+
+    def split(self, audio: Audio, most_seconds: float) -> list[Audio]:
+        import numpy as np
+
+        per = max(1, int(NOTE_WINDOW_SECONDS * SAMPLE_RATE))
+        samples = audio.samples
+        whole = len(samples) // per
+        energies = np.sqrt(np.mean(np.square(samples[: whole * per].reshape(whole, per)), axis=1)) if whole else []
+        cuts = cut_points(
+            [float(e) for e in energies], window_seconds=per / SAMPLE_RATE,
+            most_seconds=most_seconds, look_back_seconds=NOTE_LOOK_BACK_SECONDS,
+        )
+        bounds = [0, *(c * per for c in cuts), len(samples)]
+        return [Audio(samples=samples[a:b], seconds=(b - a) / SAMPLE_RATE) for a, b in zip(bounds, bounds[1:]) if b > a]
 
     def load(self) -> None:
         self._load()
@@ -286,6 +346,9 @@ class Transcriber:
         self._executor: ThreadPoolExecutor | None = None
         self._turn: tuple[asyncio.AbstractEventLoop, asyncio.Lock] | None = None
         self._utterances: dict[str, _Utterance] = {}
+        # The last voice note asked for: the next starts when it ends.
+        self._note_tail: Future | None = None
+        self._note_lock = threading.Lock()
 
     @property
     def engine(self) -> SpeechEngine:
@@ -417,6 +480,73 @@ class Transcriber:
         audio = engine.decode(data, container)
         check_length(audio.seconds)
         return engine.recognize(audio), time.monotonic() - started
+
+    def note(self, data: bytes, container: str) -> Future:
+        """A voice note from a chat, to a HeardNote: a Future, safe to ask for from
+        any thread. Decoding (with the cut) is one job on the worker and each
+        piece another, queued as the one before finishes, so a dictation
+        segment waits for at most one piece, never a whole note. Notes go
+        one after another: a decoded note is held whole until its last piece
+        is heard, so ten queued at once would otherwise be ten in memory,
+        and none done until all were decoded. A note carries on if whoever
+        asked stops waiting."""
+        outer: Future = Future()
+        engine = self.engine
+        if not engine.available():
+            outer.set_exception(TranscribeError(503, "speech recognition is not set up on this box"))
+            return outer
+        texts: list[str] = []
+        started = time.monotonic()
+
+        def fail(e: BaseException) -> None:
+            if not outer.done():
+                outer.set_exception(e)
+
+        def then(job: Callable[[], Any], next_step: Callable[[Any], None]) -> None:
+            try:
+                future = self._worker().submit(job)
+            except RuntimeError:  # the server is stopping
+                fail(TranscribeError(503, "the server is stopping"))
+                return
+
+            def done(f: Future) -> None:
+                try:
+                    value = f.result()
+                except BaseException as e:  # noqa: BLE001 - a cancelled job too
+                    fail(e)
+                    return
+                try:
+                    next_step(value)
+                except Exception as e:  # noqa: BLE001
+                    fail(e)
+
+            future.add_done_callback(done)
+
+        def hear(pieces: list[Audio], i: int) -> None:
+            if i == len(pieces):
+                self._mark_used()
+                logger.info("transcribed a voice note: %d piece(s) in %.1fs", len(pieces), time.monotonic() - started)
+                outer.set_result(HeardNote(" ".join(t for t in texts if t), sum(p.seconds for p in pieces)))
+                return
+
+            def piece() -> str:
+                check_length(pieces[i].seconds)
+                return engine.recognize(pieces[i]).strip()
+
+            then(piece, lambda text: (texts.append(text), hear(pieces, i + 1)))
+
+        def decode() -> list[Audio]:
+            audio = engine.decode(data, container, NOTE_MAX_SECONDS)
+            check_length(audio.seconds, NOTE_MAX_SECONDS)
+            return engine.split(audio, NOTE_PIECE_SECONDS)
+
+        with self._note_lock:
+            before, self._note_tail = self._note_tail, outer
+        if before is None:
+            then(decode, lambda pieces: hear(pieces, 0))
+        else:
+            before.add_done_callback(lambda _: then(decode, lambda pieces: hear(pieces, 0)))
+        return outer
 
     @staticmethod
     def _result(state: _Utterance, seq: int, final: bool) -> SegmentResult:

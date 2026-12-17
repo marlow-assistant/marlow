@@ -267,10 +267,12 @@ def _failed(reason: str) -> Future:
     return future
 
 
-def _start_note(attachment: dict) -> Future | str | None:
-    """Begin hearing a voice note: its Future (shared with any earlier call),
-    a reason it won't be heard, or None for one to show as it is (no model,
-    no media URL, Beeper unreachable: worth trying again next time)."""
+def _start_note(attachment: dict, deadline: float) -> Future | str | None:
+    """Begin hearing a voice note: its Future (shared with any other call
+    asking for it), a reason it isn't heard, or None for one to show as it
+    is (no model, no media URL, Beeper unreachable: tried again next time).
+    Past `deadline` nothing new is downloaded: a call's budget covers the
+    fetching too, so a slow Beeper can't push it past the relay's timeout."""
     from server.transcribe import NOTE_MAX_SECONDS
 
     url = _asset_url(attachment)
@@ -284,20 +286,52 @@ def _start_note(attachment: dict) -> Future | str | None:
     with _NOTES_LOCK:
         if url in _NOTES:
             return _NOTES[url]
-    try:
-        data = _fetch_asset(url)
-    except MessagingError:
-        return None
-    # WhatsApp records Ogg/Opus. Anything else never reaches the decoder.
-    future = VOICE.note(data, "ogg") if data.startswith(b"OggS") else _failed("not Ogg")
-    with _NOTES_LOCK:
-        future = _NOTES.setdefault(url, future)
+        if time.monotonic() >= deadline:
+            return "not transcribed yet: ask again in a minute"
+        # Claimed before the download, so a call in parallel waits on this
+        # one rather than fetching and hearing the note a second time.
+        note: Future = Future()
+        _NOTES[url] = note
         while len(_NOTES) > MAX_NOTES_KEPT:
             oldest = next((k for k, f in _NOTES.items() if f.done()), None)
             if oldest is None:
                 break
             del _NOTES[oldest]
-    return future
+    try:
+        data = _fetch_asset(url)
+    except MessagingError as e:
+        _forget(url, note)
+        note.set_exception(e)
+        return None
+    # WhatsApp records Ogg/Opus. Anything else never reaches the decoder.
+    heard = VOICE.note(data, "ogg") if data.startswith(b"OggS") else _failed("not Ogg")
+    heard.add_done_callback(lambda f: _settle(url, note, f))
+    return note
+
+
+def _forget(url: str, note: Future) -> None:
+    with _NOTES_LOCK:
+        if _NOTES.get(url) is note:
+            del _NOTES[url]
+
+
+def _settle(url: str, note: Future, heard: Future) -> None:
+    """Pass a note's outcome on; logged once, here, not on every call that
+    shows it. A box that couldn't transcribe at all for a moment (503: the
+    model missing, the server stopping) is asked again next time."""
+    from server.transcribe import TranscribeError
+
+    error = heard.exception()
+    if error is None:
+        note.set_result(heard.result())
+        return
+    if isinstance(error, TranscribeError) and error.status == 503:
+        _forget(url, note)
+    if isinstance(error, (TranscribeError, MessagingError)):
+        logger.info("a voice note was not transcribed: %s", error)
+    else:
+        logger.warning("a voice note could not be transcribed", exc_info=error)
+    note.set_exception(error)
 
 
 def _clock(seconds: float | None) -> str:
@@ -313,8 +347,8 @@ def _hear(messages: list[dict]) -> dict[int, str]:
     is one budget for the call."""
     from server.transcribe import TranscribeError
 
-    started = [(m, a, _start_note(a)) for m in messages if (a := _voice_attachment(m)) is not None]
     deadline = time.monotonic() + VOICE_BUDGET_SECONDS
+    started = [(m, a, _start_note(a, deadline)) for m in messages if (a := _voice_attachment(m)) is not None]
     shown: dict[int, str] = {}
     for message, attachment, note in started:
         label = f"[voice note{_clock(_seconds(attachment))}"
@@ -331,7 +365,6 @@ def _hear(messages: list[dict]) -> dict[int, str]:
                 reason = "too long to transcribe" if e.status == 413 else "couldn't be transcribed"
                 shown[id(message)] = f"{label}, {reason}]"
             except Exception:  # noqa: BLE001 - a model crash or a bad file is one line, not the tool
-                logger.warning("a voice note could not be transcribed", exc_info=True)
                 shown[id(message)] = f"{label}, couldn't be transcribed]"
             else:
                 shown[id(message)] = f'{label}] "{_one_line(text)}"' if text.strip() else f"{label}, no words heard]"
@@ -479,6 +512,9 @@ def _describe(message: dict, clip: bool = False, body: str | None = None) -> str
     heard."""
     who = "you" if message.get("isSender") is True else (_one_line(message.get("senderName")) or "?")
     text = body if body is not None else _one_line(message.get("text"))
+    voice = _voice_attachment(message) if not text else None
+    if voice is not None:
+        text = f"[voice note{_clock(_seconds(voice))}]"
     kind = _one_line(message.get("type")) or "TEXT"
     if not text and kind != "TEXT":
         text = f"[{kind.lower()}]"

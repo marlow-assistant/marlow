@@ -807,3 +807,78 @@ def test_the_audio_transport_stops_at_its_cap_and_never_follows_a_redirect() -> 
 def test_the_relay_waits_longer_than_a_check_in_waits_for_voice_notes() -> None:
     from server import chats_mcp
     assert chats_mcp.TIMEOUT_SECONDS > messaging.VOICE_BUDGET_SECONDS + 2 * messaging.TIMEOUT_SECONDS
+
+
+def test_downloads_stop_when_the_calls_budget_is_spent(beeper, monkeypatch) -> None:
+    """Fetching counts against the wait too, so a slow Beeper can't push a
+    call past the relay's timeout."""
+    import time as _time
+    _with_voice(monkeypatch, beeper)
+    second = "mxc://local-whatsapp.localhost/Second1"
+    beeper.messages[FRIEND_Q].insert(0, _voice(31, "Friend", url=second))
+    beeper.assets[VOICE_URL] = b"OggSfirst"
+    beeper.assets[second] = b"OggSsecond"
+    slow = beeper.fetch
+
+    def fetch(*a):
+        _time.sleep(0.1)
+        return slow(*a)
+
+    monkeypatch.setattr(messaging, "FETCH", fetch)
+    monkeypatch.setattr(messaging, "VOICE_BUDGET_SECONDS", 0.05)
+    text, is_error = messaging.call("chats_read", {"chat": FRIEND})
+    assert not is_error and len(_serves(beeper)) == 1
+    assert "not transcribed yet" in text
+
+
+def test_a_note_another_call_is_fetching_is_not_fetched_twice(beeper, monkeypatch) -> None:
+    import threading as _threading
+    voice = _with_voice(monkeypatch, beeper)
+    beeper.assets[VOICE_URL] = b"OggSonce"
+    gate = _threading.Event()
+    real = beeper.fetch
+
+    def fetch(*a):
+        gate.wait(2)
+        return real(*a)
+
+    monkeypatch.setattr(messaging, "FETCH", fetch)
+    results: list[str] = []
+    t = _threading.Thread(target=lambda: results.append(messaging.call("chats_read", {"chat": FRIEND})[0]))
+    t.start()
+    _time_wait = __import__("time").sleep
+    _time_wait(0.05)
+    second = _threading.Thread(target=lambda: results.append(messaging.call("chats_read", {"chat": FRIEND})[0]))
+    second.start()
+    _time_wait(0.05)
+    gate.set()
+    t.join(5)
+    second.join(5)
+    assert len(_serves(beeper)) == 1 and len(voice.heard) == 1
+    assert all('"once"' in r for r in results)
+
+
+def test_a_box_that_could_not_transcribe_for_a_moment_tries_again(beeper, monkeypatch) -> None:
+    from server.transcribe import TranscribeError
+    voice = _with_voice(monkeypatch, beeper)
+    beeper.assets[VOICE_URL] = b"OggSsecond time lucky"
+    real = voice.note
+
+    def once_unavailable(data, container):
+        voice.note = real
+        f: Future = Future()
+        f.set_exception(TranscribeError(503, "speech recognition model is missing"))
+        return f
+
+    voice.note = once_unavailable
+    text, _ = messaging.call("chats_read", {"chat": FRIEND})
+    assert "couldn't be transcribed" in text
+    text, _ = messaging.call("chats_read", {"chat": FRIEND})
+    assert '"second time lucky"' in text
+
+
+def test_a_heard_voice_note_preview_is_named_as_one(beeper, monkeypatch) -> None:
+    _with_voice(monkeypatch, beeper)
+    beeper.messages[FRIEND_Q][0]["isUnread"] = False
+    text, _ = messaging.call("chats_list", {})
+    assert "Friend: [voice note, 2:14]" in text and "[voice]" not in text

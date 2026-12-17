@@ -337,6 +337,9 @@ class Transcriber:
         self._executor: ThreadPoolExecutor | None = None
         self._turn: tuple[asyncio.AbstractEventLoop, asyncio.Lock] | None = None
         self._utterances: dict[str, _Utterance] = {}
+        # The last voice note asked for: the next starts when it ends.
+        self._note_tail: Future | None = None
+        self._note_lock = threading.Lock()
 
     @property
     def engine(self) -> SpeechEngine:
@@ -473,8 +476,11 @@ class Transcriber:
         """A voice note from a chat, to text: a Future, safe to ask for from
         any thread. Decoding (with the cut) is one job on the worker and each
         piece another, queued as the one before finishes, so a dictation
-        segment waits for at most one piece, never a whole note. The note
-        carries on if whoever asked stops waiting."""
+        segment waits for at most one piece, never a whole note. Notes go
+        one after another: a decoded note is held whole until its last piece
+        is heard, so ten queued at once would otherwise be ten in memory,
+        and none done until all were decoded. A note carries on if whoever
+        asked stops waiting."""
         outer: Future = Future()
         engine = self.engine
         if not engine.available():
@@ -525,7 +531,12 @@ class Transcriber:
             check_length(audio.seconds, NOTE_MAX_SECONDS)
             return engine.split(audio, NOTE_PIECE_SECONDS)
 
-        then(decode, lambda pieces: hear(pieces, 0))
+        with self._note_lock:
+            before, self._note_tail = self._note_tail, outer
+        if before is None:
+            then(decode, lambda pieces: hear(pieces, 0))
+        else:
+            before.add_done_callback(lambda _: then(decode, lambda pieces: hear(pieces, 0)))
         return outer
 
     @staticmethod

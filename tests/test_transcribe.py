@@ -573,3 +573,35 @@ def test_a_long_ogg_note_decodes_and_splits_into_pieces_under_the_cap(tmp_path):
     assert len(pieces) >= 3
     assert all(p.seconds <= transcribe.NOTE_PIECE_SECONDS for p in pieces)
     assert abs(sum(p.seconds for p in pieces) - audio.seconds) < 0.01
+
+
+def test_voice_notes_are_heard_one_after_another_not_decoded_all_at_once(tmp_path):
+    """Each decoded note is held whole until its pieces are heard, so a
+    second note's decode waits for the first note to finish."""
+    events: list[str] = []
+
+    class Logs(NoteEngine):
+        def decode(self, data, container, max_seconds=transcribe.MAX_SEGMENT_SECONDS):
+            events.append("decode " + data.decode().split("|")[1].split()[0])
+            return super().decode(data, container, max_seconds)
+
+        def recognize(self, audio):
+            events.append("hear " + audio.samples.split()[0])
+            return super().recognize(audio)
+
+    t = Transcriber(engine=Logs(), used_marker_path=tmp_path / "m")
+    first = t.note(b"60|a1 " + b"x " * 59, "ogg")
+    second = t.note(b"60|b1 " + b"y " * 59, "ogg")
+    assert first.result(timeout=5).startswith("a1") and second.result(timeout=5).startswith("b1")
+    assert events.index("decode b1") > max(i for i, e in enumerate(events) if e.startswith("hear a1") or e == "hear x")
+    t.shutdown()
+
+
+def test_a_failed_note_does_not_stop_the_next(tmp_path):
+    t = Transcriber(engine=NoteEngine(), used_marker_path=tmp_path / "m")
+    bad = t.note(b"bad|x", "ogg")
+    good = t.note(b"3|fine words here", "ogg")
+    with pytest.raises(TranscribeError):
+        bad.result(timeout=5)
+    assert good.result(timeout=5) == "fine words here"
+    t.shutdown()

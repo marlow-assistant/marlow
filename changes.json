@@ -1,5 +1,5 @@
 {
-  "_readme": "What the user is told changed. Policy and format: docs/tasks/whats-new.md. Add an entry in the same PR as the change; ids only go up and are never reused. 5 is skipped (a retired device test entry): the next id is 41.",
+  "_readme": "What the user is told changed. Policy and format: docs/tasks/whats-new.md. Add an entry in the same PR as the change; ids only go up and are never reused. 5 is skipped (a retired device test entry): the next id is 42.",
   "entries": [
     {
       "id": 1,
@@ -273,6 +273,13 @@
       "part": "app",
       "category": "fix",
       "text": "In the web app on an iPhone, voice mode is now heard when the phone is set to silent. The microphone also turns on only when you tap to talk, and off once you've finished, so the phone's microphone light now means it's listening. After a tap, the button shows \"Starting the mic…\" until it's ready, so your first words aren't lost."
+    },
+    {
+      "id": 41,
+      "date": "2026-12-17",
+      "part": "server",
+      "category": "access",
+      "text": "Marlow can now read WhatsApp voice notes as text. They're transcribed here on your Marlow; the audio never leaves it. Check-ins include unread voice notes: in full from people you write to, just the start from anyone else."
     }
   ]
 }

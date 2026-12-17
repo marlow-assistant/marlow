@@ -22,8 +22,9 @@ from server.mcp_relay import tool  # noqa: E402
 
 SERVER_INFO = {"name": "chats", "version": "1"}
 ENDPOINT = "/internal/chats/tool"
-# One local HTTP call per tool, with messaging.py's own 20 s timeout.
-TIMEOUT_SECONDS = 30.0
+# One local HTTP call per tool. It may wait for Beeper twice (messaging.py's
+# 20 s each) and for voice notes being transcribed (its VOICE_BUDGET_SECONDS).
+TIMEOUT_SECONDS = 90.0
 
 _LIMIT = {"type": "integer", "minimum": 1}
 
@@ -32,7 +33,9 @@ TOOLS: list[dict] = [
         "chats_list",
         "Recent WhatsApp and Messenger chats, most recent first: network, "
         "title, unread count, the last message, and for a one-to-one WhatsApp "
-        "chat a link that opens it in WhatsApp. Read-only: you cannot send; a "
+        "chat a link that opens it in WhatsApp. Unread voice notes are listed "
+        "as their words, transcribed on this box: whole in a one-to-one chat "
+        "they write in, the start otherwise. Read-only: you cannot send; a "
         "reply goes from their own phone, so offer the link.",
         {
             "unread_only": {"type": "boolean", "description": "Only chats with unread messages."},
@@ -43,7 +46,8 @@ TOOLS: list[dict] = [
     ),
     tool(
         "chats_read",
-        "The recent messages in one chat, oldest first.",
+        "The recent messages in one chat, oldest first; voice notes as their "
+        "words, transcribed on this box.",
         {
             "chat": {"type": "string", "description": "A chat id from chats_list, like !abc:server."},
             "limit": {**_LIMIT, "maximum": 100, "description": "How many messages (default 30)."},

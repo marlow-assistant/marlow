@@ -1,7 +1,8 @@
 # Voice notes from chats, as text
 
-**Status:** designed 2026-12-17; waiting on Mike's pick between on demand
-and proactive (below), and on one shape probe on the box. *not started*
+**Status:** built on a branch 2026-12-17, proactive in check-ins (Mike's
+pick); not yet run against a real voice note. Waits on the shape probe and
+a box test. *in progress*
 
 ## Why
 
@@ -42,7 +43,7 @@ answers without a token, and from Beeper's published docs and SDK.
   made in the app and its scope is unknown. A read-only token would be a
   second guard on the send side, worth a separate look.
 
-**Unverified until the probe runs:** that a real WhatsApp voice note has
+**Unverified until the probe runs** (built to the spec meanwhile): that a real WhatsApp voice note has
 `isVoiceNote`, which of `id` or `srcURL` is the `mxc://` one, that `serve`
 returns Ogg/Opus (`OggS`), whether `transcription` is filled and by what
 engine, and that `fileSize`/`duration` are present. The probe is a
@@ -75,63 +76,64 @@ WhatsApp notes are Ogg/Opus, which `ParakeetEngine.decode` already accepts
   English-shaped nonsense. Unknown how many of L's are. If many, Parakeet
   v3 (25 European languages) is the swap, a model change for all boxes.
 
-## Where the text surfaces: the choice
+## Where the text surfaces (Mike, 2026-12-17: proactive)
 
-### (a) On demand, in `chats_read` (recommended)
+In the check-ins, like mail: Marlow has been good at picking out what
+matters there, and voice notes should get the same treatment. So
+`chats_list`, which scheduled turns call, transcribes unread voice notes.
 
-When Marlow reads a chat, which asks L each time, each voice note in the
-returned window is shown transcribed:
-`- Tue 16 Dec 18:02 a friend: [voice note, 2:14] "…the text…"`. "What did she
-say in that voice note?" works; nothing happens unasked.
+- **Which notes.** For each unread chat (up to 10), its recent messages
+  are fetched and every unread voice note is listed under the chat, not
+  only the last message, which a following text would hide.
+- **Whole or the start: a trust filter.** Anyone can message L, and a
+  check-in runs unattended and fetches web pages unasked (the 2026-12-11
+  split in `marlow-for-l.md`). A 200-character clip is no trust fix, and
+  people ramble, so the opening alone often says nothing (Mike). The
+  filter is the sender instead: a note is shown whole in a **one-to-one
+  chat where L has written** among its recent messages, and only its start
+  in a group or a chat she never writes in. `chats_read`, which asks
+  first, always shows it all.
+- **Waiting.** A tool call waits up to 40 s (`VOICE_BUDGET_SECONDS`) for
+  its notes; one not done by then is shown as still being transcribed and
+  finishes in the background, so the next check-in, or a "what did she
+  say?", has it. The relay's timeout went from 30 to 90 s to cover that
+  plus two Beeper round trips.
+- **Once each.** Heard notes are kept in memory by media URL, failures too,
+  so a later check-in neither downloads nor transcribes again. A restart
+  forgets them; the next check-in pays once more.
+- **Privacy.** Audio never leaves the box. The text goes into the turn, so
+  to Anthropic like any message text, including in unattended turns, which
+  until now saw only 200-character snippets. That is the change L should
+  be told about (`changes.json`, `access`).
+- **Cost.** Every unread voice note from anyone is transcribed, whether
+  she cares or not: ten 2-minute notes is ~85 s of one core, once.
 
-- **Privacy:** the transcript reaches the model only in a turn L started
-  and approved, the same as the chat's text messages today. Audio never
-  leaves the box.
-- **Latency:** the relay's 30 s timeout (`chats_mcp.TIMEOUT_SECONDS`) and
-  messaging's 20 s won't fit a 10-minute note (~40 s plus the download).
-  Either raise both for `chats_read`, or transcribe up to ~3 minutes of
-  audio per call and mark the rest "[voice note, 6:40, transcribing; ask
-  again shortly]" while it finishes in the background. The second keeps a
-  turn from hanging; recommended.
-- **Small:** one tool, no new state beyond the memory cache.
+## Built (2026-12-17, branch, not on a box)
 
-### (b) Proactively, in the check-in and morning brief
+- `transcribe.Transcriber.note`: decode whole (cap 15 minutes), cut at
+  quiet moments into ≤ 25 s pieces (`cut_points`), each piece its own job
+  on the one worker, chained as each finishes.
+- `messaging._fetch_asset`: `GET /v1/assets/serve`, only for URLs matching
+  Beeper's media shape (`mxc://` or `localmxc://`, no dots in the path),
+  the same listener-uid pin and no redirects, read to at most 10 MB. Only
+  bytes starting `OggS` reach the decoder.
+- Shown as `[voice note, 2:14] "…"`, or with a reason: too long, still
+  being transcribed, couldn't be transcribed. A box without the speech
+  model shows `[voice note, 2:14]` and fetches nothing extra.
+- Messenger's voice clips are most likely not Ogg; they'd show "couldn't be
+  transcribed". Unchecked; only WhatsApp is promised.
 
-`chats_list unread_only`, which scheduled turns call, shows each unread
-voice note's start: "a 2-minute voice note from a friend: 'can you pick up…'".
+## To check on the box
 
-- **Privacy and injection:** scheduled turns deliberately never read
-  whole chats (the 2026-12-11 split in `marlow-for-l.md`: anyone can
-  message her, and scheduled turns fetch web pages unasked). A transcript
-  is a long message from anyone, so (b) must clip it to the same 200
-  characters as any snippet. A one-line gist ("mostly about X") needs the
-  model to read the whole transcript, which is exactly a whole message in
-  an unattended turn; that breaks the split, so (b) gives the opening, not
-  a summary.
-- **Cost:** every unread voice note from anyone is transcribed, whether
-  she cares or not, on the schedule's clock. Ten 2-minute notes is ~85 s
-  of CPU per check-in, once each with the cache.
-- **Only the last message.** `chats_list` previews one message per chat;
-  a voice note followed by a text is never seen. Covering that means
-  reading each unread chat's messages: more calls, more audio.
+1. The shape probe first (above): confirms the field names this is built
+   on (`isVoiceNote`, `isUnread`, which field holds the `mxc://` URL) and
+   that the bytes are Ogg. If a name differs, the feature quietly shows
+   `[voice note]` as before; nothing breaks.
+2. Deploy the branch to Mike's box; on L's instance ask "any new voice
+   notes?" and "what did the voice note from … say?". Then let a check-in
+   run with an unread note in a chat she writes in, and one in a group.
+3. Look for the log line "transcribed a voice note: N piece(s) in Xs" and
+   how long a long note took.
 
-(a) can be built first and (b) added on top: the fetch, split and cache are
-shared; (b) is the list-side call plus the clip.
-
-## Build notes (once a direction is picked)
-
-- `messaging._READ_PATHS` gains `/v1/assets/serve`, GET only, and its `url`
-  must match `^(mxc|localmxc)://[A-Za-z0-9._~/-]+$`. A binary transport
-  beside the JSON one, same uid pin, no redirects, read with a byte cap.
-- The tool runs in `messaging.call` from `/internal/chats/tool`; the
-  transcription goes through `server/transcribe.py`'s worker, not a new
-  thread, so the box-wide one-at-a-time rule holds.
-- A box without the speech model shows `[voice note, 2:14]` as today, plus
-  the duration.
-- Tests: the scheme check refuses `file://` and a model-supplied URL; the
-  split cuts ≤ 25 s at the quietest point; the cap refuses an oversized
-  body; the cache; the not-installed path. A fake engine, as now.
-- `identity/CLAUDE.md`: Marlow can read voice notes as text, English only,
-  and says when one was too long or in progress.
-- `changes.json`: server part, "voice notes in WhatsApp read as text".
-- `/security-review`: the Beeper boundary (the `file://` hole above).
+Open: English only (Parakeet v3 if many notes aren't), and whether
+Beeper's own `transcription` field is filled (the probe says).

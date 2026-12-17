@@ -1,8 +1,9 @@
 # Voice notes from chats, as text
 
 **Status:** built on a branch 2026-12-17, proactive in check-ins (Mike's
-pick); the probe on a real note passed. Waits on
-a box test. *in progress*
+pick); on L's instance 2026-12-17 a real note read through `chats_read`
+(1 piece, 1.3 s). The check-in path (`chats_list`, unasked) is not yet
+seen on the box. *in progress*
 
 ## Why
 
@@ -128,9 +129,9 @@ matters there, and voice notes should get the same treatment. So
 ## To check on the box
 
 1. Done: the shape probe (above).
-2. Deploy the branch to Mike's box; on L's instance ask "any new voice
-   notes?" and "what did the voice note from … say?". Then let a check-in
-   run with an unread note in a chat she writes in, and one in a group.
+2. Done for `chats_read` (2026-12-17). Still to see: a check-in run with
+   an unread note in a chat she writes in (whole), one in a group (the
+   start), and a note over ~10 minutes (pieces, time, the 90 s relay).
 3. Look for the log line "transcribed a voice note: N piece(s) in Xs" and
    how long a long note took.
 

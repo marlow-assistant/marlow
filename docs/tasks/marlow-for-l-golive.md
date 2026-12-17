@@ -2,13 +2,14 @@
 
 **Status:** written 2026-12-11 for a supervised go-live with L present.
 On 2026-12-12 her phone was paired and onboarded, and WhatsApp was set up.
-On 2026-12-16 the Beeper token and push were both still working. **Mail and
-calendar remain.** The plan now: Mike prepares everything he can alone
-("Tonight"), then spends about 5 minutes with L in person on her main Google
-account. Everything after that is over FaceTime from Canada; the box is on
-Tailscale, so nothing needs the same room. The design and the reasons are in
-`marlow-for-l.md`. Delete this file once L is live and its findings are
-folded back.
+On 2026-12-16 the Beeper token and push were both still working. On
+2026-12-17 Mike set up the Google project and saved its client on the box.
+**Mail and calendar remain.** Next comes a short session in person on her
+main Google account: Google's security settings are done with Mike beside
+her, not by text. Everything after that is over FaceTime from Canada; the
+box is on Tailscale, so nothing else needs the same room. The design and the
+reasons are in `marlow-for-l.md`. Delete this file once L is live and its
+findings are folded back.
 
 ## For the session guiding this
 
@@ -123,16 +124,27 @@ Worked in her app: "anything unread on WhatsApp?" (no approval) and "what
 did <someone> say?" (asked first). Not yet seen: whether a one-to-one chat
 comes with an `open:` link.
 
-## Tonight: Mike alone
+## Done, 2026-12-17: the Google project (Mike alone)
 
-**1. The Google project** (once; it serves every instance):
+One project serves every instance's calendar. As it went:
+
 - console.cloud.google.com: new project; APIs & Services, Library, enable
   **Google Calendar API**.
-- OAuth consent screen (Google Auth Platform): External; app name "Marlow",
-  Mike's email. Data access: add `https://www.googleapis.com/auth/calendar`.
-  Audience: **Publish app** (In production). Unverified is fine; Testing
-  would expire her sign-in every 7 days.
-- Clients: Create client, type **Desktop app**. Download the JSON.
+- Google Auth Platform, Branding: app name (the consent screen shows it: "Go
+  to <app name>"), Mike's email as support and developer contact. **Publish
+  stays greyed out until Branding also has a home page and a privacy policy
+  link**; the repo's GitHub page serves for both. No authorised domain was
+  needed.
+- Data access: `https://www.googleapis.com/auth/calendar`, listed as
+  sensitive.
+- Audience: External, then **Publish app** (In production). Testing would
+  expire her sign-in every 7 days. Once published, a banner says the app
+  requires verification. Ignore it and don't submit: unverified only means
+  the "Google hasn't verified this app" warning and a 100-user cap.
+- Clients: Create client, type **Desktop app**. Leave "Use this client for
+  an AI-powered agent" unticked: that is for clients using Google's own MCP
+  tools, and ours calls the Calendar API directly (`server/gcal.py`).
+  Download the JSON.
 
 **Mac:**
 
@@ -147,55 +159,54 @@ Box:
 sudo -iu l bash -c 'cd ~/marlow-server && ~/.venvs/marlow-server/bin/python -m server.gcal client ~/gclient.json && rm ~/gclient.json'
 ```
 
-It prints `Saved the Google sign-in client.` Then delete the JSON from
-Downloads.
+It printed `Saved the Google sign-in client.` The JSON was then deleted from
+Downloads, so no copy is left anywhere but the box's store.
 
-**2. Text L two things** (nothing secret):
-- Which Google accounts she wants Marlow to see. Her main one is the one to
-  do in person.
-- Whether 2-Step Verification is on for it: myaccount.google.com/security,
-  "How you sign in to Google". App passwords need it. If it's off, she can
-  turn it on herself beforehand (about 2 minutes, with her phone number).
-  Otherwise it eats the 5 minutes.
+## Before the session
 
-**3. Ask her to bring the sticky note with her new Gmail password.** Google
-asks for it again before showing app passwords, and on the calendar sign-in
-if Safari isn't signed in.
+- **She brings the sticky note** with her new Gmail password. Google asks
+  for it again before 2-Step Verification and app passwords, and on the
+  calendar sign-in if Safari isn't signed in.
+- **Just before you sit down**, open two terminals on the Mac, each
+  `ssh marlow`:
+  - Terminal 1: start `mail add` and type her address, leaving it waiting
+    at `App password (not shown):`.
 
-**4. Just before you sit down with her**, open two terminals on the Mac,
-each `ssh marlow`:
-- Terminal 1: start `mail add` and type her address, leaving it waiting at
-  `App password (not shown):`.
+    ```sh
+    sudo -iu l bash -c 'cd ~/marlow-server && ~/.venvs/marlow-server/bin/python -m server.mail add'
+    ```
 
-  ```sh
-  sudo -iu l bash -c 'cd ~/marlow-server && ~/.venvs/marlow-server/bin/python -m server.mail add'
-  ```
+  - Terminal 2: start `gcal add`. It prints a long link and waits at
+    `Address:`. Text her the link now; it doesn't expire until she uses it.
 
-- Terminal 2: start `gcal add`. It prints a long link and waits at
-  `Address:`. Text the link to her now; it doesn't expire until she uses it.
+    ```sh
+    sudo -iu l bash -c 'cd ~/marlow-server && ~/.venvs/marlow-server/bin/python -m server.gcal add'
+    ```
 
-  ```sh
-  sudo -iu l bash -c 'cd ~/marlow-server && ~/.venvs/marlow-server/bin/python -m server.gcal add'
-  ```
+## The session with L (5 to 10 minutes)
 
-## The 5 minutes with L
+In this order. If time runs out, calendar is the one to leave for FaceTime:
+it needs no security change, only a link and a copied address.
+
+**2-Step Verification, 0 to 3 minutes.** On her phone:
+myaccount.google.com/security, "How you sign in to Google". If 2-Step
+Verification is on, skip ahead. If off, turn it on together: the password
+from the sticky note, then her phone number and the code texted to it. App
+passwords need it.
 
 **Mail, about 2 minutes.** On her phone: myaccount.google.com/apppasswords.
-She enters the password from the sticky note if asked, names it "Marlow",
-and taps Create. It shows 16 letters once. At terminal 1 **she types them
-herself**; spaces don't matter. Expect `added a1: <address> (signed in
-fine)`. If the page says app passwords aren't available, 2-Step
-Verification is off: turn it on if there's time, or leave mail for FaceTime
-and do calendar.
+She enters the password if asked, names it "Marlow", and taps Create. It
+shows 16 letters once. At terminal 1 **she types them herself**; spaces
+don't matter. Expect `added a1: <address> (signed in fine)`.
 
 **Calendar, about 2 minutes.** She taps the link you texted. It should open
 in Safari, not the Marlow app. She picks her main account, sees "Google
-hasn't verified this app", taps Advanced, then Go to Marlow, then Allow. If
-there's a checkbox for calendar access, she ticks it. The page then fails to
-load (`127.0.0.1:8765`); that's expected. Easiest in person: she hands you
-the phone. Copy the whole address from Safari's address bar and AirDrop or
-message it to yourself, then paste it at terminal 2 within a few minutes.
-Expect `Saved c1: <address>.`
+hasn't verified this app", taps Advanced, then "Go to <app name>", then
+Allow. If there's a checkbox for calendar access, she ticks it. The page
+then fails to load (`127.0.0.1:8765`); that's expected. Easiest in person:
+she hands you the phone. Copy the whole address from Safari's address bar
+and AirDrop or message it to yourself, then paste it at terminal 2 within a
+few minutes. Expect `Saved c1: <address>.`
 
 **One try each, about 1 minute**, in her app: "what's come in today?" and
 "what's on this week?". Neither should ask for approval.

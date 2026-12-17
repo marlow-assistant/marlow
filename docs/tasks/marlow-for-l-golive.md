@@ -191,14 +191,9 @@ Workspace domain. Both took. What went wrong first, and the lessons:
   Workspace, Gmail, End user access, POP and IMAP access) were already on.
 - **Spaces in the app password don't matter**; it's 16 lower-case letters,
   no digits. Nothing echoes.
-- `mail add` reported every refusal as "may have been revoked", hiding
-  Google's reason. This shows it, on any machine, with nothing saved:
-
-  ```sh
-  python3 -c "import imaplib,getpass; m=imaplib.IMAP4_SSL('imap.gmail.com'); print(m.login(input('Address: '), ''.join(getpass.getpass('App password: ').split())))"
-  ```
-
-  `Invalid credentials` means the address and password don't match (wrong
+- **Google's reason for a refusal** is now in `mail add`'s error, in
+  quotes (on the day it guessed "revoked", and a one-off script showed the
+  reason). `Invalid credentials` means the address and password don't match (wrong
   account, wrong spelling, typo); a message about IMAP means it's off for
   that mailbox (on Workspace, the user's own Gmail setting, Forwarding and
   POP/IMAP, as well as the admin's).

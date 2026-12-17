@@ -331,6 +331,40 @@ def test_add_account_saves_nothing_when_the_login_fails(tmp_path, monkeypatch) -
     assert not path.exists()
 
 
+def _refused_with(reason: bytes):
+    class Refusing(FakeIMAP):
+        def login(self, user, password):
+            raise mail.imaplib.IMAP4.error(reason)  # imaplib raises the server's bytes
+    return Refusing
+
+
+def test_a_refused_sign_in_says_what_the_server_said(tmp_path, monkeypatch) -> None:
+    """Google's reason tells a wrong address or account apart from IMAP being
+    off. Without it, setup for a second user (2026-12-17) guessed "revoked"
+    for an app password made on her other account, and a one-off script
+    had to show what Google said."""
+    monkeypatch.setattr(mail, "IMAP_FACTORY", _refused_with(b"[AUTHENTICATIONFAILED] Invalid credentials (Failure)"))
+    monkeypatch.setattr(mail, "accounts_path", lambda: tmp_path / "m.json")
+    with pytest.raises(mail.MailError) as refused:
+        mail.add_account("owner@gmail.com", "abcdefghijklmnop")
+    message = str(refused.value)
+    assert '"[AUTHENTICATIONFAILED] Invalid credentials (Failure)"' in message
+    assert "b'" not in message
+    assert "the account it was made on" in message, "names the likeliest cause"
+
+
+def test_the_server_reason_is_one_short_printable_line(tmp_path, monkeypatch) -> None:
+    """A custom IMAP host is any server: its reason reaches the terminal and
+    the agent, so no control characters and no essay."""
+    monkeypatch.setattr(mail, "IMAP_FACTORY", _refused_with(b"NO \x1b[31mbad\x07\r\nnext " + b"x" * 2000))
+    monkeypatch.setattr(mail, "accounts_path", lambda: tmp_path / "m.json")
+    with pytest.raises(mail.MailError) as refused:
+        mail.add_account("owner@example.net", "pw", host="mail.example.net")
+    message = str(refused.value)
+    assert message.isprintable()
+    assert len(message) < 600
+
+
 def test_a_non_gmail_address_needs_a_host(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(mail, "accounts_path", lambda: tmp_path / "m.json")
     with pytest.raises(mail.MailError):

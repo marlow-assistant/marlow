@@ -19,9 +19,18 @@ as "no fields recognised" in the sync log, not as wrong numbers.
 """
 from __future__ import annotations
 
+import json
+import os
 import re
-from datetime import datetime, timezone
+import threading
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any
+
+from server.config import settings
+from server.log import get_logger
+
+logger = get_logger(__name__)
 
 LOCATION_DECIMALS = 1
 MAX_PLACE_CHARS = 80
@@ -263,3 +272,196 @@ def vo2max(raw: Any) -> dict[str, float]:
         if value is not None:
             values[generic["calendarDate"]] = value
     return values
+
+
+# --- the store ------------------------------------------------------------------
+
+KEEP_DAYS = 90
+
+# Day fields averaged into a month once the day is past KEEP_DAYS:
+# month key -> a path into the day record.
+_MONTH_AVERAGES = (
+    ("steps", ("steps",)),
+    ("resting_hr", ("resting_hr",)),
+    ("sleep_min", ("sleep", "asleep_min")),
+    ("hrv", ("hrv", "last_night_avg")),
+    ("stress", ("stress", "avg")),
+    ("body_battery_high", ("body_battery", "high")),
+)
+
+
+def _dig(record: dict, path: tuple[str, ...]) -> float | None:
+    value: Any = record
+    for key in path:
+        value = value.get(key) if isinstance(value, dict) else None
+    return _num(value)
+
+
+class Store:
+    """One user's Garmin data, in one JSON file under the data dir (hidden
+    from every turn, boundaries.SECRET_PATHS): `days` by local date,
+    `activities` by Garmin's id, `months` past the detail window, and the
+    sync's `state`. One lock: the sync loop, the tools and the clients'
+    delete all come through here."""
+
+    def __init__(self, path: Path | None = None) -> None:
+        self._path = path
+        self._lock = threading.RLock()
+
+    @property
+    def path(self) -> Path:
+        return self._path or settings.data_dir / "garmin.json"
+
+    def _read(self) -> dict:
+        try:
+            raw = json.loads(self.path.read_text())
+        except FileNotFoundError:
+            raw = {}
+        except ValueError:
+            logger.warning("garmin store is not valid JSON; starting empty")
+            raw = {}
+        if not isinstance(raw, dict):
+            raw = {}
+        for key in ("days", "activities", "months", "state"):
+            if not isinstance(raw.get(key), dict):
+                raw[key] = {}
+        return raw
+
+    def _write(self, data: dict) -> None:
+        path = self.path
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".tmp")
+        tmp.unlink(missing_ok=True)
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as f:
+            json.dump(data, f, separators=(",", ":"), sort_keys=True)
+        os.replace(tmp, path)
+
+    # --- days ---
+
+    def put_day(self, day: str, fields: dict) -> None:
+        if not fields:
+            return
+        with self._lock:
+            data = self._read()
+            data["days"].setdefault(day, {}).update(fields)
+            self._write(data)
+
+    def days(self, start: str, end: str) -> list[dict]:
+        with self._lock:
+            days = self._read()["days"]
+        return [{"date": d, **days[d]} for d in sorted(days) if start <= d <= end]
+
+    # --- activities ---
+
+    def has_activity(self, activity_id: int) -> bool:
+        with self._lock:
+            return str(activity_id) in self._read()["activities"]
+
+    def put_activity(self, record: dict) -> None:
+        with self._lock:
+            data = self._read()
+            data["activities"][str(record["id"])] = record
+            self._write(data)
+
+    def activities(self, start: str, end: str) -> list[dict]:
+        """Activities whose local start date is within [start, end]."""
+        with self._lock:
+            records = list(self._read()["activities"].values())
+        chosen = [a for a in records if start <= a.get("start", "")[:10] <= end]
+        return sorted(chosen, key=lambda a: a.get("start", ""))
+
+    # --- state ---
+
+    def state(self) -> dict:
+        with self._lock:
+            return dict(self._read()["state"])
+
+    def update_state(self, **changes: Any) -> None:
+        with self._lock:
+            data = self._read()
+            for key, value in changes.items():
+                if value is None:
+                    data["state"].pop(key, None)
+                else:
+                    data["state"][key] = value
+            self._write(data)
+
+    def counts(self) -> dict:
+        with self._lock:
+            data = self._read()
+        return {"days": len(data["days"]), "activities": len(data["activities"]), "months": len(data["months"])}
+
+    def wipe(self) -> None:
+        with self._lock:
+            self.path.unlink(missing_ok=True)
+
+    # --- retention ---
+
+    def fold(self, today: date) -> None:
+        """Fold detail older than KEEP_DAYS into monthly sums. Sums and counts,
+        not averages, are stored, so a month folded a day at a time ends up the
+        same as one folded at once."""
+        cutoff = (today - timedelta(days=KEEP_DAYS)).isoformat()
+        with self._lock:
+            data = self._read()
+            old_days = [d for d in data["days"] if d < cutoff]
+            old_runs = [k for k, a in data["activities"].items() if a.get("start", "")[:10] < cutoff]
+            if not old_days and not old_runs:
+                return
+            for day in old_days:
+                record = data["days"].pop(day)
+                month = data["months"].setdefault(day[:7], {"days": 0, "sums": {}, "workouts": {}})
+                month["days"] += 1
+                for key, path in _MONTH_AVERAGES:
+                    value = _dig(record, path)
+                    if value is not None:
+                        total = month["sums"].setdefault(key, [0.0, 0])
+                        total[0] += value
+                        total[1] += 1
+            for key in old_runs:
+                record = data["activities"].pop(key)
+                month = data["months"].setdefault(record["start"][:7], {"days": 0, "sums": {}, "workouts": {}})
+                kind = month["workouts"].setdefault(record.get("type", "unknown"), {"count": 0})
+                kind["count"] += 1
+                duration = _num(record.get("duration_s"))
+                distance = _num(record.get("distance_m"))
+                if duration:
+                    kind["duration_s"] = kind.get("duration_s", 0.0) + duration
+                if distance:
+                    kind["distance_m"] = kind.get("distance_m", 0.0) + distance
+                if duration and distance:
+                    kind["paced_s"] = kind.get("paced_s", 0.0) + duration
+                    kind["paced_m"] = kind.get("paced_m", 0.0) + distance
+                for field in ("avg_cadence_spm", "avg_step_m"):
+                    value = _num(record.get(field))
+                    if value is not None and duration:
+                        kind[field + "_x_s"] = kind.get(field + "_x_s", 0.0) + value * duration
+                        kind[field + "_s"] = kind.get(field + "_s", 0.0) + duration
+            self._write(data)
+
+    def months(self, start: str, end: str) -> list[dict]:
+        """Monthly summaries for months "YYYY-MM" within [start, end]."""
+        with self._lock:
+            months = self._read()["months"]
+        out = []
+        for key in sorted(months):
+            if not start <= key <= end:
+                continue
+            month = months[key]
+            avg = {name: int(round(total / count)) for name, (total, count) in month.get("sums", {}).items() if count}
+            workouts = {}
+            for kind, w in sorted(month.get("workouts", {}).items()):
+                summary: dict = {"count": w["count"]}
+                for field in ("duration_s", "distance_m"):
+                    if field in w:
+                        summary[field] = round(w[field], 1)
+                if w.get("paced_m"):
+                    summary["avg_pace_s_per_km"] = round(w["paced_s"] / (w["paced_m"] / 1000), 1)
+                if w.get("avg_cadence_spm_s"):
+                    summary["avg_cadence_spm"] = round(w["avg_cadence_spm_x_s"] / w["avg_cadence_spm_s"], 1)
+                if w.get("avg_step_m_s"):
+                    summary["avg_step_m"] = round(w["avg_step_m_x_s"] / w["avg_step_m_s"], 3)
+                workouts[kind] = summary
+            out.append({"month": key, "days": month.get("days", 0), "avg": avg, "workouts": workouts})
+        return out

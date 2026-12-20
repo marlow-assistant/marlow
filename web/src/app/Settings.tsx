@@ -17,6 +17,7 @@ import {
   GARMIN_TURN_OFF_BODY,
   GARMIN_TURN_OFF_CONFIRM,
   GARMIN_TURN_OFF_FAILED,
+  GARMIN_RETENTION_NOTE,
   GARMIN_TURN_OFF_LABEL,
   GARMIN_TURN_OFF_TITLE,
   garminCanTurnOff,
@@ -551,6 +552,7 @@ function GarminPane({ garmin, onTurnOff }: { garmin: ReturnType<typeof useGarmin
             <Row key={r.label} label={r.label} value={r.value} />
           ))}
         </dl>
+        <p className="settings-footer">{GARMIN_RETENTION_NOTE}</p>
       </section>
       {garminCanTurnOff(state.status) && (
         <section className="settings-section">

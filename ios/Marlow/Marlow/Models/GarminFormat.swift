@@ -15,6 +15,9 @@ enum GarminFormat {
         "Marlow deletes the Garmin data it has stored and removes the key, so syncing stops. "
         + "Adding Garmin again is done on the Marlow server."
     static let confirmAction = "Turn off and delete"
+    /// Under the stored rows. A day is folded on its own once it is 90 days
+    /// old, so a month's summary fills in a day at a time.
+    static let retentionNote = "Day-by-day detail is kept for 90 days, then turned into monthly summaries."
     static let loadFailed = "Couldn't load Garmin status"
     static let turnOffFailed = "Couldn't turn off Garmin. Try again when Marlow is reachable."
 
@@ -40,7 +43,7 @@ enum GarminFormat {
         if let day = status.newestActivity, let text = dayText(day, calendar: calendar) {
             rows.append(Row(title: "Newest activity", value: text))
         }
-        rows.append(Row(title: "Stored", value: storedText(status.stored)))
+        rows.append(contentsOf: storedRows(status.stored))
         return Summary(
             headline: headline(status.key),
             detail: detail(status, now: now, calendar: calendar),
@@ -109,12 +112,17 @@ enum GarminFormat {
         return formatter.string(from: date).replacingOccurrences(of: ",", with: "")
     }
 
-    /// "12 days, 5 activities", with ", 3 months" only when there are some.
-    private static func storedText(_ stored: GarminStatus.Stored) -> String {
-        if stored.isEmpty { return "Nothing stored" }
-        var parts = [count(stored.days, "day"), count(stored.activities, "activity", plural: "activities")]
-        if stored.months > 0 { parts.append(count(stored.months, "month")) }
-        return parts.joined(separator: ", ")
+    /// One row per kind, each named for what it counts (Mike, 2026-12-20:
+    /// "90 days (of what?)"): the days of daily detail, the workouts kept
+    /// whole, and the months older than that, kept as summaries.
+    private static func storedRows(_ stored: GarminStatus.Stored) -> [Row] {
+        if stored.isEmpty { return [Row(title: "Stored", value: "Nothing stored")] }
+        var rows = [
+            Row(title: "Daily health", value: count(stored.days, "day")),
+            Row(title: "Recent workouts", value: "\(stored.activities)"),
+        ]
+        if stored.months > 0 { rows.append(Row(title: "Monthly summaries", value: count(stored.months, "month"))) }
+        return rows
     }
 
     private static func count(_ n: Int, _ one: String, plural: String? = nil) -> String {

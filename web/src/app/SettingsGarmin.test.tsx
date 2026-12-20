@@ -69,7 +69,9 @@ describe("Settings › Garmin", () => {
     expect(screen.getByRole("heading", { name: "Garmin" })).toBeTruthy();
     expect(screen.getByText("Last checked").nextElementSibling!.textContent).toBe("12 min ago");
     expect(screen.getByText("Newest activity").nextElementSibling!.textContent).toBe("Fri 18 Dec");
-    expect(screen.getByText("Stored").nextElementSibling!.textContent).toBe("12 days, 5 activities");
+    expect(screen.getByText("Daily health").nextElementSibling!.textContent).toBe("12 days");
+    expect(screen.getByText("Recent workouts").nextElementSibling!.textContent).toBe("5");
+    expect(screen.getByText(/kept for 90 days, then turned into monthly summaries/)).toBeTruthy();
   });
 
   it("says quietly when it could not load, for any failure but a 404", async () => {
@@ -118,6 +120,6 @@ describe("Settings › Garmin", () => {
     fireEvent.click(screen.getByRole("button", { name: "Turn off and delete Garmin data" }));
     fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Turn off and delete" }));
     await waitFor(() => expect(screen.getByText("Couldn't turn off Garmin. Try again.")).toBeTruthy());
-    expect(screen.getByText("12 days, 5 activities")).toBeTruthy();
+    expect(screen.getByText("12 days")).toBeTruthy();
   });
 });

@@ -162,33 +162,44 @@ struct GarminFormatTests {
         #expect(s.detail == nil)
     }
 
-    @Test func rowsReadLastCheckedNewestActivityAndStored() {
+    @Test func rowsReadLastCheckedNewestActivityAndStoredOneKindARow() {
         let s = summary(status())
         #expect(s.rows == [
             GarminFormat.Row(title: "Last checked", value: "12 min ago"),
             GarminFormat.Row(title: "Newest activity", value: "Fri 18 Dec"),
-            GarminFormat.Row(title: "Stored", value: "12 days, 5 activities"),
+            GarminFormat.Row(title: "Daily health", value: "12 days"),
+            GarminFormat.Row(title: "Recent workouts", value: "5"),
         ])
     }
 
     @Test func aNullValueOmitsItsRow() {
         let s = summary(status(lastCheck: nil, newestActivity: nil))
-        #expect(s.rows == [GarminFormat.Row(title: "Stored", value: "12 days, 5 activities")])
+        #expect(s.rows.map(\.title) == ["Daily health", "Recent workouts"])
     }
 
-    @Test func monthsAreAddedOnlyWhenThereAreSome() {
-        let s = summary(status(stored: .init(days: 90, activities: 40, months: 3)))
-        #expect(s.rows.last == GarminFormat.Row(title: "Stored", value: "90 days, 40 activities, 3 months"))
+    @Test func monthlySummariesAreAddedOnlyWhenThereAreSome() {
+        let s = summary(status(stored: .init(days: 90, activities: 8, months: 19)))
+        #expect(s.rows.suffix(3) == [
+            GarminFormat.Row(title: "Daily health", value: "90 days"),
+            GarminFormat.Row(title: "Recent workouts", value: "8"),
+            GarminFormat.Row(title: "Monthly summaries", value: "19 months"),
+        ])
     }
 
     @Test func oneOfEachIsSingular() {
         let s = summary(status(stored: .init(days: 1, activities: 1, months: 1)))
-        #expect(s.rows.last?.value == "1 day, 1 activity, 1 month")
+        #expect(s.rows.suffix(3).map(\.value) == ["1 day", "1", "1 month"])
     }
 
     @Test func nothingStoredSaysSo() {
         let s = summary(status(stored: .init(days: 0, activities: 0, months: 0)))
         #expect(s.rows.last == GarminFormat.Row(title: "Stored", value: "Nothing stored"))
+        #expect(!s.rows.contains { $0.title == "Daily health" })
+    }
+
+    @Test func theRetentionNoteSaysWhatHappensAfter90Days() {
+        #expect(GarminFormat.retentionNote
+                 == "Day-by-day detail is kept for 90 days, then turned into monthly summaries.")
     }
 
     @Test func aCheckInsideAMinuteIsJustNow() {

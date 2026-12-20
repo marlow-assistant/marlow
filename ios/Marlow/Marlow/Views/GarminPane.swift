@@ -23,6 +23,8 @@ struct GarminPane: View {
                         ForEach(summary.rows, id: \.title) { row in
                             LabeledContent(row.title, value: row.value)
                         }
+                    } footer: {
+                        Text(GarminFormat.retentionNote)
                     }
                 }
                 if summary.canTurnOff {

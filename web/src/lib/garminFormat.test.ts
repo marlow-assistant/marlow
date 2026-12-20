@@ -85,29 +85,36 @@ describe("garminView headline and detail", () => {
 });
 
 describe("garminView rows", () => {
-  it("shows when it last checked, the newest activity and what is stored", () => {
+  it("shows when it last checked, the newest activity and what is stored, one kind a row", () => {
     expect(garminView(status(), clock).rows).toEqual([
       { label: "Last checked", value: "12 min ago" },
       { label: "Newest activity", value: "Fri 18 Dec" },
-      { label: "Stored", value: "12 days, 5 activities" },
+      { label: "Daily health", value: "12 days" },
+      { label: "Recent workouts", value: "5" },
     ]);
   });
 
-  it("adds months only when there are some", () => {
-    expect(rows(status({ stored: { days: 90, activities: 40, months: 3 } })).Stored).toBe("90 days, 40 activities, 3 months");
+  it("adds monthly summaries only when there are some", () => {
+    const r = rows(status({ stored: { days: 90, activities: 8, months: 19 } }));
+    expect(r["Daily health"]).toBe("90 days");
+    expect(r["Recent workouts"]).toBe("8");
+    expect(r["Monthly summaries"]).toBe("19 months");
   });
 
   it("uses the singular for one", () => {
-    expect(rows(status({ stored: { days: 1, activities: 1, months: 1 } })).Stored).toBe("1 day, 1 activity, 1 month");
+    const r = rows(status({ stored: { days: 1, activities: 1, months: 1 } }));
+    expect([r["Daily health"], r["Monthly summaries"]]).toEqual(["1 day", "1 month"]);
   });
 
   it("leaves out a row whose value is null", () => {
     const r = rows(status({ lastCheck: null, newestActivity: null }));
-    expect(Object.keys(r)).toEqual(["Stored"]);
+    expect(Object.keys(r)).toEqual(["Daily health", "Recent workouts"]);
   });
 
-  it("still shows Stored when nothing is", () => {
-    expect(rows(status({ stored: { days: 0, activities: 0, months: 0 } })).Stored).toBe("0 days, 0 activities");
+  it("says Nothing stored when nothing is", () => {
+    const r = rows(status({ stored: { days: 0, activities: 0, months: 0 } }));
+    expect(r.Stored).toBe("Nothing stored");
+    expect(r["Daily health"]).toBeUndefined();
   });
 });
 

@@ -19,6 +19,9 @@ export const GARMIN_TURN_OFF_TITLE = "Turn off Garmin?";
 export const GARMIN_TURN_OFF_BODY =
   "Marlow deletes the Garmin data it has stored and removes the key, so syncing stops. Adding Garmin again is done on the Marlow server.";
 export const GARMIN_TURN_OFF_CONFIRM = "Turn off and delete";
+/** Under the stored rows. A day is folded on its own once it is 90 days old,
+ * so a month's summary fills in a day at a time. */
+export const GARMIN_RETENTION_NOTE = "Day-by-day detail is kept for 90 days, then turned into monthly summaries.";
 export const GARMIN_LOAD_FAILED = "Couldn't load Garmin status";
 export const GARMIN_TURN_OFF_FAILED = "Couldn't turn off Garmin. Try again.";
 
@@ -40,7 +43,7 @@ export function garminView(s: GarminStatus, clock: GarminClock): GarminView {
   if (checked !== null) rows.push({ label: "Last checked", value: checked });
   const newest = s.newestActivity === null ? null : localDateLabel(s.newestActivity);
   if (newest !== null) rows.push({ label: "Newest activity", value: newest });
-  rows.push({ label: "Stored", value: storedLabel(s.stored) });
+  rows.push(...storedRows(s.stored));
 
   let headline: string;
   let detail: string | null = null;
@@ -78,10 +81,17 @@ export function garminCanTurnOff(s: GarminStatus): boolean {
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-function storedLabel(st: GarminStatus["stored"]): string {
-  const parts = [plural(st.days, "day", "days"), plural(st.activities, "activity", "activities")];
-  if (st.months > 0) parts.push(plural(st.months, "month", "months"));
-  return parts.join(", ");
+/** One row per kind, each named for what it counts (Mike, 2026-12-20: "90
+ * days (of what?)"): the days of daily detail, the workouts kept whole, and
+ * the months older than that, kept as summaries. */
+function storedRows(st: GarminStatus["stored"]): GarminView["rows"] {
+  if (st.days === 0 && st.activities === 0 && st.months === 0) return [{ label: "Stored", value: "Nothing stored" }];
+  const out = [
+    { label: "Daily health", value: plural(st.days, "day", "days") },
+    { label: "Recent workouts", value: String(st.activities) },
+  ];
+  if (st.months > 0) out.push({ label: "Monthly summaries", value: plural(st.months, "month", "months") });
+  return out;
 }
 
 /** "12 min ago". Inside a minute, or in the future (clock skew between the

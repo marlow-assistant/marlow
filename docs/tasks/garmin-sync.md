@@ -1,7 +1,8 @@
 # Garmin sync: runs, sleep and heart rate from Garmin's Personal API
 
-**Status: built on branch `garmin-sync` (2026-12-20), server and both
-clients; awaiting a trial on Mike's box (checklist below).** The box
+**Status: shipped 2026-12-20, server and both clients; live on Mike's
+box. Taylor's box is next (Rollout, below); Fitbod alongside it is
+`fitbod.md`.** The box
 pulls each user's own Garmin data with a Garmin Personal API key, keeps a
 fixed "safe" set of it, and Marlow reads it through a small read-only MCP
 server. This replaces Apple Health as the route for Garmin wearers.
@@ -342,7 +343,7 @@ reads.
 - **Nudges:** no move reminders and no new scheduling machinery. This data
   is context for reviews and check-ins the user sets up.
 
-## Trial on Mike's box (next)
+## Trial on Mike's box (done, 2026-12-20)
 
 On a box, every command here runs as the instance's user from the
 software checkout, with the server's venv:
@@ -376,7 +377,21 @@ software checkout, with the server's venv:
      "stride length";
    - town-level place, and no route.
 6. Leave it for a day and check the log (`garmin:` lines) for 429s and the
-   calls per pass.
+   calls per pass. Half-hourly passes of 1–2 calls on a quiet day; no 429
+   on the box at any point, the backfills included.
+
+## Rollout to a second user
+
+Taylor's watch is the same model as Mike's, so the same fields should
+come back, but check before trusting it:
+
+1. `update.sh` with `MARLOW_USER=taylor`: it also installs the identity.
+2. Taylor makes a key in Garmin Connect on the web; it is typed at
+   `python -m server.garmin add` on the box as Taylor's instance user,
+   never sent over chat or email.
+3. `shapes` and `probe` before any backfill: field names only.
+4. `backfill` with a date about a year back, at one call every 3 s.
+5. The app on Taylor's phone, and Settings → Garmin.
 
 ## Still owed
 
@@ -388,7 +403,10 @@ software checkout, with the server's venv:
   empty).
 - Whether Taylor's watch and runs give the same shape.
 - Observed after a run: how long until it shows on the box, at half-hourly
-  checks. Likewise last night's sleep with the Connect app left closed.
+  checks. Sleep: on 2026-12-20 the night was on Garmin by the day's first
+  check (7:30), but that check landed five seconds after the morning
+  brief; a check now runs just before each brief, and the log's
+  `garmin: night of <date> stored` lines record when each night lands.
 
 ## Trends, training load and recovery time (2026-12-20)
 
@@ -447,8 +465,6 @@ and left for a question they'd answer:
   skin temperature likely needs a newer watch.
 - **Sets and reps for strength sessions.** The sessions arrive as
   activities already; sets would need more of the activity file read.
-- **A morning brief from Garmin data,** once arrival timing is known.
-- **Taylor's watch.**
 
 Declined: VO2 max older than the 90-day backfill (Mike, 2026-12-20).
 

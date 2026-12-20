@@ -1,0 +1,283 @@
+"""The Garmin sync (docs/tasks/garmin-sync.md, "The sync").
+
+A loop in the server process, like the to-do reminders: every few minutes it
+asks whether a pass is due, and a pass is due hourly inside the user's
+"Your day" (server/preferences.py), never overnight (Mike, 2026-12-19). Not
+a turn and not an agent tool: Marlow only ever reads what a pass stored.
+
+SPARING BY DESIGN. Garmin's terms reserve the right to rate-limit, and a
+limited account is worse than a late run. A quiet pass is one call, the
+activity list since the newest activity's day, plus last night's sleep until
+it has landed. A new run adds one file download, once. A finished day is
+fetched once, the next morning, with range calls where Garmin has them. A
+pass stops at `budget` calls and the next one carries on. A 429 stops the
+sync until the user's midnight; a 401 stops it until a new key is added.
+Nothing is retried within a pass.
+
+Freshness is bounded by the watch: nothing reaches Garmin until the watch
+syncs to the phone's Garmin Connect app, so polling faster buys nothing.
+"""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import time
+from datetime import date, datetime, timedelta, timezone, tzinfo
+from typing import Any, Callable
+
+from server import garmin, garmin_fit, garmin_store
+from server.log import get_logger
+from server.preferences import minutes
+
+logger = get_logger(__name__)
+
+INTERVAL_MINUTES = 60
+TICK_SECONDS = 300
+FIRST_SYNC_DAYS = 7
+MAX_CALLS_PER_PASS = 40
+# Range calls ask for at most this many days at once.
+MAX_RANGE_DAYS = 28
+PAGE = 100
+
+
+class _OverBudget(Exception):
+    pass
+
+
+class _Counted:
+    """The client, counting calls against the pass's budget."""
+
+    def __init__(self, client: Any, budget: int, pace: float, sleep: Callable[[float], None]) -> None:
+        self._client, self._left, self._pace, self._sleep = client, budget, pace, sleep
+        self.used = 0
+
+    def _spend(self) -> None:
+        if self._left <= 0:
+            raise _OverBudget()
+        if self.used and self._pace:
+            self._sleep(self._pace)
+        self._left -= 1
+        self.used += 1
+
+    def get_json(self, path: str, params: dict | None = None) -> Any:
+        self._spend()
+        return self._client.get_json(path, params)
+
+    def download(self, activity_id: int) -> bytes:
+        self._spend()
+        return self._client.download(activity_id)
+
+
+def _parse(stamp: Any) -> datetime | None:
+    try:
+        return datetime.fromisoformat(stamp) if isinstance(stamp, str) else None
+    except ValueError:
+        return None
+
+
+def _in_day(now_local: datetime, day: tuple[str, str]) -> bool:
+    start, end = minutes(day[0]), minutes(day[1])
+    at = now_local.hour * 60 + now_local.minute
+    if start <= end:
+        return start <= at < end
+    return at >= start or at < end  # a day that ends after midnight
+
+
+def due(now: datetime, zone: tzinfo, day: tuple[str, str], state: dict) -> bool:
+    if state.get("error") == "key_rejected":
+        return False
+    paused = _parse(state.get("paused_until"))
+    if paused and now < paused:
+        return False
+    if not _in_day(now.astimezone(zone), day):
+        return False
+    last = _parse(state.get("last_check"))
+    return last is None or now - last >= timedelta(minutes=INTERVAL_MINUTES)
+
+
+def _is_run(record: dict) -> bool:
+    return "running" in record.get("type", "")
+
+
+def _activities(client: _Counted, store: garmin_store.Store, since: str, today: date) -> str | None:
+    """New activities since `since`, laps for recent runs. Returns the newest
+    start seen."""
+    newest = None
+    keep_laps_from = (today - timedelta(days=garmin_store.KEEP_DAYS)).isoformat()
+    offset = 0
+    while True:
+        page = client.get_json("/activitylist-service/activities/search/activities",
+                               {"start": offset, "limit": PAGE, "startDate": since, "endDate": today.isoformat()})
+        page = page if isinstance(page, list) else []
+        for raw in page:
+            record = garmin_store.activity(raw)
+            if record is None:
+                continue
+            newest = max(newest or record["start"], record["start"])
+            if store.has_activity(record["id"]):
+                continue
+            if _is_run(record) and record["start"][:10] >= keep_laps_from:
+                try:
+                    record["laps"] = garmin_fit.laps(client.download(record["id"]))
+                except garmin_fit.FitError as e:
+                    logger.warning("garmin: activity %s file unreadable: %s", record["id"], e)
+            store.put_activity(record)
+        if len(page) < PAGE:
+            return newest
+        offset += PAGE
+
+
+def _sleep_for(client: _Counted, store: garmin_store.Store, day: str) -> None:
+    existing = store.days(day, day)
+    if existing and "sleep" in existing[0]:
+        return
+    night = garmin_store.sleep(client.get_json("/sleep-service/sleep/dailySleep", {"date": day}))
+    if night:
+        store.put_day(day, {"sleep": night})
+
+
+def _wellness(client: _Counted, store: garmin_store.Store, first: date, last: date) -> None:
+    """Finish the days first..last. Records progress a day at a time."""
+    # Oldest first, a chunk at a time: the next pass carries on from here.
+    last = min(last, first + timedelta(days=MAX_RANGE_DAYS - 1))
+    a, b = first.isoformat(), last.isoformat()
+    for day, fields in garmin_store.summaries(
+            client.get_json("/usersummary-service/v2/dailysummaries", {"startDate": a, "endDate": b})).items():
+        if a <= day <= b:
+            store.put_day(day, fields)
+    for day, fields in garmin_store.hrv(client.get_json(f"/hrv-service/hrv/daily/{a}/{b}")).items():
+        if a <= day <= b:
+            store.put_day(day, {"hrv": fields})
+    for day, value in garmin_store.vo2max(client.get_json(f"/metrics-service/metrics/maxmet/daily/{a}/{b}")).items():
+        if a <= day <= b:
+            store.put_day(day, {"vo2max": value})
+    day = first
+    while day <= last:
+        iso = day.isoformat()
+        existing = store.days(iso, iso, bookkeeping=True)
+        if not (existing and "_hr" in existing[0]):
+            fields = garmin_store.heart_rate(
+                client.get_json("/wellness-service/wellness/dailyHeartRate", {"date": iso}))
+            # `_hr` marks the day as asked, data or not, so a pass cut short by
+            # its budget never asks for the same day twice.
+            store.put_day(iso, {**fields, "_hr": True})
+        _sleep_for(client, store, iso)
+        store.update_state(wellness_through=iso)
+        day += timedelta(days=1)
+
+
+def _next_midnight(now: datetime, zone: tzinfo) -> datetime:
+    local = now.astimezone(zone)
+    midnight = datetime.combine(local.date() + timedelta(days=1), datetime.min.time(), tzinfo=zone)
+    return midnight.astimezone(timezone.utc)
+
+
+def run_pass(client: Any, store: garmin_store.Store, now: datetime, zone: tzinfo, *,
+             budget: int = MAX_CALLS_PER_PASS, activities_since: str | None = None,
+             wellness_since: str | None = None, pace: float = 0.0,
+             sleep: Callable[[float], None] = time.sleep) -> None:
+    """One pass. Never raises for Garmin's answers: the outcome is in the
+    store's state, which the clients and the tools report."""
+    today = now.astimezone(zone).date()
+    state = store.state()
+    counted = _Counted(client, budget, pace, sleep)
+    store.update_state(last_check=now.isoformat())
+    try:
+        newest = state.get("newest_activity")
+        since = activities_since or (newest[:10] if newest else (today - timedelta(days=FIRST_SYNC_DAYS)).isoformat())
+        seen = _activities(counted, store, since, today)
+        if seen and (not newest or seen > newest):
+            store.update_state(newest_activity=seen)
+        _sleep_for(counted, store, today.isoformat())
+        through = store.state().get("wellness_through")
+        first = (date.fromisoformat(wellness_since) if wellness_since
+                 else date.fromisoformat(through) + timedelta(days=1) if through
+                 else today - timedelta(days=FIRST_SYNC_DAYS))
+        yesterday = today - timedelta(days=1)
+        if first <= yesterday:
+            _wellness(counted, store, first, yesterday)
+    except _OverBudget:
+        logger.info("garmin: pass stopped at its budget of %d calls; the next pass carries on", budget)
+    except garmin.KeyRejected:
+        store.update_state(error="key_rejected")
+        logger.warning("garmin: the key was rejected; sync stopped until a new key is added")
+        return
+    except garmin.RateLimited:
+        store.update_state(error="rate_limited", paused_until=_next_midnight(now, zone).isoformat())
+        logger.warning("garmin: rate limited; sync paused until midnight")
+        return
+    except garmin.NotAllowed:
+        logger.exception("garmin: a call off the safe list (a bug)")
+        store.update_state(error="unavailable")
+        return
+    except garmin.GarminError as e:
+        store.update_state(error="unavailable")
+        logger.warning("garmin: pass failed: %s", e)
+        return
+    store.fold(today)
+    store.update_state(last_ok=now.isoformat(), error=None, paused_until=None)
+    logger.info("garmin: pass done, %d calls", counted.used)
+
+
+# --- the loop -------------------------------------------------------------------
+
+def key_id(key: str) -> str:
+    """Which key a state belongs to, without keeping the key in the store."""
+    return hashlib.sha256(key.encode()).hexdigest()[:12]
+
+
+class GarminWatcher:
+    """Owns the loop's task, like the to-do reminder watcher."""
+
+    def __init__(self, store: garmin_store.Store | None = None) -> None:
+        self._task: asyncio.Task | None = None
+        self._store = store or garmin_store.store
+        self._client: tuple[str, garmin.Client] | None = None
+
+    def start(self) -> None:
+        if self._task is None:
+            self._task = asyncio.create_task(self._loop())
+
+    async def stop(self) -> None:
+        if self._task is not None:
+            self._task.cancel()
+            try:
+                await self._task
+            except asyncio.CancelledError:
+                pass
+            self._task = None
+
+    def tick(self, now: datetime | None = None) -> bool:
+        """Run a pass if one is due. Returns whether one ran."""
+        from server.preferences import preferences_store
+        from server.todos import user_zone
+
+        key = garmin.load_key()
+        if key is None:
+            self._client = None
+            return False
+        kid = key_id(key)
+        state = self._store.state()
+        if state.get("key_id") != kid:
+            # A new key: whatever stopped the old one no longer applies.
+            self._store.update_state(key_id=kid, error=None, paused_until=None)
+            state = self._store.state()
+        now = now or datetime.now(timezone.utc)
+        zone = user_zone(now)
+        if not due(now, zone, preferences_store.day(), state):
+            return False
+        if self._client is None or self._client[0] != kid:
+            self._client = (kid, garmin.Client(key))
+        run_pass(self._client[1], self._store, now, zone)
+        return True
+
+    async def _loop(self) -> None:
+        while True:
+            try:
+                await asyncio.to_thread(self.tick)
+            except Exception:
+                logger.exception("garmin sync tick failed")
+            await asyncio.sleep(TICK_SECONDS)
+
+
+garmin_watcher = GarminWatcher()

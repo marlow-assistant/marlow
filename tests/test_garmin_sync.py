@@ -1,0 +1,285 @@
+"""The sync pass and its timing (server/garmin_sync.py, docs/tasks/garmin-sync.md,
+"The sync"). A fake client stands in for Garmin and records every call, so
+each test can count requests: the rate budget is part of the behaviour."""
+from __future__ import annotations
+
+import copy
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from server import garmin, garmin_store, garmin_sync
+from tests import garmin_samples as s
+from tests.fitbuilder import run_with_laps
+
+ZONE = ZoneInfo("America/Edmonton")  # UTC-7 in December
+DAY = ("08:00", "23:00")
+
+
+def local(y, mo, d, h, mi=0) -> datetime:
+    return datetime(y, mo, d, h, mi, tzinfo=ZONE).astimezone(timezone.utc)
+
+
+NOW = local(2026, 12, 19, 9)
+LAP = (305_000, 300_000, 100_000, 3333, 150, 160, 85, 64, 250, 425)
+
+
+class FakeClient:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, dict | None]] = []
+        self.activities = [copy.deepcopy(s.ACTIVITY_RUN), copy.deepcopy(s.ACTIVITY_STRENGTH)]
+        self.sleep_by_date: dict[str, dict] = {"2026-12-18": s.SLEEP}
+        self.fail: Exception | None = None
+        self.fail_after = 0
+        self.fit = run_with_laps([LAP])
+
+    def _record(self, path: str, params: dict | None) -> None:
+        self.calls.append((path, params))
+        if self.fail is not None and len(self.calls) > self.fail_after:
+            raise self.fail
+
+    def get_json(self, path: str, params: dict | None = None):
+        self._record(path, params)
+        if path.startswith("/activitylist-service"):
+            start, limit = params["start"], params["limit"]
+            chosen = [a for a in self.activities
+                      if params["startDate"] <= a["startTimeLocal"][:10] <= params["endDate"]]
+            return chosen[start:start + limit]
+        if path == "/sleep-service/sleep/dailySleep":
+            return self.sleep_by_date.get(params["date"], {"calendarDate": params["date"], "sleepTimeSeconds": None})
+        if path == "/usersummary-service/v2/dailysummaries":
+            return s.DAILY_SUMMARIES
+        if path.startswith("/hrv-service"):
+            return s.HRV
+        if path == "/wellness-service/wellness/dailyHeartRate":
+            return dict(s.HEART_RATE, calendarDate=params["date"])
+        if path.startswith("/metrics-service"):
+            return s.VO2MAX
+        raise AssertionError(f"unexpected {path}")
+
+    def download(self, activity_id: int) -> bytes:
+        self._record(f"/download-service/files/activity/{activity_id}", None)
+        return self.fit
+
+    def paths(self) -> list[str]:
+        return [p for p, _ in self.calls]
+
+
+@pytest.fixture
+def store(tmp_path) -> garmin_store.Store:
+    return garmin_store.Store(tmp_path / "garmin.json")
+
+
+@pytest.fixture
+def client() -> FakeClient:
+    return FakeClient()
+
+
+# --- a first pass ---
+
+def test_a_first_pass_fetches_a_week_of_activities_and_laps_for_runs_only(client, store) -> None:
+    garmin_sync.run_pass(client, store, NOW, ZONE)
+    listing = next(p for path, p in client.calls if path.startswith("/activitylist"))
+    assert (listing["startDate"], listing["endDate"]) == ("2026-12-12", "2026-12-19")
+    assert client.paths().count("/download-service/files/activity/1001") == 1
+    assert not any("1002" in p for p in client.paths())
+    run, strength = store.activities("2026-12-17", "2026-12-18")[::-1]
+    assert run["id"] == 1001 and run["laps"][0]["avg_cadence_spm"] == 171.0
+    assert strength["id"] == 1002 and "laps" not in strength
+
+
+def test_a_first_pass_fills_the_last_week_of_wellness_with_range_calls(client, store) -> None:
+    garmin_sync.run_pass(client, store, NOW, ZONE)
+    paths = client.paths()
+    assert paths.count("/usersummary-service/v2/dailysummaries") == 1
+    assert sum(p.startswith("/hrv-service") for p in paths) == 1
+    assert sum(p.startswith("/metrics-service") for p in paths) == 1
+    hr_dates = [p["date"] for path, p in client.calls if path.endswith("dailyHeartRate")]
+    assert hr_dates == [f"2026-12-{d}" for d in range(12, 19)]  # finished days only, not today
+    day = store.days("2026-12-17", "2026-12-17")[0]
+    assert day["steps"] == 9100 and day["body_battery"]["high"] == 84 and day["hrv"]["status"] == "BALANCED"
+    assert day["hr_hourly"]["08"] == [150, 160, 171]
+    assert store.days("2026-12-18", "2026-12-18")[0]["sleep"]["asleep_min"] == 440
+    assert store.state()["wellness_through"] == "2026-12-18"
+
+
+def test_the_pass_records_when_it_ran_and_the_newest_activity(client, store) -> None:
+    garmin_sync.run_pass(client, store, NOW, ZONE)
+    state = store.state()
+    assert state["last_check"] == state["last_ok"] == NOW.isoformat()
+    assert state["newest_activity"] == "2026-12-18T07:05:00"
+    assert "error" not in state
+
+
+# --- the hourly pass after it ---
+
+def test_a_quiet_hourly_pass_is_one_listing_plus_tonights_sleep_until_it_lands(client, store) -> None:
+    client.sleep_by_date = {}
+    garmin_sync.run_pass(client, store, NOW, ZONE)
+    client.calls.clear()
+    garmin_sync.run_pass(client, store, NOW + timedelta(hours=1), ZONE)
+    assert client.paths() == ["/activitylist-service/activities/search/activities",
+                              "/sleep-service/sleep/dailySleep"]
+    listing = client.calls[0][1]
+    assert listing["startDate"] == "2026-12-18"  # from the newest activity's day
+    client.sleep_by_date = {"2026-12-19": dict(s.SLEEP, calendarDate="2026-12-19")}
+    garmin_sync.run_pass(client, store, NOW + timedelta(hours=2), ZONE)
+    client.calls.clear()
+    garmin_sync.run_pass(client, store, NOW + timedelta(hours=3), ZONE)
+    assert client.paths() == ["/activitylist-service/activities/search/activities"]
+
+
+def test_a_known_activity_is_never_downloaded_again(client, store) -> None:
+    garmin_sync.run_pass(client, store, NOW, ZONE)
+    garmin_sync.run_pass(client, store, NOW + timedelta(hours=1), ZONE)
+    assert client.paths().count("/download-service/files/activity/1001") == 1
+
+
+def test_the_next_morning_finalises_yesterday_once(client, store) -> None:
+    garmin_sync.run_pass(client, store, NOW, ZONE)
+    client.calls.clear()
+    tomorrow = local(2026, 12, 20, 8, 30)
+    garmin_sync.run_pass(client, store, tomorrow, ZONE)
+    hr_dates = [p["date"] for path, p in client.calls if path.endswith("dailyHeartRate")]
+    assert hr_dates == ["2026-12-19"]
+    assert store.state()["wellness_through"] == "2026-12-19"
+
+
+# --- failures ---
+
+def test_a_rejected_key_stops_the_pass_and_says_so(client, store) -> None:
+    client.fail = garmin.KeyRejected("dead")
+    garmin_sync.run_pass(client, store, NOW, ZONE)
+    state = store.state()
+    assert state["error"] == "key_rejected" and state["last_check"] == NOW.isoformat()
+    assert len(client.calls) == 1
+    assert not garmin_sync.due(NOW + timedelta(hours=5), ZONE, DAY, state)
+
+
+def test_a_rate_limit_pauses_until_the_users_midnight(client, store) -> None:
+    client.fail = garmin.RateLimited("slow down")
+    garmin_sync.run_pass(client, store, NOW, ZONE)
+    state = store.state()
+    assert state["error"] == "rate_limited"
+    assert state["paused_until"] == local(2026, 12, 20, 0).isoformat()
+    assert not garmin_sync.due(local(2026, 12, 19, 22), ZONE, DAY, state)
+    assert garmin_sync.due(local(2026, 12, 20, 8), ZONE, DAY, state)
+
+
+def test_garmin_down_is_recorded_and_tried_again_next_hour(client, store) -> None:
+    client.fail = garmin.GarminError("Garmin answered 503")
+    garmin_sync.run_pass(client, store, NOW, ZONE)
+    state = store.state()
+    assert state["error"] == "unavailable" and "last_ok" not in state
+    assert garmin_sync.due(NOW + timedelta(hours=1), ZONE, DAY, state)
+
+
+def test_a_file_that_wont_parse_keeps_the_run_without_laps(client, store) -> None:
+    client.fit = b"not a fit file"
+    garmin_sync.run_pass(client, store, NOW, ZONE)
+    run = store.activities("2026-12-18", "2026-12-18")[0]
+    assert run["id"] == 1001 and "laps" not in run
+
+
+def test_the_budget_caps_a_pass_and_the_next_one_carries_on(client, store) -> None:
+    garmin_sync.run_pass(client, store, NOW, ZONE, budget=8)
+    assert len(client.calls) == 8
+    through = store.state().get("wellness_through")
+    assert through is None or through < "2026-12-18"
+    for hour in range(1, 6):
+        garmin_sync.run_pass(client, store, NOW + timedelta(hours=hour), ZONE, budget=8)
+    assert store.state()["wellness_through"] == "2026-12-18"
+    hr_dates = [p["date"] for path, p in client.calls if path.endswith("dailyHeartRate")]
+    assert sorted(hr_dates) == sorted(set(hr_dates))  # no day fetched twice
+
+
+# --- backfill ---
+
+def test_backfill_pages_through_history_but_downloads_only_recent_runs(client, store) -> None:
+    old = []
+    for i in range(150):
+        raw = copy.deepcopy(s.ACTIVITY_RUN)
+        raw["activityId"] = 5000 + i
+        raw["startTimeLocal"] = f"2025-{4 + i // 28:02d}-{1 + i % 28:02d} 07:00:00"
+        old.append(raw)
+    client.activities += old
+    garmin_sync.run_pass(client, store, NOW, ZONE, activities_since="2025-03-30", budget=500)
+    listings = [p for path, p in client.calls if path.startswith("/activitylist")]
+    assert [p["start"] for p in listings] == [0, 100]
+    assert sum(p.startswith("/download-service") for p in client.paths()) == 1
+    assert store.counts()["activities"] + store.counts()["months"] > 0
+    assert store.has_activity(1001)
+
+
+# --- when a pass is due ---
+
+@pytest.mark.parametrize("when, last_check, expected", [
+    (local(2026, 12, 19, 7, 59), None, False),         # before "Your day"
+    (local(2026, 12, 19, 8, 0), None, True),
+    (local(2026, 12, 19, 23, 1), None, False),         # after it
+    (local(2026, 12, 19, 10, 0), local(2026, 12, 19, 9, 1), False),  # 59 minutes since
+    (local(2026, 12, 19, 10, 1), local(2026, 12, 19, 9, 1), True),   # an hour
+])
+def test_due_hourly_within_your_day(when, last_check, expected) -> None:
+    state = {"last_check": last_check.isoformat()} if last_check else {}
+    assert garmin_sync.due(when, ZONE, DAY, state) is expected
+
+
+def test_a_day_that_ends_after_midnight_still_counts() -> None:
+    assert garmin_sync.due(local(2026, 12, 20, 0, 30), ZONE, ("08:00", "01:00"), {})
+    assert not garmin_sync.due(local(2026, 12, 20, 1, 30), ZONE, ("08:00", "01:00"), {})
+
+
+def test_a_long_wellness_range_is_done_oldest_first_in_chunks(client, store) -> None:
+    garmin_sync.run_pass(client, store, NOW, ZONE, wellness_since="2026-10-01", budget=500)
+    summary = next(p for path, p in client.calls if path.endswith("dailysummaries"))
+    assert summary == {"startDate": "2026-10-01", "endDate": "2026-10-28"}
+    assert store.state()["wellness_through"] == "2026-10-28"
+    for hour in range(1, 4):
+        garmin_sync.run_pass(client, store, NOW + timedelta(hours=hour), ZONE, budget=500)
+    assert store.state()["wellness_through"] == "2026-12-18"
+    hr_dates = [p["date"] for path, p in client.calls if path.endswith("dailyHeartRate")]
+    assert hr_dates[0] == "2026-10-01" and len(hr_dates) == len(set(hr_dates)) == 79
+
+
+def test_bookkeeping_never_shows_in_the_stored_day(client, store) -> None:
+    garmin_sync.run_pass(client, store, NOW, ZONE)
+    for day in store.days("2026-12-01", "2026-12-31"):
+        assert not any(key.startswith("_") or key == "hr_checked" for key in day)
+
+
+# --- the loop's tick ---
+
+@pytest.fixture
+def watcher(store, client, monkeypatch, tmp_path):
+    from server import todos
+    from server.preferences import preferences_store
+
+    monkeypatch.setattr(garmin, "key_path", lambda: tmp_path / "garmin_key.json")
+    monkeypatch.setattr(garmin, "Client", lambda key: client)
+    monkeypatch.setattr(todos, "user_zone", lambda now=None: ZONE)
+    monkeypatch.setattr(preferences_store, "day", lambda: DAY)
+    return garmin_sync.GarminWatcher(store)
+
+
+def test_no_key_no_pass(watcher, client) -> None:
+    assert watcher.tick(NOW) is False and client.calls == []
+
+
+def test_a_pass_runs_when_due_and_not_again_within_the_hour(watcher, client) -> None:
+    garmin.save_key("key-one")
+    assert watcher.tick(NOW) is True
+    assert watcher.tick(NOW + timedelta(minutes=30)) is False
+
+
+def test_a_new_key_lifts_a_rejection(watcher, client, store) -> None:
+    garmin.save_key("key-one")
+    client.fail = garmin.KeyRejected("dead")
+    watcher.tick(NOW)
+    assert watcher.tick(NOW + timedelta(hours=2)) is False
+    client.fail = None
+    garmin.save_key("key-two")
+    assert watcher.tick(NOW + timedelta(hours=2)) is True
+    assert "error" not in store.state()
+    assert "key-two" not in store.path.read_text() and "key-one" not in store.path.read_text()

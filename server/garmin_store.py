@@ -347,10 +347,13 @@ class Store:
             data["days"].setdefault(day, {}).update(fields)
             self._write(data)
 
-    def days(self, start: str, end: str) -> list[dict]:
+    def days(self, start: str, end: str, *, bookkeeping: bool = False) -> list[dict]:
+        """Days within [start, end]. The sync's own marks (keys starting "_")
+        only when asked for."""
         with self._lock:
             days = self._read()["days"]
-        return [{"date": d, **days[d]} for d in sorted(days) if start <= d <= end]
+        return [{"date": d, **{k: v for k, v in days[d].items() if bookkeeping or not k.startswith("_")}}
+                for d in sorted(days) if start <= d <= end]
 
     # --- activities ---
 
@@ -465,3 +468,6 @@ class Store:
                 workouts[kind] = summary
             out.append({"month": key, "days": month.get("days", 0), "avg": avg, "workouts": workouts})
         return out
+
+
+store = Store()

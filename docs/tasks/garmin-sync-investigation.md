@@ -188,6 +188,30 @@ were copied out. Recorded here as shapes and counts, per the repo rule.
   empty. That is either no data for that night or a limit on wellness
   history; unresolved.
 
+## Decided (Mike, 2026-12-19)
+
+- **Watch only: no ground contact time.** Neither of us runs with a
+  strap or pod, and that's fine. What matters from a run is **stride
+  length and cadence (steps per minute)**, along with HR, pace, power and
+  splits. All of these arrive from the watch alone.
+- **History starts around March 2025,** probably when the watch was
+  bought, so the API's history is likely complete. A first backfill is one
+  paced run over that range.
+- **Sync during waking hours only, hourly to start.** Nothing overnight.
+  Mike suspects half-hourly will be wanted, so Marlow can respond soon
+  after a run, and that an idle "anything new?" check every half hour
+  won't trip the rate limit. That is unproven: start hourly, watch for
+  429s, then tighten.
+  - A quiet check is one call: the activity list since the last activity
+    seen. The token is fetched once a day. A new activity adds its
+    detail and one file download.
+  - Wellness for a day (sleep, HRV, resting HR) is fetched once it has
+    landed, not on every check.
+  - Nothing on the box makes Garmin fresher than the watch's own sync to
+    the phone app. Polling faster than that buys nothing.
+  - The box has no "waking hours" setting yet. The design picks one: a
+    per-user window in the user's time zone.
+
 ## The probe
 
 One script for Mike's own terminal, read before running. It uses only

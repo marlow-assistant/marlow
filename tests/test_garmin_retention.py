@@ -148,3 +148,14 @@ def test_a_folded_workout_listed_again_is_not_counted_twice(store) -> None:
     store.fold(TODAY)
     (month,) = store.months("2026-08", "2026-08")
     assert month["workouts"]["running"]["count"] == 1
+
+
+def test_vo2_max_survives_the_fold_to_a_tenth(store) -> None:
+    """VO2 max is a long trend (Mike wants to watch it, 2026-12-20) and moves
+    in tenths: a month keeps its average to one decimal."""
+    old = TODAY - timedelta(days=garmin_store.KEEP_DAYS + 40)
+    store.put_day(old.isoformat(), {"vo2max": 48.3})
+    store.put_day((old + timedelta(days=1)).isoformat(), {"vo2max": 48.6})
+    store.fold(TODAY)
+    month = store.months(old.isoformat()[:7], old.isoformat()[:7])[0]
+    assert month["avg"]["vo2max"] == 48.5

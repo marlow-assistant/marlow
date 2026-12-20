@@ -63,7 +63,7 @@ TOOLS: list[dict] = [
     tool(
         "garmin_months",
         "Monthly summaries of the user's Garmin data older than 90 days: average sleep, resting heart "
-        "rate, HRV, steps, stress and Body Battery high, and per workout type the count, distance, time, "
+        "rate, HRV, steps, stress, Body Battery high and VO2 max, and per workout type the count, distance, time, "
         "pace (s per km), cadence and step length.",
         {
             "from": {"type": "string", "description": "first month, YYYY-MM"},

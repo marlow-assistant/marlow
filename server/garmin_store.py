@@ -316,7 +316,11 @@ _MONTH_AVERAGES = (
     ("hrv", ("hrv", "last_night_avg")),
     ("stress", ("stress", "avg")),
     ("body_battery_high", ("body_battery", "high")),
+    ("vo2max", ("vo2max",)),
 )
+# Averages a month keeps to one decimal, not a whole number: VO2 max is a
+# long trend that moves in tenths (Mike, 2026-12-20).
+_TENTHS = {"vo2max"}
 
 
 def _dig(record: dict, path: tuple[str, ...]) -> float | None:
@@ -522,7 +526,8 @@ class Store:
             if not start <= key <= end:
                 continue
             month = months[key]
-            avg = {name: int(round(total / count)) for name, (total, count) in month.get("sums", {}).items() if count}
+            avg = {name: round(total / count, 1) if name in _TENTHS else int(round(total / count))
+                   for name, (total, count) in month.get("sums", {}).items() if count}
             workouts = {}
             for kind, w in sorted(month.get("workouts", {}).items()):
                 summary: dict = {"count": w["count"]}

@@ -204,7 +204,8 @@ as the schedules (`server/schedules.py`).
 - **Retention (Mike, 2026-12-19):** full daily detail for 90 days. Past
   that, days are folded into **monthly summaries**, and the detail is
   deleted:
-  - averages for sleep, resting HR, HRV and steps;
+  - averages for sleep, resting HR, HRV, steps, stress, Body Battery high
+    and VO2 max (to a tenth: it is a long trend, Mike, 2026-12-20);
   - totals, counts and average pace, cadence and stride for workouts, by
     type.
 

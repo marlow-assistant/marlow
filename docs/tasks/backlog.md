@@ -49,7 +49,8 @@ Tags: *not started*, *specced* (ready for an implementor), *in progress*,
   all-day heart rate, steps and workouts from the phone, for nudges and the
   morning brief. iOS sync; web shows status. *not started*
 - **Garmin run detail** (`garmin-sync-investigation.md`): whether and how
-  to fetch cadence, stride and splits. Investigation first. *not started*
+  to fetch cadence, stride and splits. Researched: Garmin's free Personal
+  API is the route; a probe Mike runs is next. *researched*
 - **To-dos backed by Trello** (`todos-and-reminders.md` part 3). Direction
   only.
 - **Ideas seen-state sync** across clients (`ideas-seen-sync.md`). *not started*

@@ -1,106 +1,175 @@
 # Garmin sync: an investigation, not a build
 
-**Status: not started (Mike, 2026-12-19).** This doc decides *whether*
-Marlow should fetch run detail from Garmin, and how, before any code is
-written or installed. Its output is a recommendation with evidence, not a
-branch. The daily baseline is handled separately and officially by
-`apple-health-sync.md`.
+**Status: researched, awaiting Mike's go on the probe (2026-12-19).** This
+doc decides *whether* Marlow should fetch data from Garmin, and how, before
+any code is written or installed. The daily baseline from Apple Health is
+separate (`apple-health-sync.md`).
+
+## Recommendation (2026-12-19)
+
+**Use Garmin's own Personal API, and drop the unofficial libraries
+entirely.** Garmin opened a free, self-serve Personal tier of its Connect
+Developer Program on 2026-10-21. A user creates a key in Garmin Connect's
+web settings, and a client trades it for a 24-hour access token. No
+password and no sign-in flow are automated, there is no bot protection to
+get past, and the key can be deleted in one click. That answers this doc's
+central fear (account lockout from an unofficial sign-in) by removing it,
+not by being careful around it. Questions 3 to 6 below (lockouts, token
+survival, reading `garth`) no longer need answering.
+
+The partner-middleman lead (an approved training service such as
+intervals.icu relaying Garmin data) is dropped as well. It adds a second
+holder of the data, and the direct route is now official.
+
+**Next:** a probe Mike runs himself (below), and Mike reading the terms
+Garmin shows when the key is created. Two open points decide whether the
+idea holds up: whether the original files keep run-dynamics fields, and what
+those terms say about AI services.
 
 ## Why
 
 Marlow coaches Mike's and Taylor's running from screenshots of Garmin
 Connect, and the detail in them has been useful: cadence, stride length,
-ground contact time, splits, heart rate through the run. Apple Health carries
-none of that (inventory of Mike's export, 2026-12-19, in the Health doc), and
-Garmin also keeps HRV, VO2 max, training load and readiness to itself.
-Screenshots work but are manual, and Marlow transcribes them.
+ground contact time, splits, heart rate through the run. Apple Health
+carries none of that (inventory of Mike's export, 2026-12-19, in the Health
+doc), and Garmin keeps HRV, VO2 max and Body Battery to itself.
 
-## What is known (2026-12-19)
+## What the research found (2026-12-19)
 
-- **No official route for individuals.** Garmin's developer program (the
-  Health and Activity APIs) is for approved business partners.
-- **The Garmin Connect phone app has no export.** Every route to an
-  activity's original FIT file starts with signing in to the Garmin Connect
-  website.
-- **The unofficial libraries are fragile and have hurt people.**
-  `python-garminconnect` sits on the website's own JSON endpoints. Its login
-  library, `garth`, broke when Garmin changed its sign-in in March 2026 and is
-  now marked deprecated. Forks exist (`garth-ng`, `garmin-auth`), unvetted.
-  Users report HTTP 429 at login and **accounts locked for 48 hours or more**.
-  The current library reportedly gets past Garmin's bot protection by
-  impersonating a browser's network fingerprint (`curl_cffi`).
-- **Strava is closed:** its MCP needs a subscription, personal API apps
-  reportedly do too, its API terms restrict exposing athlete data to AI tools,
-  and it has no sleep or health data.
+### Garmin's Personal API
+
+- **Who and how.** It is for "individual Garmin users who want programmatic
+  access to their own data", with no application or approval step (Garmin's
+  Personal API FAQ). The key is made at Garmin Connect web → Settings →
+  Personal API token: choose an expiry of 30, 90 or 180 days or one year,
+  and accept the terms. The key is shown once. Garmin emails about a week
+  before it expires. It is free (press coverage of the launch, 2026-10-21;
+  Garmin's own pages name no price).
+- **Auth.** `POST https://personal.connectapi.garmin.com/personalapitoken-service/personal-api/personal-api-key/token`
+  with `Authorization: ApiKey <key>` returns a bearer token. The token lasts
+  24 hours, or until the key expires if that is sooner. There are no
+  refresh tokens: the client asks again with the key. Deleting the key on
+  the settings page kills it and every token made from it.
+- **Data.** Pull only. Garmin's overview says the Personal tier includes
+  activity data (JSON and the original FIT file), health data (JSON) and
+  women's health data (JSON). Garmin's own Python client
+  (`garmin/connect-personal-api-python`, Apache-2.0, needs only `requests`)
+  wraps these endpoints, among others:
+  - activity list by date range;
+  - activity detail;
+  - the original file (a ZIP holding the FIT);
+  - daily sleep, HRV, all-day heart rate, daily summaries (where resting
+    HR probably lives), steps, stress, Body Battery, VO2 max, SpO2;
+  - menstrual cycle, weight, food logs.
+
+  It has no wrappers for training readiness, training status, recovery
+  time or performance condition. The endpoint paths are the same services
+  the Connect website uses, now behind an official token.
+- **Limits.** For personal use: "not intended for commercial applications
+  serving multiple end users". There are rate limits, with no figures
+  published. The FAQ says the API "may not include all information
+  displayed in the Garmin Connect app". How far back history goes is not
+  stated.
+- **AI.** Garmin's FAQ takes up third-party AI services directly and says
+  neither yes nor no. The user is responsible for understanding how a third
+  party processes the data, and commercial use is prohibited. The
+  business-tier agreement has AI clauses: no training models on Garmin data,
+  plus a transparency statement and consent before AI processing. Whether
+  those clauses reach the Personal tier is unconfirmed. The "Supplemental
+  Terms for Personal API Access" are shown at key creation and are not
+  linked anywhere public that we found.
+
+### Open points
+
+1. **Are FIT files stripped?** From October 2026, Garmin removes
+   undocumented fields (VO2 max, recovery time, performance condition) from
+   files delivered through its partner sync API. Whether a personal-key
+   download is stripped is disputed in public reports. Some say script
+   downloads from the same endpoint match the website's. Run dynamics
+   (stride length, ground contact time, vertical oscillation) live in
+   developer and undocumented fields too, so this decides whether the
+   coaching detail arrives at all. The probe answers it.
+2. **The supplemental terms.** Mike reads them when creating the key. The
+   questions: may the data go to an AI service acting for the user, and does
+   anything forbid storing it on a home server?
+3. **History depth and rate limits.** Unpublished. The probe asks for a few
+   months back and notes what comes back.
+
+### Unofficial libraries (for the record)
+
+`python-garminconnect` and its sign-in library `garth` broke when Garmin
+changed its sign-in in March 2026. `garth` is deprecated, and the forks are
+unvetted. The current route reportedly impersonates a browser's network
+fingerprint to get past bot protection, and users report HTTP 429 at
+sign-in and accounts locked for 48 hours or more. Under the posture below
+that was already a stop. It is moot now.
+
+### Strava
+
+Closed. Its MCP needs a subscription, and personal API apps reportedly do
+too. Its API terms restrict passing athlete data to AI tools, and it has no
+sleep or health data.
 
 ## Posture
 
-Skeptical by default. Specifically:
+Unchanged in spirit, simpler in practice:
 
-- **Nothing runs on a box, and no Garmin credential goes near Marlow,**
-  until this doc ends in a go decision from Mike.
-- **Mike's password is typed only by Mike,** in his own terminal on his Mac,
-  never in a builder session (never nest `claude -p`, and never paste it into
-  chat). A probe script is handed to him to run.
-- **A library is code that holds the password.** Read it before running it:
-  every place the credential and tokens go, every host it contacts, every
-  dependency it pulls. Pin the version that was read.
-- **Do not defeat Garmin's controls.** If the only working path is
-  out-running Garmin's bot protection (fingerprint impersonation, CAPTCHA
-  workarounds, rotating clients), that is a stop, not an engineering
-  problem: it is an arms race we would lose on the user's own account, and
-  it is the thing Garmin's terms most likely forbid.
-- **Lockout is the worst outcome,** worse than no feature: it takes away the
-  watch's own sync for days. Any design must sign in at most rarely, by hand.
+- **Nothing runs on a box, and no Garmin key goes near Marlow,** until the
+  probe passes and Mike says go.
+- **The key is a credential.** Mike makes it in his own browser and pastes
+  it only into his own terminal or the box's env-secrets file, never into
+  chat or a builder session. It goes in the env, not on the command line:
+  Garmin's own README warns that `--api-key` shows up in shell history and
+  the process list. A one-year expiry means a yearly renewal, and the box
+  must say so plainly when the key dies (a 401), not fail quietly.
+- **Each person gets their own key.** Taylor makes one for Taylor's own
+  instance. One person's key never reads another's account, which is also
+  the only use the Personal tier allows.
+- **Read-only, and never retry on 401.** The client does not retry a 401,
+  and we keep it that way. A dead key is the user's job to replace.
+- **Personal and non-commercial.** Marlow is self-hosted, one instance per
+  person, so it fits. A hosted Marlow serving others would not, and would
+  need the business tier.
+- **The Health doc's safe list applies here too.** Garmin offers menstrual
+  cycle, weight and food logs. They are not fetched. A test pins the list of
+  endpoints the client may call.
 
-## Questions, in order
+## The probe
 
-Stop as soon as an answer kills the idea.
+One script for Mike's own terminal, read before running. It uses only
+`requests` (or Garmin's pinned client) and takes the key from an environment
+variable:
 
-1. **What do Garmin's terms say** about automated access to a user's own
-   Connect account? Is there account-level risk beyond lockout?
-2. **Is there an official middleman?** Some training services are approved
-   Garmin partners: Garmin pushes each activity (with its FIT file) and
-   daily wellness to them, and they offer the user a documented API with a
-   personal key. If one is free or cheap, reliable, and acceptable as a
-   holder of this data, it replaces this whole problem with an official
-   chain (Garmin → partner → Marlow) and no Garmin credential at all. Check
-   current pricing, what its API returns (activity streams, FIT, wellness),
-   its terms on AI use, and where it stores data. **This is the lead to chase
-   first.**
-3. **What triggers the lockouts?** From the libraries' issue trackers:
-   sign-in frequency, repeated failed sign-ins, the token exchange, or
-   traffic volume. Is fetching with saved tokens safe and only signing in
-   risky?
-4. **Do tokens survive without a password?** If a hand-made sign-in yields
-   tokens that refresh themselves for months, the box never signs in. If they
-   expire in days, the idea is dead.
-5. **Read the candidate library** (current `python-garminconnect` and
-   whatever login library it now uses): credentials, token storage, hosts
-   contacted, dependencies, and whether it needs the bot-protection
-   workaround above.
-6. **Smallest surface we'd need:** list a user's activities since a date,
-   download one activity's original FIT file, and refresh tokens. Compare a
-   pinned library against a client of our own for just those three calls.
-   Our own client only makes sense if the sign-in stays manual.
-7. **Manual fallbacks**, for completeness: the website's per-activity
-   "export original" plus Share to Marlow (files of any type are already
-   accepted), and Garmin's full account export.
+1. Trade the key for a token. Print the token's expiry, never the token.
+2. List activities over the last 90 days. Print the count, the date of the
+   oldest one, and types only.
+3. Download the latest run's original file and unzip it in memory. Print
+   the FIT message types and field names, plus the developer fields
+   present, with no values. Then check by hand: are stride length, ground
+   contact time, vertical oscillation and power there?
+4. Call sleep, HRV, daily summary and VO2 max for yesterday. Print the
+   top-level keys only.
+5. Try a date a year back for one endpoint, to see how deep history goes.
 
-## If it goes ahead: the probe
+If 3 shows the run dynamics, or Mike decides the wellness data alone is
+worth it, design follows. Design means a scheduled server job, not an agent
+tool, plus a store and a read-only MCP shaped like the Health doc's. If the
+files are stripped and wellness isn't wanted, stop: screenshots stay.
 
-Only after 1–5 come back acceptable. Two scripts for Mike's own terminal:
-the first signs in once (including two-factor), saves tokens to a file in
-his home folder, downloads his latest run's FIT file and prints the field
-names it contains (no values). The second, run days later, does the same
-from the saved tokens alone. Both must pass before any design work. The
-real build would then follow the box rules: a scheduled server job (not an
-agent tool) that holds the tokens in the env-secrets path, read-only, with
-a backoff that stops on the first authentication failure and tells the
-user, never retrying a sign-in.
+## Effect on the Apple Health doc
 
-## Output
+For Garmin wearers, this route pulls sleep, resting HR and all-day HR from
+the box on a schedule, with no phone involved. That removes the Health
+doc's worst constraint: a locked phone syncs nothing. Apple Health stays
+the route for anyone without a Garmin. Whether Mike's and Taylor's
+instances use Garmin instead of Health, or both, is Mike's call after the
+probe.
 
-A short recommendation at the top of this doc: go with the partner route,
-go with saved tokens, or stop (screenshots stay). The evidence for it below,
-with sources and dates.
+## Sources (read 2026-12-19)
+
+- Garmin, Personal API FAQ: developer.garmin.com/gc-developer-program/personal/personal-faq/
+- Garmin, Connect Developer Program overview: developer.garmin.com/gc-developer-program/overview
+- Garmin, `connect-personal-api-python` README: github.com/garmin/connect-personal-api-python
+- DC Rainmaker, "Garmin Revamps and Opens Up Connect Developer API Program", 2026-10-21, with its comment thread
+- the5krunner, "Garmin personal API gives athletes their own data back", 2026-10-22 (updated 2026-12-16)
+- Commentary on the business agreement's AI clauses: openwearables.io, sahha.ai (secondary sources, and they disagree with each other)

@@ -25,6 +25,8 @@ def box(tmp_path, monkeypatch):
                 raise garmin.KeyRejected("no")
             return [] if path.startswith("/activitylist") else {"calendarDate": "2026-12-18", "a": 1, "b": None}
 
+        probe_json = get_json
+
     monkeypatch.setattr(garmin, "Client", Client)
     return store, checked
 
@@ -176,3 +178,54 @@ def test_the_backfill_goes_gently() -> None:
     # One call every 2 s drew no 429 over ~200 calls (2026-12-20), but Garmin
     # publishes no limit: Mike asked for half as slow again.
     assert garmin_sync.BACKFILL_PACE_SECONDS >= 3
+
+
+def test_probe_prints_field_names_never_values_and_stores_nothing(box, capsys) -> None:
+    store, checked = box
+    garmin.save_key("k")
+    assert garmin._main(["probe"]) == 0
+    out = capsys.readouterr().out
+    assert "spo2" in out.lower() and "readiness" in out.lower() and "2026-12-18" not in out
+    assert store.counts() == {"days": 0, "activities": 0, "months": 0}
+
+
+def test_probe_says_which_endpoint_garmin_doesnt_offer_and_carries_on(box, monkeypatch, capsys) -> None:
+    garmin.save_key("k")
+
+    class Client:
+        def __init__(self, key):
+            pass
+
+        def get_json(self, path, params=None):
+            return [{"activityId": 7, "calories": 300}]
+
+        def probe_json(self, path, params=None):
+            if "readiness" in path:
+                raise garmin.GarminError("Garmin answered 404")
+            return {"x": 1}
+
+    monkeypatch.setattr(garmin, "Client", Client)
+    assert garmin._main(["probe"]) == 0
+    out = capsys.readouterr().out
+    assert "training readiness: not offered (Garmin answered 404)" in out
+    assert "SpO2: {x: int}" in out
+
+
+def test_probe_stops_at_a_rate_limit(box, monkeypatch, capsys) -> None:
+    garmin.save_key("k")
+
+    class Client:
+        def __init__(self, key):
+            pass
+
+        def get_json(self, path, params=None):
+            return []
+
+        def probe_json(self, path, params=None):
+            raise garmin.RateLimited("429")
+
+    monkeypatch.setattr(garmin, "Client", Client)
+    assert garmin._main(["probe"]) == 1
+    # A 429 by hand pauses the server's sync too: no call again until midnight.
+    store, _ = box
+    assert store.state()["error"] == "rate_limited" and store.state()["paused_until"]

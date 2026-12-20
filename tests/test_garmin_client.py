@@ -230,3 +230,26 @@ def test_a_key_garmin_accepts_again_lifts_a_rejection_but_not_a_pause(fake, monk
     monkeypatch.setattr("getpass.getpass", lambda prompt="": "my-key")
     assert garmin._main(["add"]) == 0
     assert store.state()["error"] == "rate_limited" and "paused_until" in store.state()
+
+
+# --- the by-hand probe (2026-12-20) ---
+
+def test_the_probe_list_is_exactly_these_and_the_sync_cant_use_it(fake) -> None:
+    """`python -m server.garmin probe` may ask these for their field names;
+    the sync's get_json still refuses them."""
+    assert sorted(p.pattern for p in garmin.PROBE_ONLY) == sorted([
+        r"/activity-service/activity/[0-9]{1,20}",
+        r"/metrics-service/metrics/trainingreadiness/[0-9]{4}-[0-9]{2}-[0-9]{2}",
+        r"/metrics-service/metrics/trainingstatus/aggregated/[0-9]{4}-[0-9]{2}-[0-9]{2}",
+        r"/wellness-service/wellness/daily/spo2/[0-9]{4}-[0-9]{2}-[0-9]{2}",
+    ])
+    client = garmin.Client("k")
+    with pytest.raises(garmin.NotAllowed):
+        client.get_json("/wellness-service/wellness/daily/spo2/2026-12-19")
+    fake.answers["/wellness-service/wellness/daily/spo2/2026-12-19"] = (200, b'{"averageSpO2": 95}')
+    assert client.probe_json("/wellness-service/wellness/daily/spo2/2026-12-19") == {"averageSpO2": 95}
+
+
+def test_the_probe_cant_reach_beyond_its_list(fake) -> None:
+    with pytest.raises(garmin.NotAllowed):
+        garmin.Client("k").probe_json("/userprofile-service/userprofile")

@@ -123,6 +123,12 @@ new decision with its own `changes.json` entry.
   - `remove` deletes the key;
   - `shapes` prints the keys of each answer, never values, for reading
     Garmin's shapes when one changes;
+  - `probe` (2026-12-20) asks a few endpoints off the safe list (training
+    readiness and status, an activity's own summary, overnight SpO2) and
+    prints field names only, storing nothing: what this watch offers,
+    before deciding to fetch it. Those paths sit on a separate probe-only
+    list the sync can't use. A 429 from any by-hand command pauses the
+    sync until midnight, as one from the sync does.
   - `backfill YYYY-MM-DD` is the paced first fill (below). `backfill` with
     no date refills the last 90 days' daily summaries, HRV and VO2 max only
     (about 20 calls): heart rate and sleep already stored aren't asked

@@ -62,6 +62,18 @@ ALLOWED: tuple[re.Pattern, ...] = tuple(re.compile(p) for p in (
 ))
 
 
+# Asked only by `python -m server.garmin probe`, run by hand, which prints
+# field names and stores nothing: training readiness and status, an
+# activity's own summary (recovery time?), and overnight SpO2 (2026-12-20).
+# Moving one into ALLOWED is the decision ALLOWED's test describes.
+PROBE_ONLY: tuple[re.Pattern, ...] = tuple(re.compile(p) for p in (
+    r"/activity-service/activity/[0-9]{1,20}",
+    rf"/metrics-service/metrics/trainingreadiness/{_DATE}",
+    rf"/metrics-service/metrics/trainingstatus/aggregated/{_DATE}",
+    rf"/wellness-service/wellness/daily/spo2/{_DATE}",
+))
+
+
 class GarminError(Exception):
     """A reason to show the user or the model."""
 
@@ -195,8 +207,9 @@ class Client:
             self._token = token
         return self._token
 
-    def _get(self, path: str, params: dict | None, accept: str) -> bytes:
-        if not any(p.fullmatch(path) for p in ALLOWED):
+    def _get(self, path: str, params: dict | None, accept: str,
+             allowed: tuple[re.Pattern, ...] = ALLOWED) -> bytes:
+        if not any(p.fullmatch(path) for p in allowed):
             raise NotAllowed(f"{path} is not on the safe list")
         query = f"?{urlencode(params)}" if params else ""
         status, body = _send("GET", path + query, {"Accept": accept, "Authorization": f"Bearer {self._bearer()}"})
@@ -207,7 +220,14 @@ class Client:
         return body
 
     def get_json(self, path: str, params: dict | None = None) -> Any:
-        body = self._get(path, params, "application/json")
+        return self._json(self._get(path, params, "application/json"))
+
+    def probe_json(self, path: str, params: dict | None = None) -> Any:
+        """For `probe` only: the safe list plus PROBE_ONLY."""
+        return self._json(self._get(path, params, "application/json", ALLOWED + PROBE_ONLY))
+
+    @staticmethod
+    def _json(body: bytes) -> Any:
         if not body.strip():
             return None
         try:
@@ -256,7 +276,7 @@ def _lift_rejection() -> None:
 
 
 def _main(argv: list[str]) -> int:
-    """`python -m server.garmin add | check | remove | shapes | backfill [YYYY-MM-DD]`,
+    """`python -m server.garmin add | check | remove | shapes | probe | backfill [YYYY-MM-DD]`,
     run as the instance's user from its checkout (docs/tasks/garmin-sync.md)."""
     import getpass
     import sys
@@ -307,6 +327,34 @@ def _main(argv: list[str]) -> int:
                 ("VO2 max", f"/metrics-service/metrics/maxmet/daily/{kept}/{yesterday}", None),
             ):
                 print(f"{label}: {_shape(client.get_json(path, params))}")
+            return 0
+        if command == "probe" and len(argv) == 1:
+            # Field names only, stored nowhere: what else Garmin offers for
+            # this watch, before deciding to fetch it (2026-12-20).
+            key = load_key()
+            if key is None:
+                raise GarminError("no key is set up on this box")
+            client = Client(key)
+            yesterday = (date.today() - timedelta(days=1)).isoformat()
+            latest = client.get_json("/activitylist-service/activities/search/activities", {"start": 0, "limit": 1})
+            print(f"latest activity, as listed: {_shape(latest)}")
+            probes = []
+            if isinstance(latest, list) and latest and isinstance(latest[0], dict):
+                activity_id = latest[0].get("activityId")
+                if isinstance(activity_id, int):
+                    probes.append(("latest activity, its own summary", f"/activity-service/activity/{activity_id}"))
+            probes += [
+                ("training readiness", f"/metrics-service/metrics/trainingreadiness/{yesterday}"),
+                ("training status", f"/metrics-service/metrics/trainingstatus/aggregated/{yesterday}"),
+                ("SpO2", f"/wellness-service/wellness/daily/spo2/{yesterday}"),
+            ]
+            for label, path in probes:
+                try:
+                    print(f"{label}: {_shape(client.probe_json(path))}")
+                except (KeyRejected, RateLimited):
+                    raise
+                except GarminError as e:
+                    print(f"{label}: not offered ({e})")
             return 0
         if command == "backfill" and len(argv) in (1, 2):
             from server import garmin_store, garmin_sync
@@ -362,10 +410,20 @@ def _main(argv: list[str]) -> int:
     except KeyRejected as e:
         print(f"Garmin rejected the key: {e}", file=sys.stderr)
         return 1
+    except RateLimited:
+        # By hand or not, a 429 pauses the server's sync until midnight too.
+        from server import garmin_store, garmin_sync
+        from server.todos import user_zone
+
+        now = datetime.now(timezone.utc)
+        garmin_store.store.update_state(error="rate_limited",
+                                        paused_until=garmin_sync._next_midnight(now, user_zone(now)).isoformat())
+        print("Garmin's rate limit was reached: nothing more until midnight, the sync included.", file=sys.stderr)
+        return 1
     except GarminError as e:
         print(f"Error: {e}", file=sys.stderr)
         return 1
-    print("usage: python -m server.garmin add | check | remove | shapes | backfill [YYYY-MM-DD]\n"
+    print("usage: python -m server.garmin add | check | remove | shapes | probe | backfill [YYYY-MM-DD]\n"
           "(add asks for the key at a hidden prompt; never put it on the command line)", file=sys.stderr)
     return 2
 

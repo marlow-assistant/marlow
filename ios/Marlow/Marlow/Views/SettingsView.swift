@@ -21,6 +21,7 @@ struct SettingsView: View {
     /// The last model pick didn't reach the box; the footer says so.
     @State private var modelFailed = false
     @StateObject private var yourDay = YourDayModel()
+    @StateObject private var garmin = GarminModel()
     @AppStorage(EffortPreference.storageKey) private var effortRaw = ThinkingEffort.default.rawValue
     @AppStorage(LocationPreference.storageKey) private var locationRaw = LocationSharing.default.rawValue
     @AppStorage(FacePreference.storageKey) private var storedFaceID = MarlowFace.default.id
@@ -110,6 +111,22 @@ struct SettingsView: View {
                 }
                 .disabled(isUIFixture)
 
+                // Absent from a box that predates the Garmin sync: nothing to
+                // show, and nothing to explain.
+                if garmin.showsRow {
+                    Section {
+                        NavigationLink {
+                            GarminPane(model: garmin, deviceToken: session.deviceToken)
+                        } label: {
+                            LabeledContent(
+                                "Garmin",
+                                value: garmin.status.map { GarminFormat.summary($0).headline } ?? ""
+                            )
+                        }
+                    }
+                    .disabled(isUIFixture)
+                }
+
                 if let times = yourDay.times {
                     Section {
                         LabeledContent("Starts") {
@@ -195,6 +212,10 @@ struct SettingsView: View {
             .task {
                 guard !isUIFixture, let deviceToken = session.deviceToken else { return }
                 await yourDay.load(api: APIClient(), deviceToken: deviceToken)
+            }
+            .task {
+                guard !isUIFixture, let deviceToken = session.deviceToken else { return }
+                await garmin.refresh(api: APIClient(), deviceToken: deviceToken)
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)

@@ -1,6 +1,7 @@
 # Garmin sync: runs, sleep and heart rate from Garmin's Personal API
 
-**Status: not started; direction picked (Mike, 2026-12-19).** The box
+**Status: built on branch `garmin-sync` (2026-12-20), server and both
+clients; awaiting a trial on Mike's box (checklist below).** The box
 pulls each user's own Garmin data with a Garmin Personal API key, keeps a
 fixed "safe" set of it, and Marlow reads it through a small read-only MCP
 server. This replaces Apple Health as the route for Garmin wearers.
@@ -79,11 +80,11 @@ new decision with its own `changes.json` entry.
 | Activity list | per activity: type, start (local), **where: the start point rounded to 1 decimal (~10 km, as the phone's location is kept on disk, `server/location.py`) and the place name Garmin gives**, duration and moving time, distance, average and max HR, average and max cadence, average stride length, average speed, elevation gain and loss, average power, time in HR zones, training effect, calories |
 | Original FIT file | per lap: duration, distance, pace, average HR, cadence, stride length where present, power. The file itself is parsed on arrival and not kept. |
 | Sleep | per night: bedtime, wake time, minutes asleep, minutes per stage, sleep score |
-| Stress | daily average and max, minutes at rest / low / medium / high |
-| Body Battery | daily high and low, charged and drained |
+| Daily summary: stress | daily average and max, minutes at rest / low / medium / high |
+| Daily summary: Body Battery | daily high and low, charged and drained |
 | HRV | nightly summary value and status |
 | All-day heart rate | resting HR; hourly min / average / max |
-| Daily summary | steps (daily and hourly if offered), floors, active and resting calories, intensity minutes |
+| Daily summary | steps, floors, active and resting calories, intensity minutes, resting HR |
 | VO2 max | daily running value |
 
 **Deliberately out:**
@@ -113,12 +114,29 @@ new decision with its own `changes.json` entry.
   only its maker's account, which is also the only use the Personal tier
   allows.
 - **Held by the server process, never the agent,** in the shape of the mail
-  passwords (`server/mail.py`). It lives in the data dir, which is in
-  `SECRET_PATHS`, so no turn can read it. It is added from the instance
-  user's shell with `python -m server.garmin add`, which asks at a hidden
-  prompt, then `check` (one token exchange) and `remove`. Never on a
-  command line: Garmin's own README warns a key there shows up in shell
-  history and the process list.
+  passwords (`server/mail.py`). It lives in the data dir
+  (`garmin_key.json`, 0600), which is in `SECRET_PATHS`, so no turn can
+  read it. It is added from the instance user's shell:
+  - `python -m server.garmin add` asks at a hidden prompt, checks the key
+    with Garmin, and saves it only if Garmin accepts it;
+  - `check` makes one cheap call;
+  - `remove` deletes the key;
+  - `shapes` prints the keys of each answer, never values, for reading
+    Garmin's shapes when one changes;
+  - `probe` (2026-12-20) asks a few endpoints off the safe list (training
+    readiness and status, an activity's own summary, overnight SpO2) and
+    prints field names only, storing nothing: what this watch offers,
+    before deciding to fetch it. Those paths sit on a separate probe-only
+    list the sync can't use. A 429 from any by-hand command pauses the
+    sync until midnight, as one from the sync does.
+  - `backfill YYYY-MM-DD` is the paced first fill (below). `backfill` with
+    no date refills the last 90 days' daily summaries, HRV and VO2 max only
+    (about 20 calls): heart rate and sleep already stored aren't asked
+    again, and the activity history isn't walked. It's for after a fix to
+    how a day is read.
+
+  A key on the command line is refused: Garmin's own README warns a key
+  there shows up in shell history and the process list.
 - **Token:** traded from the key, it lasts 24 hours and is cached in memory.
   That makes one exchange a day.
 - **A 401 means the key is dead.** Sync stops, the status says so, and the
@@ -135,19 +153,32 @@ new decision with its own `changes.json` entry.
 A scheduled server job, not an agent tool and not a turn. Same process
 as the schedules (`server/schedules.py`).
 
-- **When (Mike, 2026-12-19): hourly, inside the user's "Your day" window,**
-  the existing day start and end preference (`server/preferences.py`).
-  Nothing overnight. Mike expects half-hourly to be wanted, so Marlow can
-  respond soon after a run, and expects an idle check every half hour not
-  to trip the rate limit. That is unproven: start hourly, watch for 429s,
-  then tighten.
+- **When: every half hour, inside the user's "Your day" window,** the
+  existing day start and end preference (`server/preferences.py`).
+  Nothing overnight. Hourly at first (Mike, 2026-12-19); half-hourly from
+  2026-12-20 (Mike), after the first backfill made ~200 calls in 7 minutes
+  with no 429. A quiet day at that rate is ~100–150 calls, spread out.
+- **And once before a briefing** (the morning and week-ahead jobs), if the
+  last check is over half an hour old, even before "Your day" starts: on
+  2026-12-20 the 7:30 brief ran five seconds before the day's first check
+  and went without the night's sleep. Every other stop holds (a dead key,
+  a 429 pause, a backfill running). The brief waits 15 s at most; a slow
+  Garmin finishes in the background. The log says `garmin: night of
+  <date> stored` when a night lands, by date only, so its arrival time is
+  on record.
 - **A quiet check is one call:** the activity list since the newest
   activity seen. A new activity adds one file download and lap parsing.
 - **Wellness once per day, once it has landed:**
-  - last night's sleep and HRV on the first check that finds them;
-  - all-day HR and the daily summary for a finished day, on the first
-    check of the next day;
-  - the day so far, on the last check of "Your day".
+  - last night's sleep, on each check until it has landed;
+  - for a finished day, on the first check of the next day: the daily
+    summary, HRV and VO2 max as range calls, plus that day's all-day HR,
+    and its sleep if still missing.
+
+  Today's own steps and stress are not fetched until tomorrow morning.
+  That's simpler and sparing; revisit if a check-in wants the day so far.
+- **Laps only for runs, and only recent ones:** a new running activity
+  within the 90-day window gets its file downloaded once. Other types keep
+  the summary alone.
 - **Freshness is bounded by the watch.** Nothing reaches Garmin until the
   watch syncs to the phone's Garmin Connect app. Polling faster than that
   buys nothing.
@@ -157,26 +188,40 @@ as the schedules (`server/schedules.py`).
   - download each activity's file once;
   - on a 429, stop for the day and say so in the status;
   - never retry in a loop.
-- **Backfill** is one deliberate, paced run over the history (from March
-  2025 for Mike), started by hand, not part of the routine sync.
-  Wellness history depth is unknown: one night a year back came back
-  nearly empty.
+- **Backfill** is one deliberate run, started by hand with
+  `python -m server.garmin backfill 2025-03-30`, not part of the routine
+  sync. It pages through the activity history and fills 90 days of
+  wellness, one call every three seconds (two drew no 429 over ~200 calls,
+  2026-12-20; Garmin publishes no limit, so Mike asked for half as slow
+  again). While it runs, both apps' Settings say "Syncing older data…".
+  Activities older than 90 days fold
+  straight into the monthly summaries. Wellness older than 90 days is not
+  backfilled: its depth is unknown (one night a year back came back nearly
+  empty), and the monthly tail then builds up going forward.
+- **Budget per pass:** 40 calls. A pass that hits it stops, and the next
+  one carries on from where it got to, never asking for a day twice.
 - **TLS 1.3.** Garmin's host accepts nothing older. A test pins the client
   context.
-- **Egress:** `personal.connectapi.garmin.com` joins the egress allowlist
-  when enforcement lands. It is the server's own traffic, not the agent's.
+- **Egress:** `personal.connectapi.garmin.com` is on the egress allowlist
+  (`boundaries.EGRESS_ALLOWLIST`), ready for enforcement. It is the
+  server's own traffic, not the agent's.
+- **Where:** `server/garmin_sync.py`. A loop in the server process, like the
+  to-do reminders, ticks every 5 minutes. A new key clears a rejected
+  key's stop.
 
 ### The store
 
-- `server/garmin_store.py`: one JSON file per user under `data_dir`, keyed
-  by local date, plus activities by Garmin's id. One writer behind a lock
-  (the to-do store's shape). Named for its data, not its source: if Apple
+- `server/garmin_store.py`: one JSON file per user under `data_dir`
+  (`garmin.json`, 0600), keyed by local date, plus activities by Garmin's
+  id. Locked per process and with an flock on a sidecar file, because the
+  server's loop and a shell `backfill` are two processes on one file. Named for its data, not its source: if Apple
   Health is ever built, it feeds this same store's day and workout
   records, not a second one. Rename to `health_store.py` then if it helps.
 - **Retention (Mike, 2026-12-19):** full daily detail for 90 days. Past
   that, days are folded into **monthly summaries**, and the detail is
   deleted:
-  - averages for sleep, resting HR, HRV and steps;
+  - averages for sleep, resting HR, HRV, steps, stress, Body Battery high
+    and VO2 max (to a tenth: it is a long trend, Mike, 2026-12-20);
   - totals, counts and average pace, cadence and stride for workouts, by
     type.
 
@@ -187,10 +232,17 @@ as the schedules (`server/schedules.py`).
 ### The MCP server, read-only
 
 On the `todos_mcp.py` pattern: a stdio relay to the internal API over the
-instance's socket, deciding nothing and touching no file. Two or three
-tools, for example `health_days(from, to)` and `workouts(from, to)`
-(laps included). They return the stored facts with fixed units (metres,
-seconds, bpm, steps per minute).
+instance's socket, deciding nothing and touching no file
+(`server/garmin_mcp.py`, answered by `server/garmin_tools.py`). Three tools:
+- `garmin_days(from, to)`, by default the last 7 days;
+- `garmin_activities(from, to, type)`, laps included, by default the
+  last 14 days;
+- `garmin_months(from, to)`.
+
+They return the stored facts as JSON with fixed units (metres, seconds,
+bpm, steps per minute), at most 92 days at a time. All three are a standing
+grant (`boundaries.VETTED_PATHLESS_TOOLS` and `marlow-settings.json`),
+because the check-ins they exist for are scheduled turns.
 
 - **Freshness is part of every answer.** Each result carries when the box
   last checked Garmin, the newest activity's time, and whether the key is
@@ -219,7 +271,11 @@ exception. Each client's Settings gets a Garmin section showing:
 - whether a key is set, and if it's working;
 - the last check and the newest activity;
 - any 429 pause;
-- "Delete Garmin data from Marlow", which clears the store (not the key).
+- "Turn off and delete Garmin data" (`DELETE /v1/garmin`), which clears
+  the store **and removes the key**, so the sync stops rather than
+  refilling at the next check. Adding Garmin again is done on the box.
+
+The status is `GET /v1/garmin`.
 
 Wording lives in the apps: the server sends facts. Key entry stays on the
 box for now (above).
@@ -280,22 +336,121 @@ reads.
 - **Sleep scores are low-trust (Mike, 2026-12-19):** they nearly always
   call the night bad. Keep the durations and stages, and keep the score
   for now, but Marlow leans on durations and trends, not the verdict.
-- **Sync:** hourly within "Your day", nothing overnight, and tighten to
-  half-hourly if 429s stay away.
+- **Sync:** every half hour within "Your day", nothing overnight, plus one
+  check just before a briefing.
 - **Morning brief:** not until real data has been seen arriving.
 - **Nudges:** no move reminders and no new scheduling machinery. This data
   is context for reviews and check-ins the user sets up.
+
+## Trial on Mike's box (next)
+
+On a box, every command here runs as the instance's user from the
+software checkout, with the server's venv:
+`cd ~/marlow-server && ~/.venvs/marlow-server/bin/python -m server.garmin …`
+(plain `python` isn't there, and `server` only imports from that folder).
+
+1. Deploy the branch, then run
+   `python -m server.garmin add` (a new key; the probe's 30-day key works
+   if it's still alive).
+2. Run `python -m server.garmin shapes` and paste the output. It shows
+   keys, never values. Check the field names the store reads from the
+   daily summary (`totalSteps`, `averageStressLevel`,
+   `bodyBatteryHighestValue` and the like) and from HRV (`hrvSummaries`,
+   `lastNightAvg`). Those two answers were never opened up by the probe,
+   so they are the likeliest to need a fix. If one doesn't match, those
+   days come back without the field, not wrong.
+3. Run `python -m server.garmin backfill 2025-03-30`: a few minutes.
+   Done 2026-12-20: about 200 calls, no 429. The daily summary turned out
+   to be grouped (`movement.steps`, `stress.avgLevel`,
+   `bodyBattery.maxValue`), not flat, so steps, stress and Body Battery
+   came back empty; read fixed, then `backfill` with no date refills them.
+   VO2 max came back empty over a week though Garmin Connect shows one:
+   `shapes` now asks over 90 days to tell "no update in the window" from
+   "this endpoint doesn't serve it".
+4. Settings → Garmin on both phones: connected, last checked, newest
+   activity, stored counts.
+5. Ask Marlow about last week's runs and sleep. Compare against Garmin
+   Connect:
+   - per-lap cadence and step length against the app's laps. Step length
+     is computed as distance ÷ (2 × strides), and should match Garmin's
+     "stride length";
+   - town-level place, and no route.
+6. Leave it for a day and check the log (`garmin:` lines) for 429s and the
+   calls per pass.
 
 ## Still owed
 
 - Read the Personal API's supplemental terms, shown at key creation (Mike
   has accepted them once). Record anything on AI services or storage.
-- The daily summary's inner shape, and whether hourly steps are in it.
+- Whether hourly steps are anywhere (the daily summary has none: it is
+  grouped, `movement.steps.value`, seen 2026-12-20).
 - Wellness history depth (the one night a year back came back nearly
   empty).
 - Whether Taylor's watch and runs give the same shape.
-- Observed after a run: how long until it shows on the box, at hourly
-  checks.
+- Observed after a run: how long until it shows on the box, at half-hourly
+  checks. Likewise last night's sleep with the Connect app left closed.
+
+## Trends, training load and recovery time (2026-12-20)
+
+Asked what would make the data more useful, Marlow's own list led with
+baselines. Built from data already fetched, no new calls:
+
+- **`trends` in `garmin_days`,** as of the last date asked for: 28-day
+  medians of resting HR, HRV, sleep and breathing rate (at least 7 days
+  each), Garmin's own HRV range for the person (`baseline.balancedLow/Upper`,
+  previously dropped), the VO2 max change over 30 and 90 days, and
+  Garmin's per-workout `activityTrainingLoad` summed over 7 and 28 days.
+  Garmin's load, not one of ours: `probe` found it in the activity list.
+- **Also kept:** breathing rate (night and day), sleep stress and awake
+  count; per workout, the training-effect messages, hill-adjusted pace,
+  fastest 1 km, mile and 5 km, the record flag and power zones.
+- **Stored activities gain new fields** at their next listing, laps kept,
+  nothing downloaded again; a `backfill` from 90 days back relists them.
+- **Recovery time** is in no JSON answer (`probe`: readiness, training
+  status and SpO2 all 404). It should be in the activity file's
+  undocumented message 140, which a personal key still receives intact
+  (see "FIT stripping"). `probe` prints that message's fields by number
+  beside the list's VO2 max, training effect and load for the same run, so
+  the known ones can be matched and recovery time found among the rest.
+  Only a field number goes into the code. **Matched the same day:** field 4
+  held the aerobic training effect x10 and field 7 the VO2 max in Garmin's
+  fixed point (/65536 x 3.5), exactly as the list gave them; field 9 held a
+  plausible recovery time in minutes. Runs downloaded from then on keep
+  `recovery_h`; runs stored before keep none.
+- **Recovery for every workout, and how much is left** (Mike, 2026-12-20).
+  The watch's recovery time is whole-body, updated after any workout it
+  records, strength included, so every recent workout's file is read for
+  it (one call each; laps still for runs only). `trends.recovery` is the
+  latest workout that carries one, with `left_h` counted down from when it
+  ended, and `days_since_workout` counts any kind. A workout imported from
+  another app through Apple Health may have no file: Garmin's 404 for it
+  keeps it from the list and the pass goes on. Both Garmin and a strength
+  app see each other's workouts through Apple Health, so a session can be
+  listed twice; deduplicating across sources is left to later, if at all.
+- **Wear gaps:** the tool says a missing hour means no reading.
+
+## Later (Mike asked to keep these, 2026-12-20)
+
+Weighed while the baselines, training load and recovery time were built,
+and left for a question they'd answer:
+
+- **Stress and Body Battery by the hour.** A new endpoint, one more call a
+  day and a safe-list change; daily figures plus baselines answer most of
+  "when did the day go wrong".
+- **Training readiness and training status.** `probe` got 404 for both:
+  the Personal API doesn't serve the path, or the watch doesn't make them.
+  A 404 can't say which.
+- **Overnight SpO2.** Also 404. Mike's watch records it with Pulse Ox on
+  (it costs battery). It was left out to keep the data minimal, not for
+  risk; retry `probe` after a night with it on.
+- **Awake periods with times, skin temperature.** Not in anything fetched;
+  skin temperature likely needs a newer watch.
+- **Sets and reps for strength sessions.** The sessions arrive as
+  activities already; sets would need more of the activity file read.
+- **A morning brief from Garmin data,** once arrival timing is known.
+- **Taylor's watch.**
+
+Declined: VO2 max older than the 90-day backfill (Mike, 2026-12-20).
 
 ---
 

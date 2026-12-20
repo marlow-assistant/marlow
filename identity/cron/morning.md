@@ -38,7 +38,12 @@ Today where they are, from the weather tools (`forecast`), one or two lines,
 plus anything notable in the next couple of days. Skip if there's no location
 and no home town in memory.
 
-## 5. From memory
+## 5. Body
+If `garmin_days` is in your tools, call it for the last 7 days and read
+`trends`. One or two lines, only if something stands out (see Fitness in
+CLAUDE.md); otherwise leave the section out without a word.
+
+## 6. From memory
 Anything in your memory files that is dated today or in the next couple of
 days — a plan, a deadline, a thing they asked you to remember. One line each.
 Skip the section if there's nothing.

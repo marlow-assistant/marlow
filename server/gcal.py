@@ -214,11 +214,19 @@ def _midnight(day: date, zone: tzinfo) -> datetime:
     return datetime(day.year, day.month, day.day, tzinfo=zone)
 
 
+def _instant(value: str, zone: tzinfo) -> datetime:
+    """A dateTime in `zone`. Google sends an offset; one without (as a test's
+    fake echoes back what was sent) is the user's wall clock, never the
+    machine's, which `astimezone` on a naive value would assume."""
+    moment = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return moment.replace(tzinfo=zone) if moment.tzinfo is None else moment.astimezone(zone)
+
+
 def _event_start(event: dict, zone: tzinfo) -> datetime:
     start = event.get("start") if isinstance(event.get("start"), dict) else {}
     try:
         if isinstance(start.get("dateTime"), str):
-            return datetime.fromisoformat(start["dateTime"].replace("Z", "+00:00")).astimezone(zone)
+            return _instant(start["dateTime"], zone)
         if isinstance(start.get("date"), str):
             return _midnight(date.fromisoformat(start["date"]), zone)
     except ValueError:
@@ -235,10 +243,10 @@ def _when(event: dict, zone: tzinfo) -> str:
             last = date.fromisoformat(end["date"]) - timedelta(days=1) if isinstance(end.get("date"), str) else first
             span = first.strftime("%a %d %b") + ("" if last <= first else " - " + last.strftime("%a %d %b"))
             return f"{span}, all day"
-        begin = datetime.fromisoformat(start["dateTime"].replace("Z", "+00:00")).astimezone(zone)
+        begin = _instant(start["dateTime"], zone)
         if not isinstance(end.get("dateTime"), str):
             return begin.strftime("%a %d %b %H:%M")
-        finish = datetime.fromisoformat(end["dateTime"].replace("Z", "+00:00")).astimezone(zone)
+        finish = _instant(end["dateTime"], zone)
         if finish.date() == begin.date():
             return f"{begin.strftime('%a %d %b %H:%M')}-{finish.strftime('%H:%M')}"
         return f"{begin.strftime('%a %d %b %H:%M')} - {finish.strftime('%a %d %b %H:%M')}"
@@ -461,8 +469,7 @@ def _current_start(event: dict, zone: tzinfo) -> date | datetime:
         if isinstance(start.get("date"), str):
             return date.fromisoformat(start["date"])
         if isinstance(start.get("dateTime"), str):
-            moment = datetime.fromisoformat(start["dateTime"].replace("Z", "+00:00"))
-            return moment.astimezone(zone).replace(tzinfo=None)
+            return _instant(start["dateTime"], zone).replace(tzinfo=None)
     except ValueError:
         pass
     raise CalendarError("that event's start isn't one this can keep; give start as well")
@@ -472,7 +479,7 @@ def _event_end(event: dict, zone: tzinfo) -> datetime | None:
     end = event.get("end") if isinstance(event.get("end"), dict) else {}
     try:
         if isinstance(end.get("dateTime"), str):
-            return datetime.fromisoformat(end["dateTime"].replace("Z", "+00:00")).astimezone(zone)
+            return _instant(end["dateTime"], zone)
     except ValueError:
         pass
     return None

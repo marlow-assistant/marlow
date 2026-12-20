@@ -582,3 +582,48 @@ export function decodeTodos(raw: unknown): Todo[] {
     .map(decodeTodo)
     .filter((t): t is Todo => t !== null);
 }
+
+// MARK: Garmin (docs/tasks/garmin-sync.md, "Both clients")
+
+export type GarminKeyState = "ok" | "missing" | "rejected" | "unknown";
+export type GarminError = "rate_limited" | "unavailable";
+
+/** `GET /v1/garmin`: facts only; garminFormat.ts words them. Times are the
+ * server's ISO strings as sent: `lastCheck`, `lastOk` and `pausedUntil` carry
+ * an offset, `newestActivity` is the user's own wall clock and carries none. */
+export interface GarminStatus {
+  /** "unknown" is a key state this build has no name for. */
+  key: GarminKeyState;
+  lastCheck: string | null;
+  lastOk: string | null;
+  newestActivity: string | null;
+  error: GarminError | null;
+  pausedUntil: string | null;
+  /** `python -m server.garmin backfill` is running on the box. */
+  backfilling: boolean;
+  /** When it started, ISO with an offset; null when not running. */
+  backfillStarted: string | null;
+  stored: { days: number; activities: number; months: number };
+}
+
+export function decodeGarminStatus(raw: unknown): GarminStatus {
+  const o = obj(raw);
+  const key = o?.key;
+  const error = o?.error;
+  const stored = obj(o?.stored);
+  return {
+    key: key === "ok" || key === "missing" || key === "rejected" ? key : "unknown",
+    lastCheck: optStr(o?.last_check),
+    lastOk: optStr(o?.last_ok),
+    newestActivity: optStr(o?.newest_activity),
+    error: error === "rate_limited" || error === "unavailable" ? error : null,
+    pausedUntil: optStr(o?.paused_until),
+    backfilling: o?.backfilling === true,
+    backfillStarted: o?.backfilling === true ? optStr(o?.backfill_started) : null,
+    stored: {
+      days: lenientInt(stored?.days) ?? 0,
+      activities: lenientInt(stored?.activities) ?? 0,
+      months: lenientInt(stored?.months) ?? 0,
+    },
+  };
+}

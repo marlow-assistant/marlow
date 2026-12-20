@@ -53,7 +53,7 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import urlsplit
 
-from server import active_turn, gcal, mail, messaging, onboarding
+from server import active_turn, garmin, gcal, mail, messaging, onboarding
 from server.attachments import OTHER_LABEL, FileAttachment, human_size
 from server.boundaries import (
     SECRET_PATHS,
@@ -1241,6 +1241,22 @@ def weather_mcp_config(onboarding_steps: list[dict[str, str]] | None = None) -> 
             "args": [
                 "-I",
                 str(Path(__file__).resolve().with_name("gcal_mcp.py")),
+                "--socket",
+                str(settings.internal_socket_path),
+            ],
+            "alwaysLoad": True,
+        }
+    # Garmin (server/garmin_mcp.py, docs/tasks/garmin-sync.md), only where a
+    # Personal API key has been added. Read-only tools over the store the
+    # sync wrote; the relay gets the socket, and the key and the store stay
+    # in the hidden data dir.
+    if garmin.key_path().exists():
+        servers["garmin"] = {
+            "type": "stdio",
+            "command": sys.executable,
+            "args": [
+                "-I",
+                str(Path(__file__).resolve().with_name("garmin_mcp.py")),
                 "--socket",
                 str(settings.internal_socket_path),
             ],

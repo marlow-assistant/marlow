@@ -889,6 +889,13 @@ VETTED_PATHLESS_TOOLS: frozenset[str] = frozenset({
     # and on a scheduled run a prompt is a deny, so no job writes unattended.
     "mcp__calendar__cal_accounts",
     "mcp__calendar__cal_events",
+    # Garmin (server/garmin_mcp.py, docs/tasks/garmin-sync.md). Three reads
+    # of the store the sync wrote: nothing reaches Garmin and nothing is
+    # written. A standing grant because the training check-ins and weekly
+    # reviews it exists for are scheduled turns, where a prompt is a deny.
+    "mcp__garmin__garmin_days",
+    "mcp__garmin__garmin_activities",
+    "mcp__garmin__garmin_months",
 })
 
 
@@ -918,6 +925,10 @@ EGRESS_ALLOWLIST: tuple[str, ...] = (
     # OSRM's public router, for route_forecast's `depart` mode
     # (docs/tasks/route-planning.md): road times and geometry, no key.
     "router.project-osrm.org",
+    # Garmin's Personal API, for server/garmin_sync.py
+    # (docs/tasks/garmin-sync.md). The server's own traffic, not the agent's:
+    # the sync runs in the server process, which these rules cover too.
+    "personal.connectapi.garmin.com",
     # Google APIs (Gmail/Calendar)
     "www.googleapis.com",
     "oauth2.googleapis.com",

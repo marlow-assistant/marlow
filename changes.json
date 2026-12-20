@@ -1,5 +1,5 @@
 {
-  "_readme": "What the user is told changed. Policy and format: docs/tasks/whats-new.md. Add an entry in the same PR as the change; ids only go up and are never reused. 5 is skipped (a retired device test entry): the next id is 42.",
+  "_readme": "What the user is told changed. Policy and format: docs/tasks/whats-new.md. Add an entry in the same PR as the change; ids only go up and are never reused. 5 is skipped (a retired device test entry): the next id is 45.",
   "entries": [
     {
       "id": 1,
@@ -280,6 +280,27 @@
       "part": "server",
       "category": "access",
       "text": "Marlow can now read WhatsApp voice notes as text. They're transcribed here on your Marlow; the audio never leaves it. Check-ins include unread voice notes: in full from people you write to, just the start from anyone else."
+    },
+    {
+      "id": 42,
+      "date": "2026-12-20",
+      "part": "server",
+      "category": "access",
+      "text": "Marlow can now read your Garmin data: sleep, heart rate, HRV, steps, stress, Body Battery, breathing rate, VO2 max and your workouts, including pace, cadence, step length, Garmin's training load, and your watch's recovery time after any workout, with how much is left. Marlow compares each day with your own 28-day normal. It uses Garmin's own Personal API with a key you make in Garmin Connect; Marlow never has your Garmin password. Your Garmin cycle-tracking, weight and food data are never read."
+    },
+    {
+      "id": 43,
+      "date": "2026-12-20",
+      "part": "server",
+      "category": "unattended",
+      "text": "Once a Garmin key is added, Marlow checks Garmin about every half hour during your day, and once just before your morning briefing so it has last night's sleep. It never checks overnight, and stops if Garmin asks it to slow down or the key stops working."
+    },
+    {
+      "id": 44,
+      "date": "2026-12-20",
+      "part": "server",
+      "category": "data",
+      "text": "Marlow keeps your Garmin data on your Marlow: 90 days in detail, then monthly averages. Workouts keep the town they started in, never the route. Settings, under Garmin, shows what's stored and can turn it off and delete it."
     }
   ]
 }

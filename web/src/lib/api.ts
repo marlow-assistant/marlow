@@ -13,11 +13,13 @@
 //     would paint "Can't reach Marlow" on every sign-out (STA-4).
 
 import {
+  decodeGarminStatus,
   decodeIdeas,
   decodePermissionSummary,
   decodeTodo,
   decodeTodos,
   decodeUsageReport,
+  type GarminStatus,
   type Idea,
   type Todo,
   type UsageReport,
@@ -102,7 +104,7 @@ export const UPLOAD_TIMEOUT_MS = 120_000;
 export const TRANSCRIBE_TIMEOUT_MS = 45_000;
 
 export interface RequestOptions {
-  method?: "GET" | "POST";
+  method?: "GET" | "POST" | "DELETE";
   body?: unknown;
   timeoutMs?: number;
   signal?: AbortSignal;
@@ -385,6 +387,29 @@ export class Api {
    * wording is the client's (usageFormat.ts). */
   async usage(signal?: AbortSignal): Promise<UsageReport> {
     return decodeUsageReport(await this.json("/v1/usage", { signal }));
+  }
+
+  // --- Garmin (docs/tasks/garmin-sync.md) -----------------------------------
+
+  /** `GET /v1/garmin`. null when the box is too old to have it (404), so the
+   * Settings row stays out rather than showing an error. */
+  async garminStatus(signal?: AbortSignal): Promise<GarminStatus | null> {
+    return this.garmin({ signal });
+  }
+
+  /** `DELETE /v1/garmin`: deletes the stored data AND the key, then answers
+   * the status that is left. null on 404, as above. */
+  async turnOffGarmin(signal?: AbortSignal): Promise<GarminStatus | null> {
+    return this.garmin({ method: "DELETE", signal });
+  }
+
+  private async garmin(opts: RequestOptions): Promise<GarminStatus | null> {
+    try {
+      return decodeGarminStatus(await this.json("/v1/garmin", opts));
+    } catch (e) {
+      if (e instanceof HttpError && e.status === 404) return null;
+      throw e;
+    }
   }
 
   // --- speech to text ---------------------------------------------------------

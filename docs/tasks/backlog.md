@@ -112,7 +112,7 @@ these. Each task doc lists exactly what is unseen.
 - **Credential renewal from the apps** (`credential-renewal.md`): see and
   renew keys, app passwords and Google sign-ins from Settings, and push
   the operator when any instance's login is expiring. The Claude login
-  waits on design §7 principle 2. *parked* on Mike's call.
+  stays in the CLI (terms); SSH from the phone is the cheap fix. *parked*
 - **Connector drops at turn start** (`connector-drops.md`). *watching*
 - **Egress enforcement and unattended WebFetch** (`egress-and-webfetch.md`).
   *parked* on Mike's NemoClaw re-check.

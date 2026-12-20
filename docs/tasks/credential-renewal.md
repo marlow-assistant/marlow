@@ -1,8 +1,8 @@
 # Credential renewal from the apps
 
 **Status:** idea, not started (Mike, 2026-12-20). Nothing to build until
-Mike picks a direction; the Claude login half needs his call on design §7
-principle 2 first.
+Mike picks a direction. The Claude login stays in the CLI under design §7
+principle 2, which the terms back (re-read 2026-12-20).
 
 ## Why
 
@@ -89,15 +89,38 @@ user's own account), and feed the pasted code to its stdin. No TUI
 scraping, and the binary is unmodified. But the code would pass through
 Marlow, which is exactly what the principle forbids.
 
-The principle was a conservative reading taken when the terms were settled
-(2026-10-19), not, as far as the docs record, something the terms text
-requires. Whether to revisit it is Mike's call, after re-reading the
-current terms. Until then:
+**The terms do say it (re-read 2026-12-20).** The Claude Code legal page,
+"Authentication and credential use", says sign-in "must complete through
+Anthropic's own flow", and that developers "may not collect, store, or
+intermediate" Claude.ai credentials or session tokens. It also says third
+parties may not "offer Claude.ai login into their own applications". The
+same page allows an end user to sign in to the unmodified binary with their
+own subscription, hosted by a platform. Nothing addresses relaying the
+login code specifically.
 
-- **Operator push** (point 4 above) is the useful part that stays inside
-  the principle.
+The relay above is user-driven: the user signs in on Anthropic's page and
+copies the code. But the code would cross Marlow's API and server code to
+reach the CLI, and a "Sign in to Claude" screen in the Marlow app looks
+like offering Claude.ai login in our own app. Read literally, that is
+intermediating. Texting the code to Mike is not, because none of our code
+touches it. So principle 2 stands. The page's advice for a specific use
+case is to contact Anthropic. That is the route if Mike wants this.
+
+**Within the principle:**
+
+- **Operator push** (point 4 above).
+- **The user runs the CLI themselves, over SSH from their phone.** An SSH
+  app on their phone, and a key in the instance user's `authorized_keys`
+  restricted to `command="claude auth login"`, with no pty forwarding or
+  port forwarding. They open Anthropic's link, sign in, and paste the code
+  into the CLI. Mike isn't in the loop, and none of Marlow touches the
+  code. It needs no Marlow code, only a setup step per instance and a line
+  in the banner's wording. Unproven: whether `auth login` reads the code
+  cleanly without a full terminal, and how readable it is in a phone SSH
+  client. Try it on Taylor's instance before the next expiry.
 - `claude setup-token` doesn't help: a year-long token, but inference only,
-  so no claude.ai connectors (probed 2026-10-17).
+  so no claude.ai connectors (probed 2026-10-17). The authentication docs
+  also present it for the account owner's own CI and scripts.
 
 ## Order, if built
 
@@ -106,4 +129,5 @@ current terms. Until then:
 2. The slot list and Settings section, read-only, on both clients.
 3. In-app renewal for pasted secrets, with Garmin as the first consumer.
 4. Google copy-back in the app.
-5. The Claude login, only if principle 2 changes.
+5. The Claude login in the app, only with Anthropic's agreement. Meanwhile,
+   SSH with the restricted key, which can be done before any of the above.

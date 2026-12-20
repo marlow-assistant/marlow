@@ -13,7 +13,7 @@ from server import garmin, garmin_store, garmin_sync
 from tests import garmin_samples as s
 from tests.fitbuilder import run_with_laps
 
-ZONE = ZoneInfo("America/Edmonton")  # UTC-7 in December
+ZONE = ZoneInfo("America/Edmonton")  # local() converts, so the offset never matters here
 DAY = ("08:00", "23:00")
 
 

@@ -129,12 +129,13 @@ def activity(raw: Any) -> dict | None:
 
 def _clock(local_ms: Any) -> str | None:
     """Garmin's "...TimestampLocal" is the local wall clock written as if it
-    were UTC milliseconds."""
+    were UTC milliseconds. Dated: a bare "02:52" filed under the wake date
+    read as the wrong night in the first chat about it (2026-12-20)."""
     ms = _num(local_ms)
     if ms is None:
         return None
     try:
-        return datetime.fromtimestamp(ms / 1000, timezone.utc).strftime("%H:%M")
+        return datetime.fromtimestamp(ms / 1000, timezone.utc).strftime("%Y-%m-%dT%H:%M")
     except (OverflowError, OSError, ValueError):
         return None
 

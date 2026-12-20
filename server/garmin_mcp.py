@@ -37,7 +37,8 @@ TOOLS: list[dict] = [
     tool(
         "garmin_days",
         "The user's daily health from their Garmin watch, one entry per local date: sleep (bed and wake "
-        "time, minutes asleep and per stage, Garmin's score), resting heart rate, hourly heart rate "
+        "as local date and time, minutes asleep and per stage, Garmin's score; a night is filed under "
+        "the date the user woke, the morning it ended), resting heart rate, hourly heart rate "
         "[min, avg, max], HRV, steps, floors, calories, intensity minutes, stress, Body Battery and VO2 "
         "max, where Garmin has them. Default: the last 7 days. At most 92 days back in detail; older "
         "is in garmin_months. " + _FRESHNESS,

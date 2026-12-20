@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from server import garmin, garmin_store, garmin_tools
+from server import garmin, garmin_mcp, garmin_store, garmin_tools
 
 ZONE = ZoneInfo("America/Phoenix")  # UTC-7 all year: the expected strings depend on it
 NOW = datetime(2026, 12, 19, 18, 0, tzinfo=timezone.utc)  # 11:00 local
@@ -120,3 +120,20 @@ def test_turning_off_deletes_the_data_and_the_key(store) -> None:
 def test_status_says_while_a_backfill_is_running(store) -> None:
     store.update_state(backfilling="2026-12-20T06:50:00+00:00")
     assert garmin_tools.status()["backfilling"] is True
+
+
+def test_a_night_stored_with_bare_clock_times_comes_back_dated(store) -> None:
+    """Nights stored before bed and wake carried a date: wake is on the date the
+    night is filed under, bed the same day if earlier, else the day before."""
+    store.put_day("2026-12-17", {"sleep": {"bed": "23:10", "wake": "07:00"}})
+    store.put_day("2026-12-16", {"sleep": {"bed": "02:52", "wake": "06:56"}})
+    store.put_day("2026-12-15", {"sleep": {"bed": "2026-12-14T22:00", "wake": "2026-12-15T06:00"}})
+    days = {d["date"]: d["sleep"] for d in answer("garmin_days")["days"] if "sleep" in d}
+    assert days["2026-12-17"] == {"bed": "2026-12-16T23:10", "wake": "2026-12-17T07:00"}
+    assert days["2026-12-16"] == {"bed": "2026-12-16T02:52", "wake": "2026-12-16T06:56"}
+    assert days["2026-12-15"] == {"bed": "2026-12-14T22:00", "wake": "2026-12-15T06:00"}
+
+
+def test_the_days_tool_says_a_night_is_filed_under_the_morning_it_ended() -> None:
+    days = next(t for t in garmin_mcp.TOOLS if t["name"] == "garmin_days")
+    assert "the date you woke" in days["description"] or "the morning" in days["description"]

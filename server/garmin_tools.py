@@ -84,9 +84,24 @@ def _range(args: dict, default_days: int, today: date) -> tuple[str, str]:
     return start.isoformat(), end.isoformat()
 
 
+def _dated(day: str, sleep: dict) -> dict:
+    """A night stored with bare clock times (before 2026-12-20), dated: wake
+    on the date it is filed under, bed that day if earlier, else the day
+    before. Those nights age out of the detail by 2027-03-20."""
+    bed, wake = sleep.get("bed"), sleep.get("wake")
+    if not (isinstance(bed, str) and isinstance(wake, str) and len(bed) == 5 and len(wake) == 5):
+        return sleep
+    bed_day = day if bed <= wake else (date.fromisoformat(day) - timedelta(days=1)).isoformat()
+    return {**sleep, "bed": f"{bed_day}T{bed}", "wake": f"{day}T{wake}"}
+
+
 def _tool_days(args: dict, store: garmin_store.Store, today: date) -> dict:
     start, end = _range(args, DEFAULT_DAYS, today)
-    return {"days": store.days(start, end)}
+    days = store.days(start, end)
+    for d in days:
+        if isinstance(d.get("sleep"), dict):
+            d["sleep"] = _dated(d["date"], d["sleep"])
+    return {"days": days}
 
 
 def _tool_activities(args: dict, store: garmin_store.Store, today: date) -> dict:

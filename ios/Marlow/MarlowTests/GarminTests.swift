@@ -133,7 +133,7 @@ struct GarminFormatTests {
         let s = summary(status(key: .missing, lastCheck: nil, lastOk: nil, newestActivity: nil,
                                stored: .init(days: 0, activities: 0, months: 0)))
         #expect(s.headline == "Not connected")
-        #expect(s.detail == "A Garmin Personal API key is added on the Marlow server. Marlow then checks Garmin hourly during your day.")
+        #expect(s.detail == "A Garmin Personal API key is added on the Marlow server. Marlow then checks Garmin every half hour during your day.")
     }
 
     @Test func aRateLimitSaysWhenCheckingResumesToday() {
@@ -155,7 +155,7 @@ struct GarminFormatTests {
     @Test func unavailableSaysItWillTryAgain() {
         let s = summary(status(error: .unavailable))
         #expect(s.headline == "Connected")
-        #expect(s.detail == "Couldn't reach Garmin at the last check. Marlow tries again within the hour.")
+        #expect(s.detail == "Couldn't reach Garmin at the last check. Marlow tries again within half an hour.")
     }
 
     @Test func anErrorDoesNotOverrideARejectedOrMissingKey() {

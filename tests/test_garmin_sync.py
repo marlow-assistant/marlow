@@ -112,7 +112,7 @@ def test_the_pass_records_when_it_ran_and_the_newest_activity(client, store) -> 
     assert "error" not in state
 
 
-# --- the hourly pass after it ---
+# --- the routine pass after it ---
 
 def test_a_quiet_hourly_pass_is_one_listing_plus_tonights_sleep_until_it_lands(client, store) -> None:
     client.sleep_by_date = {}
@@ -258,10 +258,10 @@ def test_backfill_pages_through_history_but_downloads_only_recent_runs(client, s
     (local(2026, 12, 19, 7, 59), None, False),         # before "Your day"
     (local(2026, 12, 19, 8, 0), None, True),
     (local(2026, 12, 19, 23, 1), None, False),         # after it
-    (local(2026, 12, 19, 10, 0), local(2026, 12, 19, 9, 1), False),  # 59 minutes since
-    (local(2026, 12, 19, 10, 1), local(2026, 12, 19, 9, 1), True),   # an hour
+    (local(2026, 12, 19, 9, 30), local(2026, 12, 19, 9, 1), False),  # 29 minutes since
+    (local(2026, 12, 19, 9, 31), local(2026, 12, 19, 9, 1), True),   # half an hour (Mike, 2026-12-20)
 ])
-def test_due_hourly_within_your_day(when, last_check, expected) -> None:
+def test_due_half_hourly_within_your_day(when, last_check, expected) -> None:
     state = {"last_check": last_check.isoformat()} if last_check else {}
     assert garmin_sync.due(when, ZONE, DAY, state) is expected
 
@@ -307,10 +307,11 @@ def test_no_key_no_pass(watcher, client) -> None:
     assert watcher.tick(NOW) is False and client.calls == []
 
 
-def test_a_pass_runs_when_due_and_not_again_within_the_hour(watcher, client) -> None:
+def test_a_pass_runs_when_due_and_not_again_within_half_an_hour(watcher, client) -> None:
     garmin.save_key("key-one")
     assert watcher.tick(NOW) is True
-    assert watcher.tick(NOW + timedelta(minutes=30)) is False
+    assert watcher.tick(NOW + timedelta(minutes=20)) is False
+    assert watcher.tick(NOW + timedelta(minutes=30)) is True
 
 
 def test_a_new_key_lifts_a_rejection(watcher, client, store) -> None:

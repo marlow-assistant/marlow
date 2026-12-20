@@ -70,7 +70,7 @@ enum GarminFormat {
                 + "and add it on the Marlow server."
         case .missing:
             return "A Garmin Personal API key is added on the Marlow server. "
-                + "Marlow then checks Garmin hourly during your day."
+                + "Marlow then checks Garmin every half hour during your day."
         case .unknown:
             return nil
         case .ok:
@@ -81,7 +81,7 @@ enum GarminFormat {
                 } ?? "soon"
                 return "Garmin asked Marlow to slow down. Checking resumes \(when)."
             case .unavailable:
-                return "Couldn't reach Garmin at the last check. Marlow tries again within the hour."
+                return "Couldn't reach Garmin at the last check. Marlow tries again within half an hour."
             case nil:
                 return status.backfilling ? "Syncing older data…" : nil
             }

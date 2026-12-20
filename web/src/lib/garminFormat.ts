@@ -34,9 +34,9 @@ export interface GarminView {
 const REJECTED_DETAIL =
   "Make a new key in Garmin Connect on the web (Settings, Personal API token) and add it on the Marlow server.";
 const MISSING_DETAIL =
-  "A Garmin Personal API key is added on the Marlow server. Marlow then checks Garmin hourly during your day.";
+  "A Garmin Personal API key is added on the Marlow server. Marlow then checks Garmin every half hour during your day.";
 const BACKFILLING_DETAIL = "Syncing older data…";
-const UNAVAILABLE_DETAIL = "Couldn't reach Garmin at the last check. Marlow tries again within the hour.";
+const UNAVAILABLE_DETAIL = "Couldn't reach Garmin at the last check. Marlow tries again within half an hour.";
 
 export function garminView(s: GarminStatus, clock: GarminClock): GarminView {
   const rows: GarminView["rows"] = [];

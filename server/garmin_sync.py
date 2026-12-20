@@ -1,8 +1,10 @@
 """The Garmin sync (docs/tasks/garmin-sync.md, "The sync").
 
 A loop in the server process, like the to-do reminders: every few minutes it
-asks whether a pass is due, and a pass is due hourly inside the user's
-"Your day" (server/preferences.py), never overnight (Mike, 2026-12-19). Not
+asks whether a pass is due, and a pass is due every half hour inside the
+user's "Your day" (server/preferences.py), never overnight (Mike,
+2026-12-19; half-hourly from 2026-12-20, after a ~200-call backfill drew no
+429). Not
 a turn and not an agent tool: Marlow only ever reads what a pass stored.
 
 SPARING BY DESIGN. Garmin's terms reserve the right to rate-limit, and a
@@ -31,7 +33,7 @@ from server.preferences import minutes
 
 logger = get_logger(__name__)
 
-INTERVAL_MINUTES = 60
+INTERVAL_MINUTES = 30
 TICK_SECONDS = 300
 FIRST_SYNC_DAYS = 7
 MAX_CALLS_PER_PASS = 40

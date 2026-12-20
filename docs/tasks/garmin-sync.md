@@ -147,12 +147,11 @@ new decision with its own `changes.json` entry.
 A scheduled server job, not an agent tool and not a turn. Same process
 as the schedules (`server/schedules.py`).
 
-- **When (Mike, 2026-12-19): hourly, inside the user's "Your day" window,**
-  the existing day start and end preference (`server/preferences.py`).
-  Nothing overnight. Mike expects half-hourly to be wanted, so Marlow can
-  respond soon after a run, and expects an idle check every half hour not
-  to trip the rate limit. That is unproven: start hourly, watch for 429s,
-  then tighten.
+- **When: every half hour, inside the user's "Your day" window,** the
+  existing day start and end preference (`server/preferences.py`).
+  Nothing overnight. Hourly at first (Mike, 2026-12-19); half-hourly from
+  2026-12-20 (Mike), after the first backfill made ~200 calls in 7 minutes
+  with no 429. A quiet day at that rate is ~100–150 calls, spread out.
 - **A quiet check is one call:** the activity list since the newest
   activity seen. A new activity adds one file download and lap parsing.
 - **Wellness once per day, once it has landed:**
@@ -260,7 +259,7 @@ exception. Each client's Settings gets a Garmin section showing:
 - any 429 pause;
 - "Turn off and delete Garmin data" (`DELETE /v1/garmin`), which clears
   the store **and removes the key**, so the sync stops rather than
-  refilling within the hour. Adding Garmin again is done on the box.
+  refilling at the next check. Adding Garmin again is done on the box.
 
 The status is `GET /v1/garmin`.
 
@@ -323,8 +322,7 @@ reads.
 - **Sleep scores are low-trust (Mike, 2026-12-19):** they nearly always
   call the night bad. Keep the durations and stages, and keep the score
   for now, but Marlow leans on durations and trends, not the verdict.
-- **Sync:** hourly within "Your day", nothing overnight, and tighten to
-  half-hourly if 429s stay away.
+- **Sync:** every half hour within "Your day", nothing overnight.
 - **Morning brief:** not until real data has been seen arriving.
 - **Nudges:** no move reminders and no new scheduling machinery. This data
   is context for reviews and check-ins the user sets up.
@@ -373,7 +371,7 @@ software checkout, with the server's venv:
 - Wellness history depth (the one night a year back came back nearly
   empty).
 - Whether Taylor's watch and runs give the same shape.
-- Observed after a run: how long until it shows on the box, at hourly
+- Observed after a run: how long until it shows on the box, at half-hourly
   checks.
 
 ---

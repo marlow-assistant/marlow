@@ -55,7 +55,7 @@ describe("garminView headline and detail", () => {
     const v = garminView(status({ key: "missing", lastCheck: null, lastOk: null, newestActivity: null }), clock);
     expect(v.headline).toBe("Not connected");
     expect(v.detail).toBe(
-      "A Garmin Personal API key is added on the Marlow server. Marlow then checks Garmin hourly during your day.",
+      "A Garmin Personal API key is added on the Marlow server. Marlow then checks Garmin every half hour during your day.",
     );
   });
 
@@ -78,7 +78,7 @@ describe("garminView headline and detail", () => {
   it("an unreachable Garmin says it will try again", () => {
     const v = garminView(status({ error: "unavailable" }), clock);
     expect(v.headline).toBe("Connected");
-    expect(v.detail).toBe("Couldn't reach Garmin at the last check. Marlow tries again within the hour.");
+    expect(v.detail).toBe("Couldn't reach Garmin at the last check. Marlow tries again within half an hour.");
   });
 
   it("a rejected key outranks an error line", () => {

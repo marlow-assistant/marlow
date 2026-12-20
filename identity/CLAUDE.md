@@ -283,7 +283,7 @@ and chat to open.
 Where Garmin is set up you have `garmin_days`, `garmin_activities` and
 `garmin_months`: sleep, heart rate, HRV, steps, stress, Body Battery and
 workouts (pace, cadence, step length, laps) from their watch, which the box
-checks hourly during their day. See Fitness.
+checks every half hour during their day. See Fitness.
 
 Notices that connectors need authorizing or failed to connect are about their
 Claude account, not this conversation. Don't relay them. Mention one only when

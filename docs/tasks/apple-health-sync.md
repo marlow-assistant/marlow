@@ -1,11 +1,13 @@
 # Apple Health sync: baseline health data from the phone
 
-**Status: not started (Mike, 2026-12-19).** Direction picked: the iOS app
-reads a fixed list of "safe" metrics from Apple Health, sends daily
-summaries to the box, and Marlow reads them through a small MCP server.
-Retention, hourly heart rate and the morning brief were decided 2026-12-19
-(below). The run-level detail Health doesn't carry
-is a separate investigation: `garmin-sync-investigation.md`.
+**Status: on hold (Mike, 2026-12-19).** Superseded for Garmin wearers by
+`garmin-sync.md`. There the box pulls the same baseline, plus run detail,
+straight from Garmin's Personal API, with no phone in the loop. This doc is
+kept for a user without a Garmin (an Apple Watch wearer, say), and for
+workouts logged only in other apps. It is not scheduled. If it is built, it
+is the phone half only: the store, retention, MCP tools, freshness rule,
+purpose and privacy are `garmin-sync.md`'s, and this sync feeds the same
+store.
 
 ## Why
 
@@ -29,13 +31,13 @@ mail and calendar help, and the identity should say so.
 watch real data arrive, then decide how much to surface. The tools below are
 the minimum surface; anything more waits for data.
 
-**Why Apple Health and not Garmin directly.** It is the official chain:
-Garmin Connect writes to Health, and Marlow reads from Health. No Garmin
-credential, no unofficial library, nothing that breaks when Garmin changes
-its sign-in (which it did in March 2026, see the Garmin doc). The cost is
-detail: Health has none of Garmin's own metrics. Mike accepted that for the
-baseline (2026-12-19). Strava was ruled out the same day: it carries no sleep
-or health data, and its API now sits behind a subscription.
+**Why Apple Health and not Garmin directly** (as first decided,
+2026-12-19). It was the official chain at a time when the only direct
+routes to Garmin were unofficial libraries, which broke in March 2026.
+Later the same day, the research found Garmin's own Personal API, and
+Garmin wearers moved to `garmin-sync.md`. Health remains the route for
+everyone else. Strava was ruled out the same day: it carries no sleep or
+health data, and its API now sits behind a subscription.
 
 ## What Garmin actually writes to Health
 

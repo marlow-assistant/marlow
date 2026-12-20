@@ -46,11 +46,11 @@ than a couple of weeks, or the work it ranks has moved, redo it.
 
 ### Bigger features that add capability
 
-4. **Apple Health sync** (`apple-health-sync.md`). The biggest new
-   ability on the list: sleep, heart rate, steps and workouts arrive on
-   their own, through Garmin's official sync to Health. Run detail (cadence,
-   stride, splits) isn't in Health; whether to fetch it from Garmin is
-   `garmin-sync-investigation.md`, research before any code.
+4. **Garmin sync** (`garmin-sync.md`). The biggest new ability on the
+   list: runs with pace, cadence and stride, plus sleep, HRV, heart rate
+   and steps, arrive on their own from Garmin's official Personal API.
+   Apple Health (`apple-health-sync.md`) is on hold, kept for users
+   without a Garmin.
 5. **Approval card names the Drive doc** (`tool-approval-ux.md` piece 2).
    Mike would see which document he's approving, not an opaque ID. The trap
    recorded there: the title must not come from the model.

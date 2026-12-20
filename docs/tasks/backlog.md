@@ -45,12 +45,12 @@ Tags: *not started*, *specced* (ready for an implementor), *in progress*,
   the document's title, then standing per-doc read approval. *not started*;
   Drive gives `claude -p` no tools yet (`onboarding-v2.md`).
 - **Seeded morning brief** (`default-infrastructure.md` step 4). *not started*
-- **Apple Health sync** (`apple-health-sync.md`): sleep, resting and
-  all-day heart rate, steps and workouts from the phone, for nudges and the
-  morning brief. iOS sync; web shows status. *not started*
-- **Garmin run detail** (`garmin-sync-investigation.md`): whether and how
-  to fetch cadence, stride and splits. Garmin's free Personal API is the
-  route; the probe passed on Mike's account. Design awaits Mike. *researched*
+- **Garmin sync** (`garmin-sync.md`): runs (pace, cadence, stride, laps),
+  sleep, HRV, resting and all-day heart rate and steps, pulled by the box
+  from Garmin's Personal API, for reviews and training check-ins. Both
+  clients show status. *not started*
+- **Apple Health sync** (`apple-health-sync.md`): the same baseline from
+  the phone, for users without a Garmin. *on hold*
 - **To-dos backed by Trello** (`todos-and-reminders.md` part 3). Direction
   only.
 - **Ideas seen-state sync** across clients (`ideas-seen-sync.md`). *not started*

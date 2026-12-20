@@ -109,6 +109,10 @@ these. Each task doc lists exactly what is unseen.
 
 ## Infrastructure, security, durability
 
+- **Credential renewal from the apps** (`credential-renewal.md`): Claude
+  re-login from the reauth banner first (button, browser, paste), then
+  keys, app passwords and Google sign-ins from Settings. The CLI probe
+  passed (no pty needed). *specced*
 - **Connector drops at turn start** (`connector-drops.md`). *watching*
 - **Egress enforcement and unattended WebFetch** (`egress-and-webfetch.md`).
   *parked* on Mike's NemoClaw re-check.

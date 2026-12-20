@@ -323,7 +323,12 @@ reads.
 
 ## Trial on Mike's box (next)
 
-1. Deploy the branch, then as the instance's user run
+On a box, every command here runs as the instance's user from the
+software checkout, with the server's venv:
+`cd ~/marlow-server && ~/.venvs/marlow-server/bin/python -m server.garmin …`
+(plain `python` isn't there, and `server` only imports from that folder).
+
+1. Deploy the branch, then run
    `python -m server.garmin add` (a new key; the probe's 30-day key works
    if it's still alive).
 2. Run `python -m server.garmin shapes` and paste the output. It shows

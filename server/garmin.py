@@ -232,7 +232,8 @@ def _shape(value: Any, depth: int = 0) -> str:
         inner = ", ".join(f"{k}: {_shape(v, depth + 1)}" for k, v in sorted(value.items()))
         return "{" + inner + "}"
     if isinstance(value, list):
-        return f"list[{len(value)}] of {_shape(value[0], depth + 1)}" if value else "list[0]"
+        # A list doesn't use up a level: the records in it are what's wanted.
+        return f"list[{len(value)}] of {_shape(value[0], depth)}" if value else "list[0]"
     return "null" if value is None else type(value).__name__
 
 

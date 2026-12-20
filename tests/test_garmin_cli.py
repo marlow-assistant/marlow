@@ -68,6 +68,13 @@ def test_shapes_prints_keys_never_values(box, capsys) -> None:
     assert "calendarDate" in out and "2026-12-18" not in out
 
 
+def test_shapes_opens_the_records_inside_a_wrapped_list() -> None:
+    # Garmin wraps daily summaries as {data: [ {...} ]}: the record's field
+    # names are the point, so a list must not use up a level.
+    shape = garmin._shape({"data": [{"totalSteps": 9000, "calendarDate": "2026-12-18"}]})
+    assert "totalSteps: int" in shape and "9000" not in shape
+
+
 def test_backfill_runs_one_paced_pass_over_the_history(box, monkeypatch) -> None:
     garmin.save_key("k")
     seen = []

@@ -83,7 +83,7 @@ enum GarminFormat {
             case .unavailable:
                 return "Couldn't reach Garmin at the last check. Marlow tries again within the hour."
             case nil:
-                return nil
+                return status.backfilling ? "Syncing older data…" : nil
             }
         }
     }

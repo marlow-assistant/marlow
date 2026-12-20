@@ -26,11 +26,12 @@ private func status(
     newestActivity: GarminStatus.Day? = GarminStatus.Day(year: 2026, month: 12, day: 18),
     error: GarminStatus.SyncError? = nil,
     pausedUntil: Date? = nil,
+    backfilling: Bool = false,
     stored: GarminStatus.Stored = GarminStatus.Stored(days: 12, activities: 5, months: 0)
 ) -> GarminStatus {
     GarminStatus(
         key: key, lastCheck: lastCheck, lastOk: lastOk, newestActivity: newestActivity,
-        error: error, pausedUntil: pausedUntil, stored: stored
+        error: error, pausedUntil: pausedUntil, backfilling: backfilling, stored: stored
     )
 }
 
@@ -55,6 +56,12 @@ struct GarminStatusDecodingTests {
         #expect(s.error == .rateLimited)
         #expect(s.pausedUntil == Date(timeIntervalSince1970: 1_797_750_000))
         #expect(s.stored == GarminStatus.Stored(days: 12, activities: 5, months: 2))
+    }
+
+    @Test func aBackfillInProgressIsKeptAndAnythingButTrueIsNone() throws {
+        #expect(try decode(#"{"key": "ok", "backfilling": true}"#).backfilling)
+        #expect(!(try decode(#"{"key": "ok", "backfilling": "yes"}"#).backfilling))
+        #expect(!(try decode(#"{"key": "ok"}"#).backfilling))
     }
 
     @Test func nullsAreNil() throws {
@@ -195,6 +202,15 @@ struct GarminFormatTests {
         let s = summary(status(stored: .init(days: 0, activities: 0, months: 0)))
         #expect(s.rows.last == GarminFormat.Row(title: "Stored", value: "Nothing stored"))
         #expect(!s.rows.contains { $0.title == "Daily health" })
+    }
+
+    @Test func aBackfillSaysItIsSyncingOlderData() {
+        #expect(summary(status(backfilling: true)).detail == "Syncing older data…")
+    }
+
+    @Test func aRateLimitPauseOutranksABackfill() {
+        let s = summary(status(error: .rateLimited, backfilling: true))
+        #expect(s.detail?.hasPrefix("Garmin asked Marlow to slow down.") == true)
     }
 
     @Test func theRetentionNoteSaysWhatHappensAfter90Days() {

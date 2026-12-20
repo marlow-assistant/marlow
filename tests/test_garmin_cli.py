@@ -143,3 +143,36 @@ def test_shapes_asks_for_vo2_max_over_the_whole_kept_window(box) -> None:
     start, end = path.split("/")[-2:]
     from datetime import date
     assert (date.fromisoformat(end) - date.fromisoformat(start)).days >= garmin_store.KEEP_DAYS - 1
+
+
+def test_a_backfill_marks_itself_running_for_the_apps_and_clears_it(box, monkeypatch) -> None:
+    store, _ = box
+    garmin.save_key("k")
+    during = []
+
+    def run_pass(client, store, now, zone, **kw):
+        during.append(store.state().get("backfilling"))
+        store.update_state(wellness_through="9999-12-31")
+
+    monkeypatch.setattr(garmin_sync, "run_pass", run_pass)
+    assert garmin._main(["backfill"]) == 0
+    assert during[0] and "backfilling" not in store.state()
+
+
+def test_a_backfill_cut_short_still_clears_its_mark(box, monkeypatch) -> None:
+    store, _ = box
+    garmin.save_key("k")
+
+    def run_pass(client, store, now, zone, **kw):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(garmin_sync, "run_pass", run_pass)
+    with pytest.raises(KeyboardInterrupt):
+        garmin._main(["backfill"])
+    assert "backfilling" not in store.state()
+
+
+def test_the_backfill_goes_gently() -> None:
+    # One call every 2 s drew no 429 over ~200 calls (2026-12-20), but Garmin
+    # publishes no limit: Mike asked for half as slow again.
+    assert garmin_sync.BACKFILL_PACE_SECONDS >= 3

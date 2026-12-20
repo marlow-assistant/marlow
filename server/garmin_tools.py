@@ -144,6 +144,8 @@ def status() -> dict:
         "newest_activity": state.get("newest_activity"),
         "error": state.get("error") if state.get("error") != "key_rejected" else None,
         "paused_until": state.get("paused_until"),
+        # Set by `python -m server.garmin backfill` while it runs.
+        "backfilling": bool(state.get("backfilling")),
         "stored": store.counts(),
     }
 

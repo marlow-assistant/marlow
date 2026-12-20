@@ -16,6 +16,7 @@ const OK: GarminStatus = {
   newestActivity: "2026-12-18T07:05:00",
   error: null,
   pausedUntil: null,
+  backfilling: false,
   stored: { days: 12, activities: 5, months: 0 },
 };
 const OFF: GarminStatus = { ...OK, key: "missing", lastCheck: null, lastOk: null, newestActivity: null, stored: NONE };

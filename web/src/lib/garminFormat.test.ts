@@ -20,6 +20,7 @@ const status = (over: Partial<GarminStatus> = {}): GarminStatus => ({
   newestActivity: "2026-12-18T07:05:00",
   error: null,
   pausedUntil: null,
+  backfilling: false,
   stored: { days: 12, activities: 5, months: 0 },
   ...over,
 });
@@ -27,6 +28,15 @@ const status = (over: Partial<GarminStatus> = {}): GarminStatus => ({
 const rows = (s: GarminStatus) => Object.fromEntries(garminView(s, clock).rows.map((r) => [r.label, r.value]));
 
 describe("garminView headline and detail", () => {
+  it("says it is syncing older data while a backfill runs", () => {
+    expect(garminView(status({ backfilling: true }), clock).detail).toBe("Syncing older data…");
+  });
+
+  it("a rate-limit pause outranks a backfill", () => {
+    const v = garminView(status({ backfilling: true, error: "rate_limited", pausedUntil: null }), clock);
+    expect(v.detail).toBe("Garmin asked Marlow to slow down.");
+  });
+
   it("a working key is Connected with nothing to add", () => {
     const v = garminView(status(), clock);
     expect(v.headline).toBe("Connected");

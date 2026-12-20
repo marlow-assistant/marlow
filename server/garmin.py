@@ -329,21 +329,33 @@ def _main(argv: list[str]) -> int:
             today = now.astimezone(zone).date()
             wellness = (today - timedelta(days=garmin_store.KEEP_DAYS)).isoformat()
             print((f"Activities since {since}, and wellness" if since else "Wellness")
-                  + f" for the last {garmin_store.KEEP_DAYS} days, one call every two seconds.")
+                  + f" for the last {garmin_store.KEEP_DAYS} days, one call every "
+                  f"{garmin_sync.BACKFILL_PACE_SECONDS:g} seconds.")
             # Each pass stops at its budget and the next carries on: the
             # activity list where it got to, wellness MAX_RANGE_DAYS at a time.
             yesterday = (today - timedelta(days=1)).isoformat()
-            for n in range(BACKFILL_PASSES):
-                garmin_sync.run_pass(client, store, datetime.now(timezone.utc), zone,
-                                     activities_since=since if n == 0 else None,
-                                     wellness_since=wellness if n == 0 else None,
-                                     budget=garmin_sync.BACKFILL_BUDGET, pace=garmin_sync.BACKFILL_PACE_SECONDS)
-                state = store.state()
-                if state.get("error"):
-                    raise GarminError(f"stopped: {state['error']}")
-                if "activities_resume" not in state and state.get("wellness_through", "") >= yesterday:
-                    print(f"Done: {store.counts()}")
-                    return 0
+            # The apps show "syncing older data" while this mark is set. A
+            # closed terminal (SIGHUP) or a kill (SIGTERM) still clears it.
+            import signal
+
+            for sig in (signal.SIGHUP, signal.SIGTERM):
+                signal.signal(sig, lambda *_: sys.exit(1))
+            store.update_state(backfilling=now.isoformat())
+            try:
+                for n in range(BACKFILL_PASSES):
+                    garmin_sync.run_pass(client, store, datetime.now(timezone.utc), zone,
+                                         activities_since=since if n == 0 else None,
+                                         wellness_since=wellness if n == 0 else None,
+                                         budget=garmin_sync.BACKFILL_BUDGET,
+                                         pace=garmin_sync.BACKFILL_PACE_SECONDS)
+                    state = store.state()
+                    if state.get("error"):
+                        raise GarminError(f"stopped: {state['error']}")
+                    if "activities_resume" not in state and state.get("wellness_through", "") >= yesterday:
+                        print(f"Done: {store.counts()}")
+                        return 0
+            finally:
+                store.update_state(backfilling=None)
             print(f"Not finished after {BACKFILL_PASSES} passes; run the same command again to carry on. "
                   f"So far: {store.counts()}", file=sys.stderr)
             return 1

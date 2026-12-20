@@ -12,6 +12,7 @@ const WIRE = {
   newest_activity: "2026-12-18T07:05:00",
   error: null,
   paused_until: null,
+  backfilling: false,
   stored: { days: 12, activities: 5, months: 0 },
 };
 
@@ -24,8 +25,14 @@ describe("decodeGarminStatus", () => {
       newestActivity: "2026-12-18T07:05:00",
       error: null,
       pausedUntil: null,
+      backfilling: false,
       stored: { days: 12, activities: 5, months: 0 },
     });
+  });
+
+  it("keeps a backfill in progress, and reads anything but true as none", () => {
+    expect(decodeGarminStatus({ ...WIRE, backfilling: true }).backfilling).toBe(true);
+    expect(decodeGarminStatus({ ...WIRE, backfilling: "yes" }).backfilling).toBe(false);
   });
 
   it("keeps a rate-limit pause", () => {
@@ -43,6 +50,7 @@ describe("decodeGarminStatus", () => {
       newestActivity: null,
       error: null,
       pausedUntil: null,
+      backfilling: false,
       stored: { days: 0, activities: 0, months: 0 },
     });
   });

@@ -39,11 +39,13 @@ struct GarminStatus: Decodable, Equatable {
     let newestActivity: Day?
     let error: SyncError?
     let pausedUntil: Date?
+    /// `python -m server.garmin backfill` is running on the box.
+    let backfilling: Bool
     let stored: Stored
 
     init(
         key: Key, lastCheck: Date? = nil, lastOk: Date? = nil, newestActivity: Day? = nil,
-        error: SyncError? = nil, pausedUntil: Date? = nil, stored: Stored
+        error: SyncError? = nil, pausedUntil: Date? = nil, backfilling: Bool = false, stored: Stored
     ) {
         self.key = key
         self.lastCheck = lastCheck
@@ -51,11 +53,12 @@ struct GarminStatus: Decodable, Equatable {
         self.newestActivity = newestActivity
         self.error = error
         self.pausedUntil = pausedUntil
+        self.backfilling = backfilling
         self.stored = stored
     }
 
     private enum CodingKeys: String, CodingKey {
-        case key, error, stored
+        case key, error, stored, backfilling
         case lastCheck = "last_check"
         case lastOk = "last_ok"
         case newestActivity = "newest_activity"
@@ -85,6 +88,7 @@ struct GarminStatus: Decodable, Equatable {
         lastOk = Self.instant(try? c.decodeIfPresent(String.self, forKey: .lastOk))
         pausedUntil = Self.instant(try? c.decodeIfPresent(String.self, forKey: .pausedUntil))
         newestActivity = Self.day(try? c.decodeIfPresent(String.self, forKey: .newestActivity))
+        backfilling = (try? c.decodeIfPresent(Bool.self, forKey: .backfilling)) == true
         let wire = (try? c.decodeIfPresent(StoredWire.self, forKey: .stored)) ?? nil
         stored = Stored(days: wire?.days ?? 0, activities: wire?.activities ?? 0, months: wire?.months ?? 0)
     }

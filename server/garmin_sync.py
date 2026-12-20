@@ -40,7 +40,9 @@ MAX_RANGE_DAYS = 28
 PAGE = 100
 # `python -m server.garmin backfill`: one deliberate run, paced.
 BACKFILL_BUDGET = 400
-BACKFILL_PACE_SECONDS = 2.0
+# One call every 2 s drew no 429 over ~200 calls (Mike's box, 2026-12-20);
+# Garmin publishes no limit, so half as slow again (Mike's call).
+BACKFILL_PACE_SECONDS = 3.0
 
 
 class _OverBudget(Exception):

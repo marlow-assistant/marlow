@@ -178,7 +178,10 @@ as the schedules (`server/schedules.py`).
 - **Backfill** is one deliberate run, started by hand with
   `python -m server.garmin backfill 2025-03-30`, not part of the routine
   sync. It pages through the activity history and fills 90 days of
-  wellness, one call every two seconds. Activities older than 90 days fold
+  wellness, one call every three seconds (two drew no 429 over ~200 calls,
+  2026-12-20; Garmin publishes no limit, so Mike asked for half as slow
+  again). While it runs, both apps' Settings say "Syncing older data…".
+  Activities older than 90 days fold
   straight into the monthly summaries. Wellness older than 90 days is not
   backfilled: its depth is unknown (one night a year back came back nearly
   empty), and the monthly tail then builds up going forward.

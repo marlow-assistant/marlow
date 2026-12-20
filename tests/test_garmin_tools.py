@@ -99,7 +99,7 @@ def test_status_is_facts_for_the_apps_to_word(store) -> None:
     assert garmin_tools.status() == {
         "key": "ok", "last_check": "2026-12-19T17:00:00+00:00", "last_ok": "2026-12-19T17:00:00+00:00",
         "newest_activity": "2026-12-18T07:05:00", "error": None, "paused_until": None,
-        "stored": {"days": 2, "activities": 2, "months": 0},
+        "backfilling": False, "stored": {"days": 2, "activities": 2, "months": 0},
     }
 
 
@@ -108,10 +108,15 @@ def test_status_without_a_key_or_data(store, tmp_path) -> None:
     store.wipe()
     assert garmin_tools.status() == {"key": "missing", "last_check": None, "last_ok": None,
                                      "newest_activity": None, "error": None, "paused_until": None,
-                                     "stored": {"days": 0, "activities": 0, "months": 0}}
+                                     "backfilling": False, "stored": {"days": 0, "activities": 0, "months": 0}}
 
 
 def test_turning_off_deletes_the_data_and_the_key(store) -> None:
     garmin_tools.turn_off()
     assert garmin.load_key() is None
     assert garmin_tools.status()["stored"] == {"days": 0, "activities": 0, "months": 0}
+
+
+def test_status_says_while_a_backfill_is_running(store) -> None:
+    store.update_state(backfilling="2026-12-20T06:50:00+00:00")
+    assert garmin_tools.status()["backfilling"] is True

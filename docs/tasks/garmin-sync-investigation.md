@@ -190,8 +190,8 @@ were copied out. Recorded here as shapes and counts, per the repo rule.
 
 ## Decided (Mike, 2026-12-19)
 
-- **Watch only: no ground contact time.** Neither of us runs with a
-  strap or pod, and that's fine. What matters from a run is **stride
+- **Watch only: no ground contact time.** Mike runs without a strap or
+  pod, and that's fine. What matters from a run is **stride
   length and cadence (steps per minute)**, along with HR, pace, power and
   splits. All of these arrive from the watch alone.
 - **History starts around March 2025,** probably when the watch was

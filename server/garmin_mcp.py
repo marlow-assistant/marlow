@@ -57,7 +57,9 @@ TOOLS: list[dict] = [
         "garmin_activities",
         "The user's workouts from Garmin: type, local start, town and a rough position, duration, "
         "distance, heart rate, cadence (steps per minute), average step length (m), pace (m/s), "
-        "elevation, power, time in HR zones, training effect, and per-lap splits for runs. "
+        "elevation, power and time in power zones, time in HR zones, training effect with Garmin's "
+        "message, Garmin's training load, VO2 max, hill-adjusted pace (gap_speed_mps), fastest 1 km, "
+        "mile and 5 km within the workout, whether it set a record, and per-lap splits for runs. "
         "Default: the last 14 days. " + _FRESHNESS,
         {
             "from": {"type": "string", "description": "first date, YYYY-MM-DD"},

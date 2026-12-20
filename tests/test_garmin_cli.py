@@ -204,11 +204,15 @@ def test_probe_says_which_endpoint_garmin_doesnt_offer_and_carries_on(box, monke
                 raise garmin.GarminError("Garmin answered 404")
             return {"x": 1}
 
+        def download(self, activity_id):
+            return b""
+
     monkeypatch.setattr(garmin, "Client", Client)
     assert garmin._main(["probe"]) == 0
     out = capsys.readouterr().out
     assert "training readiness: not offered (Garmin answered 404)" in out
     assert "SpO2: {x: int}" in out
+    assert "message 140: file unreadable" in out
 
 
 def test_probe_stops_at_a_rate_limit(box, monkeypatch, capsys) -> None:
@@ -229,3 +233,36 @@ def test_probe_stops_at_a_rate_limit(box, monkeypatch, capsys) -> None:
     # A 429 by hand pauses the server's sync too: no call again until midnight.
     store, _ = box
     assert store.state()["error"] == "rate_limited" and store.state()["paused_until"]
+
+
+def test_probe_lists_message_140_beside_the_listed_values_to_match(box, monkeypatch, capsys) -> None:
+    """Message 140 has no published layout: its fields print by number next
+    to what the list says (VO2 max, training effect, load), the only values
+    `probe` prints, so recovery time can be told apart (2026-12-20)."""
+    from tests.fitbuilder import U16, U32, U8, FitBuilder
+
+    garmin.save_key("k")
+    b = FitBuilder()
+    b.define(0, 0, [(0, U8)]).data(0, 4)
+    b.define(1, 140, [(4, U16), (7, U32)]).data(1, 1440, 3_145_728)
+
+    class Client:
+        def __init__(self, key):
+            pass
+
+        def get_json(self, path, params=None):
+            return [{"activityId": 7, "vO2MaxValue": 48.0, "aerobicTrainingEffect": 3.1,
+                     "anaerobicTrainingEffect": 0.8, "activityTrainingLoad": 112.4}]
+
+        def probe_json(self, path, params=None):
+            return {}
+
+        def download(self, activity_id):
+            assert activity_id == 7
+            return b.build()
+
+    monkeypatch.setattr(garmin, "Client", Client)
+    assert garmin._main(["probe"]) == 0
+    out = capsys.readouterr().out
+    assert "VO2 max 48.0" in out and "aerobic 3.1" in out and "load 112.4" in out
+    assert "message 140: {4: 1440, 7: 3145728}" in out

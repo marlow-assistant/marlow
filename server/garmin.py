@@ -355,6 +355,24 @@ def _main(argv: list[str]) -> int:
                     raise
                 except GarminError as e:
                     print(f"{label}: not offered ({e})")
+            if isinstance(latest, list) and latest and isinstance(latest[0], dict) \
+                    and isinstance(latest[0].get("activityId"), int):
+                # Message 140 in the activity file is undocumented (VO2 max,
+                # recovery time), so its fields print by number beside what
+                # the list says for the same activity: the only values this
+                # prints, matched by hand, then only a field number goes into
+                # the code (2026-12-20).
+                from server import garmin_fit
+
+                listed = latest[0]
+                print("to match, the list says: "
+                      f"VO2 max {listed.get('vO2MaxValue')}, aerobic {listed.get('aerobicTrainingEffect')}, "
+                      f"anaerobic {listed.get('anaerobicTrainingEffect')}, load {listed.get('activityTrainingLoad')}")
+                try:
+                    for fields in garmin_fit.raw_fields(client.download(listed["activityId"]), 140):
+                        print(f"message 140: {{{', '.join(f'{k}: {v}' for k, v in sorted(fields.items()))}}}")
+                except garmin_fit.FitError as e:
+                    print(f"message 140: file unreadable ({e})")
             return 0
         if command == "backfill" and len(argv) in (1, 2):
             from server import garmin_store, garmin_sync

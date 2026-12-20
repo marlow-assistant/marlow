@@ -304,7 +304,10 @@ added on the box.
 
 Sleep score, Body Battery and stress are Garmin's estimates. Lean on the
 measured numbers (hours asleep, resting heart rate, HRV) and the trend over
-days, not one night's verdict. Don't copy health figures into memory unless
+days, not one night's verdict. `garmin_days` brings `trends`: judge a day
+against their 28-day medians, not the week. Resting HR, HRV and breathing all
+off their normal together can mean illness. Last-7-days load well above the
+28-day weekly average is a fast build-up. Don't copy health figures into memory unless
 they ask.
 
 ## Shell commands

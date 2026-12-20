@@ -381,6 +381,31 @@ software checkout, with the server's venv:
 - Observed after a run: how long until it shows on the box, at half-hourly
   checks. Likewise last night's sleep with the Connect app left closed.
 
+## Trends, training load and recovery time (2026-12-20)
+
+Asked what would make the data more useful, Marlow's own list led with
+baselines. Built from data already fetched, no new calls:
+
+- **`trends` in `garmin_days`,** as of the last date asked for: 28-day
+  medians of resting HR, HRV, sleep and breathing rate (at least 7 days
+  each), Garmin's own HRV range for the person (`baseline.balancedLow/Upper`,
+  previously dropped), the VO2 max change over 30 and 90 days, and
+  Garmin's per-workout `activityTrainingLoad` summed over 7 and 28 days.
+  Garmin's load, not one of ours: `probe` found it in the activity list.
+- **Also kept:** breathing rate (night and day), sleep stress and awake
+  count; per workout, the training-effect messages, hill-adjusted pace,
+  fastest 1 km, mile and 5 km, the record flag and power zones.
+- **Stored activities gain new fields** at their next listing, laps kept,
+  nothing downloaded again; a `backfill` from 90 days back relists them.
+- **Recovery time** is in no JSON answer (`probe`: readiness, training
+  status and SpO2 all 404). It should be in the activity file's
+  undocumented message 140, which a personal key still receives intact
+  (see "FIT stripping"). `probe` prints that message's fields by number
+  beside the list's VO2 max, training effect and load for the same run, so
+  the known ones can be matched and recovery time found among the rest.
+  Only a field number goes into the code.
+- **Wear gaps:** the tool says a missing hour means no reading.
+
 ## Later (Mike asked to keep these, 2026-12-20)
 
 Weighed while the baselines, training load and recovery time were built,

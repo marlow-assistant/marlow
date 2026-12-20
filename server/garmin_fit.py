@@ -99,9 +99,9 @@ def _lap(fields: dict[str, int], number: int) -> dict:
     return out
 
 
-def laps(data: bytes) -> list[dict]:
-    """Every lap in the file, in order. Raises FitError on a file it can't
-    walk; a field missing or holding FIT's "no value" filler is left out."""
+def _messages(data: bytes, wanted: int):
+    """Each data message numbered `wanted`, as [(field number, bytes, base
+    type)] and its byte order. Raises FitError on a file it can't walk."""
     data = unzip(data)
     if len(data) < 12 or data[8:12] != b".FIT":
         raise FitError("not a FIT file")
@@ -110,7 +110,6 @@ def laps(data: bytes) -> list[dict]:
     end = min(header + size, len(data))
     pos = header
     defs: dict[int, tuple[int, bool, list[tuple[int, int, int]], int]] = {}
-    out: list[dict] = []
     try:
         while pos < end:
             record = data[pos]
@@ -137,22 +136,44 @@ def laps(data: bytes) -> list[dict]:
             if local not in defs:
                 raise FitError("data before its definition")
             gnum, big, fields, dev_size = defs[local]
-            if gnum == LAP:
-                values: dict[str, int] = {}
-                p = pos
+            if gnum == wanted:
+                values, p = [], pos
                 for num, size_, base in fields:
-                    if num in _FIELDS:
-                        value = _value(data[p:p + size_], base, big)
-                        if value is not None:
-                            key, divisor = _FIELDS[num]
-                            values[key] = value / divisor if divisor else value
+                    values.append((num, data[p:p + size_], base))
                     p += size_
-                out.append(_lap(values, len(out) + 1))
-                if len(out) > MAX_LAPS:
-                    raise FitError("too many laps")
+                yield values, big
             pos += sum(f[1] for f in fields) + dev_size
     except (IndexError, struct.error):
         raise FitError("the FIT file is truncated") from None
     if pos > end:
         raise FitError("the FIT file is truncated")
+
+
+def laps(data: bytes) -> list[dict]:
+    """Every lap in the file, in order. Raises FitError on a file it can't
+    walk; a field missing or holding FIT's "no value" filler is left out."""
+    out: list[dict] = []
+    for fields, big in _messages(data, LAP):
+        values: dict[str, float] = {}
+        for num, raw, base in fields:
+            if num in _FIELDS:
+                value = _value(raw, base, big)
+                if value is not None:
+                    key, divisor = _FIELDS[num]
+                    values[key] = value / divisor if divisor else value
+        out.append(_lap(values, len(out) + 1))
+        if len(out) > MAX_LAPS:
+            raise FitError("too many laps")
+    return out
+
+
+def raw_fields(data: bytes, message: int) -> list[dict[int, int]]:
+    """Each `message` in the file as {field number: raw value}, fillers left
+    out. For `python -m server.garmin probe` only: message 140 is
+    undocumented (VO2 max, recovery time), so its fields are matched by hand
+    against what the watch showed (2026-12-20)."""
+    out = []
+    for fields, big in _messages(data, message):
+        values = {num: v for num, raw, base in fields if (v := _value(raw, base, big)) is not None}
+        out.append(values)
     return out

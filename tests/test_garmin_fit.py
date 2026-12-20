@@ -89,3 +89,18 @@ def test_every_truncation_is_a_fit_error_or_a_result_never_a_crash() -> None:
             assert isinstance(garmin_fit.laps(bytes(blob)), list)
         except garmin_fit.FitError:
             pass
+
+
+# --- the by-hand probe's raw read (2026-12-20) ---
+
+def test_raw_fields_list_one_messages_numbered_values() -> None:
+    """For `probe`: message 140 is undocumented (VO2 max, recovery time), so
+    its fields come back by number to match against what the watch showed."""
+    from tests.fitbuilder import U8, U16, U32, FitBuilder
+
+    b = FitBuilder()
+    b.define(0, 0, [(0, U8)]).data(0, 4)
+    b.define(1, 140, [(4, U16), (7, U32), (9, U16), (11, U8)]).data(1, 1440, 3_145_728, 0xFFFF, 31)
+    b.define(2, 19, [(7, U32)]).data(2, 600_000)
+    assert garmin_fit.raw_fields(b.build(), 140) == [{4: 1440, 7: 3_145_728, 11: 31}]
+    assert garmin_fit.raw_fields(b.build(), 141) == []

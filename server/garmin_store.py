@@ -221,32 +221,53 @@ def _dated_items(raw: Any, *keys: str) -> list[dict]:
     return [item for item in raw if isinstance(item, dict) and _date(item.get("calendarDate"))]
 
 
+def _group(item: dict, *path: str) -> dict:
+    for key in path:
+        item = item.get(key) if isinstance(item, dict) else None
+    return item if isinstance(item, dict) else {}
+
+
+def _count(value: Any) -> int | None:
+    number = _int(value)
+    return number if number is not None and number >= 0 else None
+
+
 def summaries(raw: Any) -> dict[str, dict]:
+    """The Personal API's daily summary groups a day's fields (movement,
+    stress, bodyBattery...), as `shapes` showed it on Mike's box 2026-12-20;
+    stress durations are in milliseconds."""
     days: dict[str, dict] = {}
     for item in _dated_items(raw, "data"):
         day: dict = {}
-        _put(day, "steps", _int(item.get("totalSteps")))
-        _put(day, "floors", _int(item.get("floorsAscended")))
-        _put(day, "active_kcal", _int(item.get("activeKilocalories")))
-        _put(day, "resting_kcal", _int(item.get("bmrKilocalories")))
+        _put(day, "steps", _count(_group(item, "movement", "steps").get("value")))
+        _put(day, "floors", _count(_group(item, "movement", "floorsAscended").get("value")))
+        calories = _group(item, "calories")
+        _put(day, "active_kcal", _count(calories.get("burnedActive")))
+        _put(day, "resting_kcal", _count(calories.get("burnedResting")))
+        minutes = _group(item, "intensityMinutes")
         intensity: dict = {}
-        _put(intensity, "moderate", _int(item.get("moderateIntensityMinutes")))
-        _put(intensity, "vigorous", _int(item.get("vigorousIntensityMinutes")))
+        _put(intensity, "moderate", _count(minutes.get("moderate")))
+        _put(intensity, "vigorous", _count(minutes.get("vigorous")))
         if intensity:
             day["intensity_min"] = intensity
-        _put(day, "resting_hr", _int(item.get("restingHeartRate")))
+        _put(day, "resting_hr", _count(_group(item, "heartRate").get("restingValue")))
+        raw_stress = _group(item, "stress")
         stress: dict = {}
-        _put(stress, "avg", _level(item.get("averageStressLevel"), 100))
-        _put(stress, "max", _level(item.get("maxStressLevel"), 100))
-        for key, field in (("rest_min", "restStressDuration"), ("low_min", "lowStressDuration"),
-                           ("medium_min", "mediumStressDuration"), ("high_min", "highStressDuration")):
-            _put(stress, key, _minutes(item.get(field)))
+        _put(stress, "avg", _level(raw_stress.get("avgLevel"), 100))
+        _put(stress, "max", _level(raw_stress.get("maxLevel"), 100))
+        for key, field in (("rest_min", "restDurationInMillis"), ("low_min", "lowStressDurationInMillis"),
+                           ("medium_min", "mediumStressDurationInMillis"),
+                           ("high_min", "highStressDurationInMillis")):
+            millis = _count(raw_stress.get(field))
+            _put(stress, key, None if millis is None else _minutes(millis / 1000))
         if stress:
             day["stress"] = stress
+        raw_battery = _group(item, "bodyBattery")
         battery: dict = {}
-        for key, field in (("high", "bodyBatteryHighestValue"), ("low", "bodyBatteryLowestValue"),
-                           ("charged", "bodyBatteryChargedValue"), ("drained", "bodyBatteryDrainedValue")):
-            _put(battery, key, _level(item.get(field), 100))
+        _put(battery, "high", _level(raw_battery.get("maxValue"), 100))
+        _put(battery, "low", _level(raw_battery.get("minValue"), 100))
+        _put(battery, "charged", _count(raw_battery.get("chargedValue")))
+        _put(battery, "drained", _count(raw_battery.get("drainedValue")))
         if battery:
             day["body_battery"] = battery
         if day:

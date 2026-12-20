@@ -95,21 +95,32 @@ HEART_RATE = {
     "heartRateValueDescriptors": [{"key": "timestamp", "index": 0}, {"key": "heartrate", "index": 1}],
 }
 
+# The Personal API's daily summary, as `shapes` showed it on Mike's box
+# (2026-12-20): a day's fields come in groups, stress durations in
+# milliseconds. Values made up. The keys inside movement.steps and
+# movement.floorsAscended weren't shown yet; "value" is the guess.
 DAILY_SUMMARIES = {"data": [
     {
-        "calendarDate": "2026-12-17",
-        "totalSteps": 9_100, "floorsAscended": 7.0,
-        "activeKilocalories": 610, "bmrKilocalories": 1_820,
-        "moderateIntensityMinutes": 20, "vigorousIntensityMinutes": 15,
-        "restingHeartRate": 53,
-        "averageStressLevel": 31, "maxStressLevel": 88,
-        "restStressDuration": 30_000, "lowStressDuration": 14_400,
-        "mediumStressDuration": 5_400, "highStressDuration": 1_200,
-        "bodyBatteryHighestValue": 84, "bodyBatteryLowestValue": 22,
-        "bodyBatteryChargedValue": 60, "bodyBatteryDrainedValue": 58,
-        "userProfileId": 999, "wellnessStartTimeLocal": "2026-12-17T00:00:00.0",
+        "calendarDate": "2026-12-17", "userProfilePk": 999, "uuid": "u-1", "source": "GARMIN",
+        "includesActivityData": True, "includesWellnessData": True,
+        "movement": {"steps": {"value": 9_100, "goal": 8_000, "distanceInMeters": 7_000},
+                     "floorsAscended": {"value": 7.0, "goal": 10, "distanceInMeters": 21.0},
+                     "floorsDescended": {"value": 6.0, "distanceInMeters": 18.0}, "pushes": {}},
+        "calories": {"burnedActive": 610, "burnedResting": 1_820, "burnedTotal": 2_430},
+        "intensityMinutes": {"goal": 150, "moderate": 20, "vigorous": 15},
+        "heartRate": {"maxValue": 160, "minValue": 48, "restingValue": 53},
+        "stress": {"avgLevel": 31, "maxLevel": 88, "qualifier": "BALANCED",
+                   "restDurationInMillis": 30_000_000, "lowStressDurationInMillis": 14_400_000,
+                   "mediumStressDurationInMillis": 5_400_000, "highStressDurationInMillis": 1_200_000,
+                   "totalDurationInMillis": 86_400_000},
+        "bodyBattery": {"maxValue": 84, "minValue": 22, "chargedValue": 60, "drainedValue": 58,
+                        "latestValue": 30, "featureVersion": "1"},
+        "respiration": {"avgValue": 14, "minValue": 10, "maxValue": 20},
+        "hydration": {}, "jetLag": {}, "pulseOx": {},
+        "wellnessChronology": {"startTimestampLocal": "2026-12-17T00:00:00.0"},
     },
-    {"calendarDate": "2026-12-18", "totalSteps": 11_250, "restingHeartRate": 52},
+    {"calendarDate": "2026-12-18", "movement": {"steps": {"value": 11_250}},
+     "heartRate": {"restingValue": 52}},
 ]}
 
 HRV = {"hrvSummaries": [

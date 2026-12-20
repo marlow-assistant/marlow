@@ -123,7 +123,11 @@ new decision with its own `changes.json` entry.
   - `remove` deletes the key;
   - `shapes` prints the keys of each answer, never values, for reading
     Garmin's shapes when one changes;
-  - `backfill YYYY-MM-DD` is the paced first fill (below).
+  - `backfill YYYY-MM-DD` is the paced first fill (below). `backfill` with
+    no date refills the last 90 days' daily summaries, HRV and VO2 max only
+    (about 20 calls): heart rate and sleep already stored aren't asked
+    again, and the activity history isn't walked. It's for after a fix to
+    how a day is read.
 
   A key on the command line is refused: Garmin's own README warns a key
   there shows up in shell history and the process list.
@@ -339,6 +343,13 @@ software checkout, with the server's venv:
    so they are the likeliest to need a fix. If one doesn't match, those
    days come back without the field, not wrong.
 3. Run `python -m server.garmin backfill 2025-03-30`: a few minutes.
+   Done 2026-12-20: about 200 calls, no 429. The daily summary turned out
+   to be grouped (`movement.steps`, `stress.avgLevel`,
+   `bodyBattery.maxValue`), not flat, so steps, stress and Body Battery
+   came back empty; read fixed, then `backfill` with no date refills them.
+   VO2 max came back empty over a week though Garmin Connect shows one:
+   `shapes` now asks over 90 days to tell "no update in the window" from
+   "this endpoint doesn't serve it".
 4. Settings → Garmin on both phones: connected, last checked, newest
    activity, stored counts.
 5. Ask Marlow about last week's runs and sleep. Compare against Garmin

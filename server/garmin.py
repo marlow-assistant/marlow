@@ -227,7 +227,7 @@ def _shape(value: Any, depth: int = 0) -> str:
     """Keys and types only, never values: safe to paste into a builder
     session when Garmin's answers need reading."""
     if isinstance(value, dict):
-        if depth >= 3:
+        if depth >= 4:
             return f"object({len(value)} keys)"
         inner = ", ".join(f"{k}: {_shape(v, depth + 1)}" for k, v in sorted(value.items()))
         return "{" + inner + "}"
@@ -256,7 +256,7 @@ def _lift_rejection() -> None:
 
 
 def _main(argv: list[str]) -> int:
-    """`python -m server.garmin add | check | remove | shapes | backfill YYYY-MM-DD`,
+    """`python -m server.garmin add | check | remove | shapes | backfill [YYYY-MM-DD]`,
     run as the instance's user from its checkout (docs/tasks/garmin-sync.md)."""
     import getpass
     import sys
@@ -293,6 +293,8 @@ def _main(argv: list[str]) -> int:
             day = date.today() - timedelta(days=1)
             week = (day - timedelta(days=6)).isoformat()
             yesterday = day.isoformat()
+            from server.garmin_store import KEEP_DAYS
+            kept = (day - timedelta(days=KEEP_DAYS - 1)).isoformat()
             for label, path, params in (
                 ("activities", "/activitylist-service/activities/search/activities",
                  {"start": 0, "limit": 5, "startDate": week, "endDate": yesterday}),
@@ -301,18 +303,22 @@ def _main(argv: list[str]) -> int:
                 ("sleep", "/sleep-service/sleep/dailySleep", {"date": yesterday}),
                 ("HRV", f"/hrv-service/hrv/daily/{week}/{yesterday}", None),
                 ("heart rate", "/wellness-service/wellness/dailyHeartRate", {"date": yesterday}),
-                ("VO2 max", f"/metrics-service/metrics/maxmet/daily/{week}/{yesterday}", None),
+                # VO2 max has a date only when Garmin updated it: a week can be empty.
+                ("VO2 max", f"/metrics-service/metrics/maxmet/daily/{kept}/{yesterday}", None),
             ):
                 print(f"{label}: {_shape(client.get_json(path, params))}")
             return 0
-        if command == "backfill" and len(argv) == 2:
+        if command == "backfill" and len(argv) in (1, 2):
             from server import garmin_store, garmin_sync
             from server.todos import user_zone
 
+            # No date: wellness only, for a refill after a fix to how a day is
+            # read. Heart rate and sleep already stored aren't asked again, so
+            # it is a few range calls, not the activity history.
             try:
-                since = date.fromisoformat(argv[1]).isoformat()
+                since = date.fromisoformat(argv[1]).isoformat() if len(argv) == 2 else None
             except ValueError:
-                print("usage: python -m server.garmin backfill YYYY-MM-DD", file=sys.stderr)
+                print("usage: python -m server.garmin backfill [YYYY-MM-DD]", file=sys.stderr)
                 return 2
             key = load_key()
             if key is None:
@@ -322,8 +328,8 @@ def _main(argv: list[str]) -> int:
             zone = user_zone(now)
             today = now.astimezone(zone).date()
             wellness = (today - timedelta(days=garmin_store.KEEP_DAYS)).isoformat()
-            print(f"Activities since {since}, and wellness for the last {garmin_store.KEEP_DAYS} days, "
-                  "one call every two seconds. This takes a few minutes.")
+            print((f"Activities since {since}, and wellness" if since else "Wellness")
+                  + f" for the last {garmin_store.KEEP_DAYS} days, one call every two seconds.")
             # Each pass stops at its budget and the next carries on: the
             # activity list where it got to, wellness MAX_RANGE_DAYS at a time.
             yesterday = (today - timedelta(days=1)).isoformat()
@@ -347,7 +353,7 @@ def _main(argv: list[str]) -> int:
     except GarminError as e:
         print(f"Error: {e}", file=sys.stderr)
         return 1
-    print("usage: python -m server.garmin add | check | remove | shapes | backfill YYYY-MM-DD\n"
+    print("usage: python -m server.garmin add | check | remove | shapes | backfill [YYYY-MM-DD]\n"
           "(add asks for the key at a hidden prompt; never put it on the command line)", file=sys.stderr)
     return 2
 

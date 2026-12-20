@@ -110,3 +110,36 @@ def test_a_backfill_that_never_finishes_says_so(box, monkeypatch, capsys) -> Non
 def test_backfill_needs_a_date(box) -> None:
     garmin.save_key("k")
     assert garmin._main(["backfill", "last year"]) == 2
+
+
+def test_backfill_without_a_date_refills_wellness_and_skips_the_activity_history(box, monkeypatch) -> None:
+    """The small refill (2026-12-20): after a fix to how a day is read, the
+    last 90 days' range calls again, not the activity list back to the start."""
+    garmin.save_key("k")
+    seen = []
+
+    def run_pass(client, store, now, zone, **kw):
+        seen.append(kw)
+        store.update_state(wellness_through="9999-12-31")
+
+    monkeypatch.setattr(garmin_sync, "run_pass", run_pass)
+    assert garmin._main(["backfill"]) == 0
+    assert seen[0]["activities_since"] is None and seen[0]["wellness_since"] is not None
+    assert len(seen) == 1
+
+
+def test_shapes_opens_the_values_inside_a_group() -> None:
+    # movement.steps holds the count one level further down.
+    shape = garmin._shape({"data": [{"movement": {"steps": {"value": 9100}}}]})
+    assert "value: int" in shape and "9100" not in shape
+
+
+def test_shapes_asks_for_vo2_max_over_the_whole_kept_window(box) -> None:
+    # VO2 max only has a date when Garmin updated it: a week can be empty.
+    _, checked = box
+    garmin.save_key("k")
+    garmin._main(["shapes"])
+    path = next(p for _, p in checked if "maxmet" in p)
+    start, end = path.split("/")[-2:]
+    from datetime import date
+    assert (date.fromisoformat(end) - date.fromisoformat(start)).days >= garmin_store.KEEP_DAYS - 1

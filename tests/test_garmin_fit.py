@@ -26,3 +26,66 @@ def test_reads_each_lap_in_units_a_coach_uses() -> None:
          "avg_hr": 158, "max_hr": 171, "avg_cadence_spm": 172.0, "avg_power_w": 262,
          "avg_step_m": 1.202},
     ]
+
+
+def test_reads_the_fit_inside_garmins_zip_download() -> None:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as zf:
+        zf.writestr("123_ACTIVITY.fit", run_with_laps([LAP_1]))
+    assert [lap["lap"] for lap in garmin_fit.laps(buffer.getvalue())] == [1]
+
+
+def test_big_endian_files_read_the_same() -> None:
+    assert garmin_fit.laps(run_with_laps([LAP_1, LAP_2], big_endian=True)) == garmin_fit.laps(
+        run_with_laps([LAP_1, LAP_2]))
+
+
+def test_fields_holding_fits_no_value_filler_are_left_out() -> None:
+    # A watch-only lap with no power and no stride count, as a strap-less run
+    # writes them: the filler must not turn into 255 W or a 0 m step.
+    lap = (305_000, 300_000, 100_000, 3333, 150, 160, 85, 64, INVALID_U16, INVALID_U32)
+    (out,) = garmin_fit.laps(run_with_laps([lap]))
+    assert "avg_power_w" not in out and "avg_step_m" not in out
+    assert out["avg_cadence_spm"] == 171.0
+
+
+def test_a_lap_with_no_heart_rate_keeps_the_rest() -> None:
+    lap = (305_000, 300_000, 100_000, 3333, INVALID_U8, INVALID_U8, 85, 0, 250, 425)
+    (out,) = garmin_fit.laps(run_with_laps([lap]))
+    assert "avg_hr" not in out and out["distance_m"] == 1000.0
+
+
+@pytest.mark.parametrize("blob", [b"", b"not a fit file at all", b"PK\x03\x04broken zip"])
+def test_junk_is_a_fit_error(blob: bytes) -> None:
+    with pytest.raises(garmin_fit.FitError):
+        garmin_fit.laps(blob)
+
+
+def test_a_truncated_file_is_a_fit_error_not_a_crash() -> None:
+    whole = run_with_laps([LAP_1, LAP_2])
+    with pytest.raises(garmin_fit.FitError):
+        garmin_fit.laps(whole[: len(whole) - 20])
+
+
+def test_a_zip_without_a_fit_is_a_fit_error() -> None:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as zf:
+        zf.writestr("notes.txt", "hello")
+    with pytest.raises(garmin_fit.FitError):
+        garmin_fit.laps(buffer.getvalue())
+
+
+def test_no_laps_is_an_empty_list() -> None:
+    assert garmin_fit.laps(run_with_laps([])) == []
+
+
+def test_every_truncation_is_a_fit_error_or_a_result_never_a_crash() -> None:
+    whole = run_with_laps([LAP_1, LAP_2])
+    for cut in range(len(whole)):
+        blob = bytearray(whole[:cut])
+        if len(blob) >= 8:
+            blob[4:8] = len(whole[14:-2]).to_bytes(4, "little")  # header still claims the full size
+        try:
+            assert isinstance(garmin_fit.laps(bytes(blob)), list)
+        except garmin_fit.FitError:
+            pass

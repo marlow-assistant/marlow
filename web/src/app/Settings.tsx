@@ -11,6 +11,17 @@ import {
   isClockTime,
   type DayTimes,
 } from "../lib/dayFormat";
+import type { GarminStatus } from "../lib/apiModels";
+import {
+  GARMIN_LOAD_FAILED,
+  GARMIN_TURN_OFF_BODY,
+  GARMIN_TURN_OFF_CONFIRM,
+  GARMIN_TURN_OFF_FAILED,
+  GARMIN_TURN_OFF_LABEL,
+  GARMIN_TURN_OFF_TITLE,
+  garminCanTurnOff,
+  garminView,
+} from "../lib/garminFormat";
 import { facePropName, type Face } from "../lib/faces";
 import type { LocationSharing, LocationStatus } from "../lib/location";
 import { MODEL_CHOICES, modelChoice, type ModelChoice } from "../lib/modelName";
@@ -87,13 +98,14 @@ export interface SettingsProps {
 
 /** One level below the main pane; `notice` is one below that. */
 type Pane =
-  | { id: "avatar" | "textSize" | "voice" | "server" | "about" | "notices" }
+  | { id: "avatar" | "textSize" | "voice" | "garmin" | "server" | "about" | "notices" }
   | { id: "notice"; notice: Notice };
 
 const PANE_TITLES: Record<Exclude<Pane["id"], "notice">, string> = {
   avatar: "Avatar",
   textSize: "Text size",
   voice: "Voice",
+  garmin: "Garmin",
   server: "Server connection",
   about: "About",
   notices: "Open-source notices",
@@ -129,6 +141,8 @@ export function Settings(p: SettingsProps) {
       () => setModelError(true),
     );
   };
+  const garmin = useGarmin(p.api);
+  const [confirmingGarmin, setConfirmingGarmin] = useState(false);
   const connection = p.reauthNeeded ? "Needs reauthorization" : p.queuePaused ? "Paused" : "Connected";
 
   const heading = useRef<HTMLHeadingElement>(null);
@@ -178,6 +192,8 @@ export function Settings(p: SettingsProps) {
         return <TextSizePicker size={textSize} onSize={setTextSize} />;
       case "voice":
         return voice?.picker;
+      case "garmin":
+        return <GarminPane garmin={garmin} onTurnOff={() => setConfirmingGarmin(true)} />;
       case "server":
         return (
           <>
@@ -378,6 +394,20 @@ export function Settings(p: SettingsProps) {
           </p>
         </section>
 
+        {garmin.state.kind !== "unavailable" && (
+          // Absent on a box too old to have Garmin, and until the first answer,
+          // so the row doesn't appear and vanish on an old box.
+          <section className="settings-section">
+            <div className="settings-group">
+              <PaneRow
+                label="Garmin"
+                value={garmin.state.kind === "loaded" ? garminView(garmin.state.status, garminClock()).headline : undefined}
+                onOpen={(e) => open({ id: "garmin" }, e)}
+              />
+            </div>
+          </section>
+        )}
+
         <YourDaySection api={p.api} />
 
         <NotificationsSection api={p.api} />
@@ -408,6 +438,32 @@ export function Settings(p: SettingsProps) {
         </div>
       ))}
 
+      {confirmingGarmin && (
+        <div className="modal-backdrop">
+          <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="garmin-off-title" aria-describedby="garmin-off-text">
+            <h2 id="garmin-off-title">{GARMIN_TURN_OFF_TITLE}</h2>
+            <p id="garmin-off-text" className="unpair-text">
+              {GARMIN_TURN_OFF_BODY}
+            </p>
+            <div className="perm-buttons">
+              <button type="button" onClick={() => setConfirmingGarmin(false)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="danger-button"
+                onClick={() => {
+                  setConfirmingGarmin(false);
+                  garmin.turnOff();
+                }}
+              >
+                {GARMIN_TURN_OFF_CONFIRM}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {confirming && (
         <div className="modal-backdrop">
           <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="unpair-title" aria-describedby="unpair-text">
@@ -427,6 +483,86 @@ export function Settings(p: SettingsProps) {
         </div>
       )}
     </div>
+  );
+}
+
+type GarminState =
+  | { kind: "loading" }
+  /** A 404 (a box too old for Garmin), or an api without the call: no row. */
+  | { kind: "unavailable" }
+  | { kind: "failed" }
+  | { kind: "loaded"; status: GarminStatus };
+
+const garminClock = () => ({ now: Date.now(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+
+/** The Garmin status, loaded when Settings opens. Lives above the panes
+ * because the main pane's row names the state and the pane below shows it. */
+function useGarmin(api: Api) {
+  const [state, setState] = useState<GarminState>({ kind: "loading" });
+  const [turnOffFailed, setTurnOffFailed] = useState(false);
+
+  useEffect(() => {
+    // An `api` without the call (a test double) leaves the row out.
+    if (typeof api.garminStatus !== "function") {
+      setState({ kind: "unavailable" });
+      return;
+    }
+    const ctl = new AbortController();
+    api.garminStatus(ctl.signal).then(
+      (status) => {
+        if (!ctl.signal.aborted) setState(status ? { kind: "loaded", status } : { kind: "unavailable" });
+      },
+      () => {
+        // Quietly: the pane says so; nothing on the main pane does.
+        if (!ctl.signal.aborted) setState({ kind: "failed" });
+      },
+    );
+    return () => ctl.abort();
+  }, [api]);
+
+  const turnOff = () => {
+    setTurnOffFailed(false);
+    api.turnOffGarmin().then(
+      (status) => setState(status ? { kind: "loaded", status } : { kind: "unavailable" }),
+      () => setTurnOffFailed(true),
+    );
+  };
+
+  return { state, turnOff, turnOffFailed };
+}
+
+function GarminPane({ garmin, onTurnOff }: { garmin: ReturnType<typeof useGarmin>; onTurnOff: () => void }) {
+  const { state } = garmin;
+  if (state.kind !== "loaded") {
+    return (
+      <section className="settings-section">
+        <p className="settings-footer">{state.kind === "failed" ? GARMIN_LOAD_FAILED : ""}</p>
+      </section>
+    );
+  }
+  const view = garminView(state.status, garminClock());
+  return (
+    <>
+      <section className="settings-section" aria-label="Garmin status">
+        <h3 className="view-day">{view.headline}</h3>
+        {view.detail && <p className="settings-footer">{view.detail}</p>}
+        <dl className="settings-group">
+          {view.rows.map((r) => (
+            <Row key={r.label} label={r.label} value={r.value} />
+          ))}
+        </dl>
+      </section>
+      {garminCanTurnOff(state.status) && (
+        <section className="settings-section">
+          <div className="settings-group">
+            <button type="button" className="settings-danger" onClick={onTurnOff}>
+              {GARMIN_TURN_OFF_LABEL}
+            </button>
+          </div>
+          {garmin.turnOffFailed && <p className="settings-footer">{GARMIN_TURN_OFF_FAILED}</p>}
+        </section>
+      )}
+    </>
   );
 }
 

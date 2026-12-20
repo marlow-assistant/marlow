@@ -1,6 +1,6 @@
 # Garmin sync: an investigation, not a build
 
-**Status: researched, awaiting Mike's go on the probe (2026-12-19).** This
+**Status: probe passed (Mike's account, 2026-12-19); design awaits Mike's go.** This
 doc decides *whether* Marlow should fetch data from Garmin, and how, before
 any code is written or installed. The daily baseline from Apple Health is
 separate (`apple-health-sync.md`).
@@ -21,10 +21,10 @@ The partner-middleman lead (an approved training service such as
 intervals.icu relaying Garmin data) is dropped as well. It adds a second
 holder of the data, and the direct route is now official.
 
-**Next:** a probe Mike runs himself (below), and Mike reading the terms
-Garmin shows when the key is created. Two open points decide whether the
-idea holds up: whether the original files keep run-dynamics fields, and what
-those terms say about AI services.
+**The probe passed** (below): the key works, the original FIT file comes
+back unstripped, and sleep, HRV, all-day heart rate and VO2 max all return.
+Run dynamics are a matter of the sensor worn on the run, not of the API.
+**Next:** Mike's go on a design, which this doc does not start.
 
 ## Why
 
@@ -79,7 +79,7 @@ doc), and Garmin keeps HRV, VO2 max and Body Battery to itself.
   Terms for Personal API Access" are shown at key creation and are not
   linked anywhere public that we found.
 
-### Open points
+### Open points, as they stood before the probe
 
 1. **Are FIT files stripped?** From October 2026, Garmin removes
    undocumented fields (VO2 max, recovery time, performance condition) from
@@ -130,9 +130,63 @@ Unchanged in spirit, simpler in practice:
 - **Personal and non-commercial.** Marlow is self-hosted, one instance per
   person, so it fits. A hosted Marlow serving others would not, and would
   need the business tier.
+- **Rate budget.** Garmin's terms reserve the right to rate-limit, so be
+  sparse. Sync a few times a day, not on demand. Ask only for days not yet
+  fetched. Download each activity's file once. On a 429, stop for the day
+  and say so; never retry in a loop. A backfill is one deliberate run,
+  paced, not part of the routine sync.
+- **No location.** Activity summaries carry start and end coordinates, and
+  the FIT file carries the GPS track. The store keeps neither, nor the
+  location name, the owner's name or profile URLs (the Health doc already
+  excludes workout routes).
 - **The Health doc's safe list applies here too.** Garmin offers menstrual
   cycle, weight and food logs. They are not fetched. A test pins the list of
   endpoints the client may call.
+
+## Probe result (Mike's account, 2026-12-19)
+
+Run once, about ten requests, no errors. Shapes only were read: no values
+were copied out. Recorded here as shapes and counts, per the repo rule.
+
+- **Python needs TLS 1.3.** Garmin's API host accepts only TLS 1.3. macOS's
+  `/usr/bin/python3` (LibreSSL 2.8) can't connect, and Homebrew's Python
+  can. The box's Python is modern, but a test should pin this.
+- **Token:** 24 hours, as documented. Scopes: `CONNECT_READ`,
+  `PERSONAL_API_FITNESS_READ`, `PERSONAL_API_NUTRITION_READ`,
+  `PERSONAL_API_USER_READ`, `PERSONAL_API_WELLNESS_READ`. There is no
+  narrower key: it reads everything, nutrition included, so the endpoint
+  allowlist is ours to enforce.
+- **Activity list:** about 90 keys per activity. That covers average and
+  max HR, cadence, **average stride length**, power, HR and power time in
+  zones, split summaries, training effect and load, and a VO2 max value.
+  It also carries **start and end coordinates, a location name, the
+  owner's full name and profile-image URLs**, which a store must drop. One
+  request asking for three years returned the whole history back to the
+  account's first activity.
+- **Original file: not stripped.** The API's file and the website's "Export
+  Original" of the same run match: same size, same message count, the same
+  14 undocumented message types, and message 140 (VO2 max, recovery) in
+  both. The stripping reported for partner apps does not apply to a
+  personal key.
+- **Run dynamics depend on the sensor.** That run's per-second records
+  carry heart rate, cadence, power, speed, altitude and GPS, plus several
+  undocumented fields. Ground contact time, vertical oscillation and their
+  lap and session averages are defined in the file but hold the FIT
+  "invalid" filler throughout. The watch alone doesn't measure them. They
+  come from a chest strap or foot pod worn on the run (Mike to confirm
+  which runs had one). Stride length is in the activity summary regardless.
+- **Wellness:** these all came back populated:
+  - sleep: stages in seconds, sleep score and its insight text,
+    respiration, sleep stress;
+  - HRV: nightly summary and readings;
+  - all-day HR: per-sample values, resting HR, and the 7-day resting
+    average;
+  - a daily summary;
+  - VO2 max: daily, per sport.
+
+  A sleep night a year back came back with the record's shape but nearly
+  empty. That is either no data for that night or a limit on wellness
+  history; unresolved.
 
 ## The probe
 

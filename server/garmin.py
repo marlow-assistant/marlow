@@ -226,7 +226,7 @@ def _shape(value: Any, depth: int = 0) -> str:
     return "null" if value is None else type(value).__name__
 
 
-def _check(key: str) -> None:
+def _try_key(key: str) -> None:
     """One cheap call: the token exchange and the activity list for today."""
     from datetime import date
 
@@ -247,7 +247,7 @@ def _main(argv: list[str]) -> int:
         if command == "add" and len(argv) == 1:
             print("Make a key in Garmin Connect on the web: Settings, Personal API token. Garmin shows it once.")
             key = getpass.getpass("Personal API key (not shown): ").strip()
-            _check(key)
+            _try_key(key)
             save_key(key)
             print("Garmin accepted the key and it is saved. The sync starts within a few minutes, "
                   "inside the user's day.")
@@ -256,7 +256,7 @@ def _main(argv: list[str]) -> int:
             key = load_key()
             if key is None:
                 raise GarminError("no key is set up on this box; add one with `python -m server.garmin add`")
-            _check(key)
+            _try_key(key)
             print("Garmin accepts the key.")
             return 0
         if command == "remove" and len(argv) == 1:

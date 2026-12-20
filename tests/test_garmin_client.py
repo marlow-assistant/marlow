@@ -184,3 +184,23 @@ def test_the_real_transport_requires_tls_1_3_and_follows_no_redirects() -> None:
     assert garmin._TLS.verify_mode == ssl.CERT_REQUIRED and garmin._TLS.check_hostname
     handler = next(h for h in garmin._OPENER.handlers if isinstance(h, garmin._NoRedirects))
     assert handler.redirect_request() is None
+
+
+# --- the command line, through the real client ---
+
+def test_add_and_check_go_through_the_real_client(fake, monkeypatch) -> None:
+    """The CLI tests swap the client out; this one doesn't, so the CLI and
+    the client are known to work together."""
+    monkeypatch.setattr("getpass.getpass", lambda prompt="": "my-key")
+    assert garmin._main(["add"]) == 0
+    assert garmin._main(["check"]) == 0
+    token_calls = [r for r in fake.requests if r[1] == TOKEN_URL]
+    assert token_calls and token_calls[0][2]["Authorization"] == "ApiKey my-key"
+    assert all("my-key" not in url for _, url, _ in fake.requests)
+
+
+def test_add_refuses_a_key_garmin_rejects_through_the_real_client(fake, monkeypatch) -> None:
+    fake.token_status = 401
+    monkeypatch.setattr("getpass.getpass", lambda prompt="": "my-key")
+    assert garmin._main(["add"]) == 1
+    assert garmin.load_key() is None

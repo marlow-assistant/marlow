@@ -76,19 +76,23 @@ new decision with its own `changes.json` entry.
 
 | Source | Kept |
 |---|---|
-| Activity list | per activity: type, start (local), duration and moving time, distance, average and max HR, average and max cadence, average stride length, average speed, elevation gain and loss, average power, time in HR zones, training effect, calories |
+| Activity list | per activity: type, start (local), **where: the start point rounded to 1 decimal (~10 km, as the phone's location is kept on disk, `server/location.py`) and the place name Garmin gives**, duration and moving time, distance, average and max HR, average and max cadence, average stride length, average speed, elevation gain and loss, average power, time in HR zones, training effect, calories |
 | Original FIT file | per lap: duration, distance, pace, average HR, cadence, stride length where present, power. The file itself is parsed on arrival and not kept. |
 | Sleep | per night: bedtime, wake time, minutes asleep, minutes per stage, sleep score |
+| Stress | daily average and max, minutes at rest / low / medium / high |
+| Body Battery | daily high and low, charged and drained |
 | HRV | nightly summary value and status |
 | All-day heart rate | resting HR; hourly min / average / max |
 | Daily summary | steps (daily and hourly if offered), floors, active and resting calories, intensity minutes |
 | VO2 max | daily running value |
 
 **Deliberately out:**
-- **Location, by name:** start and end coordinates, location names and the
-  GPS track. Garmin returns them, and the store drops them on arrival. The
-  FIT file is discarded once its laps are read, so no track is kept. That
-  keeps every coordinate rule in CLAUDE.md out of play.
+- **Precise location and routes (Mike, 2026-12-19).** Marlow keeps where
+  an activity happened at town level, never the route. The start point is
+  rounded on arrival, the end point is dropped, and the GPS track goes with
+  the FIT file, which is discarded once its laps are read. Garmin's own
+  privacy zone (no logging near home) is a second layer, not this one. A
+  test pins the rounding.
 - **Identity fields:** the owner's name, display name, profile-image URLs.
 - **Women's health:** Garmin's menstrual-cycle endpoints are never called.
   The same goes for anything reproductive or sexual that Garmin adds, by
@@ -96,9 +100,6 @@ new decision with its own `changes.json` entry.
   the account.
 - Weight and body composition, food and hydration logs, SpO2, fitness age,
   profile settings.
-- **Stress and Body Battery,** for now. They're readily available, but
-  stress sits close to mood, which the Health list also leaves out. Adding
-  them is Mike's call once data has been seen.
 - Per-second samples. The box keeps summaries and laps, never
   second-by-second heart rate.
 
@@ -250,6 +251,9 @@ reads.
     never as a move reminder;
   - the freshness rule, and what to tell the user when the key is dead;
   - coaching is its own register;
+  - Garmin's scores (sleep score, Body Battery, stress) are its estimates,
+    not facts. Prefer the measured numbers (hours slept, resting HR, HRV)
+    and the trend over Garmin's verdict on a single night;
   - the memory line.
 - `changes.json`: new data Marlow fetches and stores (server and app parts).
 - `docs/tasks/backlog.md`: this line goes when it ships.
@@ -261,6 +265,21 @@ reads.
   yet.
 - **Hourly heart rate:** kept.
 - **Run detail:** watch-only is fine; stride length and cadence matter.
+- **Location:** town level is useful and safe to keep: the start point is
+  rounded like the phone's location on disk, and the place name is kept.
+  No routes, for now.
+- **Stress and Body Battery: in,** to see what the records show before
+  deciding against them. Body Battery may be useful to a coach. The
+  evidence, as found 2026-12-19: Body Battery is Firstbeat's proprietary
+  composite of HRV, stress and activity. No independent validation of the
+  score turned up, only Garmin's and Firstbeat's own papers. A 2025
+  peer-reviewed study (Physiological Reports, 13 adults, 536 nights, a
+  Fenix 6) found Garmin's overnight HRV agreed with ECG only moderately
+  (concordance 0.87, about 10% mean error), behind some other wearables.
+  So it's a trend signal, not a measurement.
+- **Sleep scores are low-trust (Mike, 2026-12-19):** they nearly always
+  call the night bad. Keep the durations and stages, and keep the score
+  for now, but Marlow leans on durations and trends, not the verdict.
 - **Sync:** hourly within "Your day", nothing overnight, and tighten to
   half-hourly if 429s stay away.
 - **Morning brief:** not until real data has been seen arriving.

@@ -13,8 +13,11 @@ included: Garmin offers no narrower key. So `ALLOWED` is the scope, checked
 before every request, and a test pins it. Widening it is a decision with its
 own changes.json entry.
 
-NEVER RETRIED. A 401 means the key was deleted or has expired: the sync
-stops and the user is told to make a new one. A 429 means Garmin's rate limit:
+NEVER RETRIED. A 401 from the token exchange means the key was deleted or has
+expired: the sync stops and the user is told to make a new one. A data call
+refused (401 or 403) fails that call only and drops the token: it can be a
+stale token or an endpoint this watch has nothing for, and only the token
+exchange speaks for the key. A 429 means Garmin's rate limit:
 the sync stops for the day. Neither is retried here or by the caller, because
 hammering a refusal is how an account gets locked.
 """
@@ -42,6 +45,8 @@ TIMEOUT_SECONDS = 30.0
 # same), so a sync never starts on one that lapses mid-pass.
 TOKEN_MARGIN_SECONDS = 3600
 MAX_RESPONSE_BYTES = 20 * 1024 * 1024
+# `backfill` stops after this many passes of BACKFILL_BUDGET calls.
+BACKFILL_PASSES = 10
 
 _DATE = r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
 # The safe list (docs/tasks/garmin-sync.md, "Scope"). Matched against the whole
@@ -67,6 +72,10 @@ class KeyRejected(GarminError):
 
 class RateLimited(GarminError):
     """Garmin's rate limit: stop for the day."""
+
+
+class Refused(GarminError):
+    """Garmin refused one data call (401 or 403). Not a verdict on the key."""
 
 
 class NotAllowed(GarminError):
@@ -193,6 +202,7 @@ class Client:
         status, body = _send("GET", path + query, {"Accept": accept, "Authorization": f"Bearer {self._bearer()}"})
         if status in (401, 403):
             self._token = None
+            raise Refused(f"Garmin refused {path.split('/')[1]} ({status})")
         _check(status)
         return body
 
@@ -235,6 +245,15 @@ def _try_key(key: str) -> None:
                          {"start": 0, "limit": 1, "startDate": today, "endDate": today})
 
 
+def _lift_rejection() -> None:
+    """Garmin accepts the key: a rejection recorded against it is over. A
+    rate-limit pause is Garmin's, so it stays."""
+    from server import garmin_store
+
+    if garmin_store.store.state().get("error") == "key_rejected":
+        garmin_store.store.update_state(error=None)
+
+
 def _main(argv: list[str]) -> int:
     """`python -m server.garmin add | check | remove | shapes | backfill YYYY-MM-DD`,
     run as the instance's user from its checkout (docs/tasks/garmin-sync.md)."""
@@ -249,6 +268,7 @@ def _main(argv: list[str]) -> int:
             key = getpass.getpass("Personal API key (not shown): ").strip()
             _try_key(key)
             save_key(key)
+            _lift_rejection()
             print("Garmin accepted the key and it is saved. The sync starts within a few minutes, "
                   "inside the user's day.")
             return 0
@@ -257,6 +277,7 @@ def _main(argv: list[str]) -> int:
             if key is None:
                 raise GarminError("no key is set up on this box; add one with `python -m server.garmin add`")
             _try_key(key)
+            _lift_rejection()
             print("Garmin accepts the key.")
             return 0
         if command == "remove" and len(argv) == 1:
@@ -302,20 +323,23 @@ def _main(argv: list[str]) -> int:
             wellness = (today - timedelta(days=garmin_store.KEEP_DAYS)).isoformat()
             print(f"Activities since {since}, and wellness for the last {garmin_store.KEEP_DAYS} days, "
                   "one call every two seconds. This takes a few minutes.")
-            # Wellness goes MAX_RANGE_DAYS at a time, so a few passes cover it.
-            for n in range(garmin_store.KEEP_DAYS // garmin_sync.MAX_RANGE_DAYS + 1):
+            # Each pass stops at its budget and the next carries on: the
+            # activity list where it got to, wellness MAX_RANGE_DAYS at a time.
+            yesterday = (today - timedelta(days=1)).isoformat()
+            for n in range(BACKFILL_PASSES):
                 garmin_sync.run_pass(client, store, datetime.now(timezone.utc), zone,
                                      activities_since=since if n == 0 else None,
                                      wellness_since=wellness if n == 0 else None,
                                      budget=garmin_sync.BACKFILL_BUDGET, pace=garmin_sync.BACKFILL_PACE_SECONDS)
                 state = store.state()
-                if state.get("error") or state.get("wellness_through", "") >= (today - timedelta(days=1)).isoformat():
-                    break
-            state = store.state()
-            if state.get("error"):
-                raise GarminError(f"stopped: {state['error']}")
-            print(f"Done: {store.counts()}")
-            return 0
+                if state.get("error"):
+                    raise GarminError(f"stopped: {state['error']}")
+                if "activities_resume" not in state and state.get("wellness_through", "") >= yesterday:
+                    print(f"Done: {store.counts()}")
+                    return 0
+            print(f"Not finished after {BACKFILL_PASSES} passes; run the same command again to carry on. "
+                  f"So far: {store.counts()}", file=sys.stderr)
+            return 1
     except KeyRejected as e:
         print(f"Garmin rejected the key: {e}", file=sys.stderr)
         return 1

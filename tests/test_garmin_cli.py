@@ -71,12 +71,26 @@ def test_shapes_prints_keys_never_values(box, capsys) -> None:
 def test_backfill_runs_one_paced_pass_over_the_history(box, monkeypatch) -> None:
     garmin.save_key("k")
     seen = []
-    monkeypatch.setattr(garmin_sync, "run_pass", lambda client, store, now, zone, **kw: seen.append(kw))
+
+    def run_pass(client, store, now, zone, **kw):
+        seen.append(kw)
+        if len(seen) == 4:  # wellness 90 days in 28-day chunks
+            store.update_state(wellness_through="9999-12-31")
+
+    monkeypatch.setattr(garmin_sync, "run_pass", run_pass)
     assert garmin._main(["backfill", "2025-03-30"]) == 0
     first = seen[0]
     assert first["activities_since"] == "2025-03-30" and first["wellness_since"] is not None
+    assert all(kw["activities_since"] is None for kw in seen[1:])
     assert all(kw["pace"] >= 1.0 and kw["budget"] > garmin_sync.MAX_CALLS_PER_PASS for kw in seen)
-    assert len(seen) <= 4  # wellness 90 days in 28-day chunks, then it stops
+    assert len(seen) == 4
+
+
+def test_a_backfill_that_never_finishes_says_so(box, monkeypatch, capsys) -> None:
+    garmin.save_key("k")
+    monkeypatch.setattr(garmin_sync, "run_pass", lambda client, store, now, zone, **kw: None)
+    assert garmin._main(["backfill", "2025-03-30"]) == 1
+    assert "run the same command again" in capsys.readouterr().err
 
 
 def test_backfill_needs_a_date(box) -> None:

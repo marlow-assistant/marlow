@@ -148,12 +148,21 @@ def test_a_rejected_key_says_so_and_is_never_retried(fake) -> None:
     assert len(fake.requests) == 1
 
 
-def test_a_401_on_data_means_the_key_is_dead(fake) -> None:
-    fake.answers["/sleep-service/sleep/dailySleep"] = (401, b"")
+@pytest.mark.parametrize("status", [401, 403])
+def test_a_refused_data_call_is_not_a_dead_key(fake, status) -> None:
+    """Only the token exchange says whether the key works. A data call refused
+    (a stale token, or an endpoint this watch has no data for) fails that call
+    and drops the token, so the next pass asks again rather than stopping the
+    sync for good. Not retried here."""
+    fake.answers["/sleep-service/sleep/dailySleep"] = (status, b"")
     client = garmin.Client("k")
-    with pytest.raises(garmin.KeyRejected):
+    with pytest.raises(garmin.GarminError) as caught:
         client.get_json("/sleep-service/sleep/dailySleep")
+    assert not isinstance(caught.value, garmin.KeyRejected)
     assert len(fake.requests) == 2  # the token, then the one call: no retry
+    fake.answers.clear()
+    client.get_json("/sleep-service/sleep/dailySleep")
+    assert [url for _, url, _ in fake.requests].count(TOKEN_URL) == 2
 
 
 def test_a_429_is_rate_limited_and_not_retried(fake) -> None:
@@ -204,3 +213,20 @@ def test_add_refuses_a_key_garmin_rejects_through_the_real_client(fake, monkeypa
     monkeypatch.setattr("getpass.getpass", lambda prompt="": "my-key")
     assert garmin._main(["add"]) == 1
     assert garmin.load_key() is None
+
+
+def test_a_key_garmin_accepts_again_lifts_a_rejection_but_not_a_pause(fake, monkeypatch, tmp_path) -> None:
+    """The same key, re-added or checked after a rejection that was not the
+    key's fault, starts the sync again. A rate-limit pause is Garmin's to lift."""
+    from server import garmin_store
+
+    store = garmin_store.Store(tmp_path / "garmin.json")
+    monkeypatch.setattr(garmin_store, "store", store)
+    garmin.save_key("my-key")
+    store.update_state(error="key_rejected")
+    assert garmin._main(["check"]) == 0
+    assert "error" not in store.state()
+    store.update_state(error="rate_limited", paused_until="2026-12-20T07:00:00+00:00")
+    monkeypatch.setattr("getpass.getpass", lambda prompt="": "my-key")
+    assert garmin._main(["add"]) == 0
+    assert store.state()["error"] == "rate_limited" and "paused_until" in store.state()

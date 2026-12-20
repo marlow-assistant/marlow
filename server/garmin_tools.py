@@ -151,5 +151,5 @@ def status() -> dict:
 def turn_off() -> None:
     """"Turn off and delete": the stored data and the key. Adding a key again
     is done on the box (`python -m server.garmin add`)."""
-    garmin.remove_key()
-    _store().wipe()
+    # Under the store's lock, so a pass in flight writes nothing back.
+    _store().wipe(also=garmin.remove_key)

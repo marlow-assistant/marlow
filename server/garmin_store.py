@@ -27,7 +27,7 @@ import re
 import threading
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from server.config import settings
 from server.log import get_logger
@@ -64,6 +64,12 @@ def _line(value: Any) -> str | None:
         return None
     text = " ".join(_UNSAFE.sub(" ", value).split())[:MAX_PLACE_CHARS].strip()
     return text or None
+
+
+def _level(value: Any, top: int) -> int | None:
+    """A 0..top reading. Garmin writes -1 or -2 for "too little data"."""
+    number = _int(value)
+    return number if number is not None and 0 <= number <= top else None
 
 
 def _date(value: Any) -> str | None:
@@ -230,8 +236,8 @@ def summaries(raw: Any) -> dict[str, dict]:
             day["intensity_min"] = intensity
         _put(day, "resting_hr", _int(item.get("restingHeartRate")))
         stress: dict = {}
-        _put(stress, "avg", _int(item.get("averageStressLevel")))
-        _put(stress, "max", _int(item.get("maxStressLevel")))
+        _put(stress, "avg", _level(item.get("averageStressLevel"), 100))
+        _put(stress, "max", _level(item.get("maxStressLevel"), 100))
         for key, field in (("rest_min", "restStressDuration"), ("low_min", "lowStressDuration"),
                            ("medium_min", "mediumStressDuration"), ("high_min", "highStressDuration")):
             _put(stress, key, _minutes(item.get(field)))
@@ -240,7 +246,7 @@ def summaries(raw: Any) -> dict[str, dict]:
         battery: dict = {}
         for key, field in (("high", "bodyBatteryHighestValue"), ("low", "bodyBatteryLowestValue"),
                            ("charged", "bodyBatteryChargedValue"), ("drained", "bodyBatteryDrainedValue")):
-            _put(battery, key, _int(item.get(field)))
+            _put(battery, key, _level(item.get(field), 100))
         if battery:
             day["body_battery"] = battery
         if day:
@@ -304,10 +310,16 @@ class Store:
     from every turn, boundaries.SECRET_PATHS): `days` by local date,
     `activities` by Garmin's id, `months` past the detail window, and the
     sync's `state`. One lock: the sync loop, the tools and the clients'
-    delete all come through here."""
+    delete all come through here.
 
-    def __init__(self, path: Path | None = None) -> None:
+    `guard`, when given, is asked under the lock before every write: the
+    module's store writes only while a Garmin key is set. So a pass still in
+    flight when the clients' "turn off and delete" lands (which removes the
+    key and the file under the same lock) can't write anything back."""
+
+    def __init__(self, path: Path | None = None, guard: Callable[[], bool] | None = None) -> None:
         self._path = path
+        self._guard = guard
         self._lock = threading.RLock()
 
     @property
@@ -329,6 +341,9 @@ class Store:
             finally:
                 os.close(fd)
 
+    def writable(self) -> bool:
+        return self._guard is None or self._guard()
+
     def _read(self) -> dict:
         try:
             raw = json.loads(self.path.read_text())
@@ -339,7 +354,7 @@ class Store:
             raw = {}
         if not isinstance(raw, dict):
             raw = {}
-        for key in ("days", "activities", "months", "state"):
+        for key in ("days", "activities", "months", "state", "folded"):
             if not isinstance(raw.get(key), dict):
                 raw[key] = {}
         return raw
@@ -360,6 +375,8 @@ class Store:
         if not fields:
             return
         with self._locked():
+            if not self.writable():
+                return
             data = self._read()
             data["days"].setdefault(day, {}).update(fields)
             self._write(data)
@@ -375,12 +392,18 @@ class Store:
     # --- activities ---
 
     def has_activity(self, activity_id: int) -> bool:
+        """Stored, or already folded into a month's sums."""
         with self._locked():
-            return str(activity_id) in self._read()["activities"]
+            data = self._read()
+            return str(activity_id) in data["activities"] or str(activity_id) in data["folded"]
 
     def put_activity(self, record: dict) -> None:
         with self._locked():
+            if not self.writable():
+                return
             data = self._read()
+            if str(record["id"]) in data["folded"]:
+                return  # listed again (a second backfill): counted once already
             data["activities"][str(record["id"])] = record
             self._write(data)
 
@@ -399,6 +422,8 @@ class Store:
 
     def update_state(self, **changes: Any) -> None:
         with self._locked():
+            if not self.writable():
+                return
             data = self._read()
             for key, value in changes.items():
                 if value is None:
@@ -412,8 +437,12 @@ class Store:
             data = self._read()
         return {"days": len(data["days"]), "activities": len(data["activities"]), "months": len(data["months"])}
 
-    def wipe(self) -> None:
+    def wipe(self, also: Callable[[], None] | None = None) -> None:
+        """Delete everything. `also` runs under the same lock first (turning
+        off removes the key there, so no write can slip in between)."""
         with self._locked():
+            if also is not None:
+                also()
             self.path.unlink(missing_ok=True)
 
     # --- retention ---
@@ -424,6 +453,8 @@ class Store:
         same as one folded at once."""
         cutoff = (today - timedelta(days=KEEP_DAYS)).isoformat()
         with self._locked():
+            if not self.writable():
+                return
             data = self._read()
             old_days = [d for d in data["days"] if d < cutoff]
             old_runs = [k for k, a in data["activities"].items() if a.get("start", "")[:10] < cutoff]
@@ -441,6 +472,7 @@ class Store:
                         total[1] += 1
             for key in old_runs:
                 record = data["activities"].pop(key)
+                data["folded"][key] = record["start"][:7]
                 month = data["months"].setdefault(record["start"][:7], {"days": 0, "sums": {}, "workouts": {}})
                 kind = month["workouts"].setdefault(record.get("type", "unknown"), {"count": 0})
                 kind["count"] += 1
@@ -487,4 +519,10 @@ class Store:
         return out
 
 
-store = Store()
+def _key_set() -> bool:
+    from server import garmin
+
+    return garmin.key_path().exists()
+
+
+store = Store(guard=_key_set)

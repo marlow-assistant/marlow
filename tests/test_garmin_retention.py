@@ -135,3 +135,16 @@ def test_two_writers_on_one_file_lose_nothing(tmp_path) -> None:
     for t in threads:
         t.join()
     assert len(garmin_store.Store(path).days("2026-01-01", "2026-12-31")) == 80
+
+
+def test_a_folded_workout_listed_again_is_not_counted_twice(store) -> None:
+    """A second backfill lists the same old history: an activity already in
+    a month's sums is known, not new."""
+    record = run(1, date(2026, 8, 10), duration_s=1800.0, distance_m=6000.0)
+    store.put_activity(dict(record))
+    store.fold(TODAY)
+    assert store.has_activity(1)
+    store.put_activity(dict(record))
+    store.fold(TODAY)
+    (month,) = store.months("2026-08", "2026-08")
+    assert month["workouts"]["running"]["count"] == 1

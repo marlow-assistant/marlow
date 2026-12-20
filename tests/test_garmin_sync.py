@@ -194,7 +194,47 @@ def test_the_budget_caps_a_pass_and_the_next_one_carries_on(client, store) -> No
     assert sorted(hr_dates) == sorted(set(hr_dates))  # no day fetched twice
 
 
+# --- turning off mid-pass ---
+
+def test_turning_off_during_a_pass_leaves_nothing_behind(client, tmp_path, monkeypatch) -> None:
+    """The clients' delete can land while a pass is between calls: nothing the
+    pass fetched after it may be written back, and the pass stops calling."""
+    from server import garmin_tools
+
+    monkeypatch.setattr(garmin, "key_path", lambda: tmp_path / "garmin_key.json")
+    garmin.save_key("k")
+    guarded = garmin_store.Store(tmp_path / "garmin.json", guard=lambda: garmin.key_path().exists())
+    monkeypatch.setattr(garmin_tools, "_store", lambda: guarded)
+    plain = client.get_json
+
+    def get_json(path, params=None):
+        if path == "/sleep-service/sleep/dailySleep" and garmin.key_path().exists():
+            garmin_tools.turn_off()
+            client.turned_off_at = len(client.calls)
+        return plain(path, params)
+
+    client.get_json = get_json
+    garmin_sync.run_pass(client, guarded, NOW, ZONE)
+    assert not guarded.path.exists() and garmin.load_key() is None
+    assert len(client.calls) == client.turned_off_at + 1  # the call in flight, then nothing
+
+
 # --- backfill ---
+
+def test_a_backfill_cut_short_carries_on_from_where_it_stopped(client, store) -> None:
+    for i in range(250):
+        raw = copy.deepcopy(s.ACTIVITY_STRENGTH)
+        raw["activityId"] = 7000 + i
+        raw["startTimeLocal"] = f"2025-{4 + i // 28:02d}-{1 + i % 28:02d} 12:00:00"
+        client.activities.append(raw)
+    garmin_sync.run_pass(client, store, NOW, ZONE, activities_since="2025-03-30", budget=3)  # list, the recent run's file, list
+    client.calls.clear()
+    garmin_sync.run_pass(client, store, NOW + timedelta(hours=1), ZONE, budget=40)
+    first = next(p for path, p in client.calls if path.startswith("/activitylist"))
+    assert (first["startDate"], first["start"]) == ("2025-03-30", 200)
+    assert all(store.has_activity(7000 + i) for i in range(250))
+    assert "activities_resume" not in store.state()
+
 
 def test_backfill_pages_through_history_but_downloads_only_recent_runs(client, store) -> None:
     old = []

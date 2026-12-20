@@ -47,14 +47,22 @@ class _OverBudget(Exception):
     pass
 
 
+class _TurnedOff(Exception):
+    """The store stopped taking writes mid-pass: Garmin was turned off."""
+
+
 class _Counted:
     """The client, counting calls against the pass's budget."""
 
-    def __init__(self, client: Any, budget: int, pace: float, sleep: Callable[[float], None]) -> None:
+    def __init__(self, client: Any, budget: int, pace: float, sleep: Callable[[float], None],
+                 store: garmin_store.Store) -> None:
         self._client, self._left, self._pace, self._sleep = client, budget, pace, sleep
+        self._store = store
         self.used = 0
 
     def _spend(self) -> None:
+        if not self._store.writable():
+            raise _TurnedOff()
         if self._left <= 0:
             raise _OverBudget()
         if self.used and self._pace:
@@ -102,12 +110,14 @@ def _is_run(record: dict) -> bool:
     return "running" in record.get("type", "")
 
 
-def _activities(client: _Counted, store: garmin_store.Store, since: str, today: date) -> str | None:
-    """New activities since `since`, laps for recent runs. Returns the newest
-    start seen."""
-    newest = None
+def _activities(client: _Counted, store: garmin_store.Store, since: str, today: date, offset: int = 0) -> None:
+    """New activities since `since`, laps for recent runs, a page at a time.
+    A pass cut short by its budget leaves `activities_resume` in the state,
+    and the next pass carries on from that page. Garmin lists newest first,
+    so activities added meanwhile shift the pages down: an overlap, which
+    `has_activity` skips, never a gap."""
     keep_laps_from = (today - timedelta(days=garmin_store.KEEP_DAYS)).isoformat()
-    offset = 0
+    newest = store.state().get("newest_activity")
     while True:
         page = client.get_json("/activitylist-service/activities/search/activities",
                                {"start": offset, "limit": PAGE, "startDate": since, "endDate": today.isoformat()})
@@ -116,7 +126,9 @@ def _activities(client: _Counted, store: garmin_store.Store, since: str, today: 
             record = garmin_store.activity(raw)
             if record is None:
                 continue
-            newest = max(newest or record["start"], record["start"])
+            if newest is None or record["start"] > newest:
+                newest = record["start"]
+                store.update_state(newest_activity=newest)
             if store.has_activity(record["id"]):
                 continue
             if _is_run(record) and record["start"][:10] >= keep_laps_from:
@@ -126,8 +138,10 @@ def _activities(client: _Counted, store: garmin_store.Store, since: str, today: 
                     logger.warning("garmin: activity %s file unreadable: %s", record["id"], e)
             store.put_activity(record)
         if len(page) < PAGE:
-            return newest
+            store.update_state(activities_resume=None)
+            return
         offset += PAGE
+        store.update_state(activities_resume={"since": since, "offset": offset})
 
 
 def _sleep_for(client: _Counted, store: garmin_store.Store, day: str) -> None:
@@ -183,14 +197,18 @@ def run_pass(client: Any, store: garmin_store.Store, now: datetime, zone: tzinfo
     store's state, which the clients and the tools report."""
     today = now.astimezone(zone).date()
     state = store.state()
-    counted = _Counted(client, budget, pace, sleep)
+    counted = _Counted(client, budget, pace, sleep, store)
     store.update_state(last_check=now.isoformat())
     try:
         newest = state.get("newest_activity")
-        since = activities_since or (newest[:10] if newest else (today - timedelta(days=FIRST_SYNC_DAYS)).isoformat())
-        seen = _activities(counted, store, since, today)
-        if seen and (not newest or seen > newest):
-            store.update_state(newest_activity=seen)
+        resume = state.get("activities_resume")
+        if activities_since:
+            _activities(counted, store, activities_since, today)
+        elif isinstance(resume, dict) and isinstance(resume.get("since"), str) and isinstance(resume.get("offset"), int):
+            _activities(counted, store, resume["since"], today, resume["offset"])
+        else:
+            since = newest[:10] if newest else (today - timedelta(days=FIRST_SYNC_DAYS)).isoformat()
+            _activities(counted, store, since, today)
         _sleep_for(counted, store, today.isoformat())
         through = store.state().get("wellness_through")
         first = (date.fromisoformat(wellness_since) if wellness_since
@@ -199,6 +217,9 @@ def run_pass(client: Any, store: garmin_store.Store, now: datetime, zone: tzinfo
         yesterday = today - timedelta(days=1)
         if first <= yesterday:
             _wellness(counted, store, first, yesterday)
+    except _TurnedOff:
+        logger.info("garmin: turned off during a pass; nothing more fetched or kept")
+        return
     except _OverBudget:
         logger.info("garmin: pass stopped at its budget of %d calls; the next pass carries on", budget)
     except garmin.KeyRejected:

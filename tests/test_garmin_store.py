@@ -116,3 +116,13 @@ def test_junk_answers_give_nothing_rather_than_crashing() -> None:
         assert garmin_store.hrv(junk) == {}
         assert garmin_store.vo2max(junk) == {}
         assert garmin_store.heart_rate(junk) == {}
+
+
+def test_garmins_no_data_markers_are_not_stress_or_battery_readings() -> None:
+    """Garmin writes -1 or -2 for a day's stress when the watch saw too little;
+    stored, they would read as calm days and pull the monthly average down."""
+    raw = {"calendarDate": "2026-12-17", "totalSteps": 400, "averageStressLevel": -1, "maxStressLevel": -2,
+           "bodyBatteryHighestValue": -1, "bodyBatteryLowestValue": 5}
+    day = garmin_store.summaries(raw)["2026-12-17"]
+    assert "avg" not in day.get("stress", {}) and "max" not in day.get("stress", {})
+    assert day["body_battery"] == {"low": 5}

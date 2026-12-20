@@ -75,6 +75,13 @@ def test_shapes_opens_the_records_inside_a_wrapped_list() -> None:
     assert "totalSteps: int" in shape and "9000" not in shape
 
 
+def test_shapes_opens_the_groups_inside_a_daily_summary() -> None:
+    # The Personal API groups a day's fields (stress, bodyBattery, movement):
+    # the names inside those groups are what the store reads.
+    shape = garmin._shape({"data": [{"stress": {"avgStressLevel": 31}}]})
+    assert "avgStressLevel: int" in shape and "31" not in shape
+
+
 def test_backfill_runs_one_paced_pass_over_the_history(box, monkeypatch) -> None:
     garmin.save_key("k")
     seen = []

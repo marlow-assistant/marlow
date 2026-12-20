@@ -227,7 +227,7 @@ def _shape(value: Any, depth: int = 0) -> str:
     """Keys and types only, never values: safe to paste into a builder
     session when Garmin's answers need reading."""
     if isinstance(value, dict):
-        if depth >= 2:
+        if depth >= 3:
             return f"object({len(value)} keys)"
         inner = ", ".join(f"{k}: {_shape(v, depth + 1)}" for k, v in sorted(value.items()))
         return "{" + inner + "}"

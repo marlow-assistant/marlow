@@ -146,7 +146,7 @@ def activity(raw: Any) -> dict | None:
 
 def _clock(local_ms: Any) -> str | None:
     """Garmin's "...TimestampLocal" is the local wall clock written as if it
-    were UTC milliseconds. Dated: a bare "02:52" filed under the wake date
+    were UTC milliseconds. Dated: a bare small-hours bedtime filed under the wake date
     read as the wrong night in the first chat about it (2026-12-20)."""
     ms = _num(local_ms)
     if ms is None:
@@ -348,6 +348,9 @@ def vo2max(raw: Any) -> dict[str, float]:
 
 # --- the store ------------------------------------------------------------------
 
+# Activity fields read from the downloaded file rather than the list.
+FROM_FILE = ("laps", "recovery_h")
+
 KEEP_DAYS = 90
 
 # Day fields averaged into a month once the day is past KEEP_DAYS:
@@ -485,7 +488,8 @@ class Store:
             old = data["activities"].get(str(record["id"]))
             if old is None:
                 return
-            fresh = {**record, **({"laps": old["laps"]} if "laps" in old else {})}
+            # What came from the activity file, not the list, stays.
+            fresh = {**record, **{k: old[k] for k in FROM_FILE if k in old}}
             if fresh != old:
                 data["activities"][str(record["id"])] = fresh
                 self._write(data)

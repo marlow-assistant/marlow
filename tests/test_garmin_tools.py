@@ -126,11 +126,11 @@ def test_a_night_stored_with_bare_clock_times_comes_back_dated(store) -> None:
     """Nights stored before bed and wake carried a date: wake is on the date the
     night is filed under, bed the same day if earlier, else the day before."""
     store.put_day("2026-12-17", {"sleep": {"bed": "23:10", "wake": "07:00"}})
-    store.put_day("2026-12-16", {"sleep": {"bed": "02:52", "wake": "06:56"}})
+    store.put_day("2026-12-16", {"sleep": {"bed": "01:40", "wake": "05:50"}})
     store.put_day("2026-12-15", {"sleep": {"bed": "2026-12-14T22:00", "wake": "2026-12-15T06:00"}})
     days = {d["date"]: d["sleep"] for d in answer("garmin_days")["days"] if "sleep" in d}
     assert days["2026-12-17"] == {"bed": "2026-12-16T23:10", "wake": "2026-12-17T07:00"}
-    assert days["2026-12-16"] == {"bed": "2026-12-16T02:52", "wake": "2026-12-16T06:56"}
+    assert days["2026-12-16"] == {"bed": "2026-12-16T01:40", "wake": "2026-12-16T05:50"}
     assert days["2026-12-15"] == {"bed": "2026-12-14T22:00", "wake": "2026-12-15T06:00"}
 
 

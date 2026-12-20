@@ -59,7 +59,8 @@ TOOLS: list[dict] = [
         "distance, heart rate, cadence (steps per minute), average step length (m), pace (m/s), "
         "elevation, power and time in power zones, time in HR zones, training effect with Garmin's "
         "message, Garmin's training load, VO2 max, hill-adjusted pace (gap_speed_mps), fastest 1 km, "
-        "mile and 5 km within the workout, whether it set a record, and per-lap splits for runs. "
+        "mile and 5 km within the workout, whether it set a record, and for runs per-lap splits and "
+        "recovery_h, the watch's recovery time counted from when the run ended. "
         "Default: the last 14 days. " + _FRESHNESS,
         {
             "from": {"type": "string", "description": "first date, YYYY-MM-DD"},

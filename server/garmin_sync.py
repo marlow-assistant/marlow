@@ -140,7 +140,11 @@ def _activities(client: _Counted, store: garmin_store.Store, since: str, today: 
                 continue
             if _is_run(record) and record["start"][:10] >= keep_laps_from:
                 try:
-                    record["laps"] = garmin_fit.laps(client.download(record["id"]))
+                    blob = client.download(record["id"])
+                    record["laps"] = garmin_fit.laps(blob)
+                    recovery = garmin_fit.recovery_minutes(blob)
+                    if recovery is not None:
+                        record["recovery_h"] = round(recovery / 60, 1)
                 except garmin_fit.FitError as e:
                     logger.warning("garmin: activity %s file unreadable: %s", record["id"], e)
             store.put_activity(record)

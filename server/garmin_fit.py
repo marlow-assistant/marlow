@@ -177,3 +177,23 @@ def raw_fields(data: bytes, message: int) -> list[dict[int, int]]:
         values = {num: v for num, raw, base in fields if (v := _value(raw, base, big)) is not None}
         out.append(values)
     return out
+
+
+# Undocumented message 140 and its recovery-time field. Matched by hand on
+# Mike's account (2026-12-20) with `probe`: in the same message, field 4 held
+# the run's aerobic training effect x10 and field 7 its VO2 max in Garmin's
+# fixed point (/65536 x 3.5), both exactly as the activity list gave them;
+# field 9 held a plausible recovery time in minutes.
+PHYSIOLOGY = 140
+RECOVERY_FIELD = 9
+# Garmin's watch shows at most four days; anything past a week is not this.
+MAX_RECOVERY_MINUTES = 7 * 24 * 60
+
+
+def recovery_minutes(data: bytes) -> int | None:
+    """The watch's recovery time for the activity, in minutes, or None."""
+    for fields in raw_fields(data, PHYSIOLOGY):
+        value = fields.get(RECOVERY_FIELD)
+        if isinstance(value, int) and 0 < value <= MAX_RECOVERY_MINUTES:
+            return value
+    return None

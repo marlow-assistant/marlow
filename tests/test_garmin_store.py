@@ -63,7 +63,7 @@ def test_an_activity_without_an_id_or_start_is_dropped() -> None:
 
 def test_a_night_of_sleep_in_minutes_with_bed_and_wake_times() -> None:
     assert garmin_store.sleep(s.SLEEP) == {
-        # Dated, local: a bare "02:52" under the wake date read as the wrong
+        # Dated, local: a bare small-hours bedtime under the wake date read as the wrong
         # night in the first chat about it (2026-12-20).
         "bed": "2026-12-17T23:10", "wake": "2026-12-18T07:00", "asleep_min": 440,
         "deep_min": 80, "light_min": 240, "rem_min": 120, "awake_min": 30, "score": 71,

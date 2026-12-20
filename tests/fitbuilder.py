@@ -70,7 +70,8 @@ LAP_FIELDS = [
 ]
 
 
-def run_with_laps(laps: list[tuple], *, big_endian: bool = False, with_record: bool = True) -> bytes:
+def run_with_laps(laps: list[tuple], *, big_endian: bool = False, with_record: bool = True,
+                  recovery_min: int | None = None) -> bytes:
     """A run: file_id, some per-second records (one compressed, one carrying a
     developer field), then the laps. Each lap is a LAP_FIELDS tuple without
     message_index."""
@@ -86,4 +87,10 @@ def run_with_laps(laps: list[tuple], *, big_endian: bool = False, with_record: b
     b.define(0, 19, LAP_FIELDS)  # reuse local 0 for laps: redefinition must work
     for i, lap in enumerate(laps):
         b.data(0, i, *lap)
+    if recovery_min is not None:
+        # Undocumented message 140, as a real run file carries it (field
+        # numbers matched on Mike's account, 2026-12-20; values invented):
+        # 4 aerobic training effect x10, 7 VO2 max fixed-point, 9 recovery
+        # time in minutes.
+        b.define(4, 140, [(4, U8), (7, U32), (9, U16)]).data(4, 31, 840_000, recovery_min)
     return b.build()

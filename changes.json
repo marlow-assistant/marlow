@@ -286,7 +286,7 @@
       "date": "2026-12-20",
       "part": "server",
       "category": "access",
-      "text": "Marlow can now read your Garmin data: sleep, heart rate, HRV, steps, stress, Body Battery, breathing rate, VO2 max and your workouts, including pace, cadence, step length and Garmin's training load. Marlow compares each day with your own 28-day normal. It uses Garmin's own Personal API with a key you make in Garmin Connect; Marlow never has your Garmin password. Your Garmin cycle-tracking, weight and food data are never read."
+      "text": "Marlow can now read your Garmin data: sleep, heart rate, HRV, steps, stress, Body Battery, breathing rate, VO2 max and your workouts, including pace, cadence, step length, Garmin's training load and your watch's recovery time. Marlow compares each day with your own 28-day normal. It uses Garmin's own Personal API with a key you make in Garmin Connect; Marlow never has your Garmin password. Your Garmin cycle-tracking, weight and food data are never read."
     },
     {
       "id": 43,

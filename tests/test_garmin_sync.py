@@ -332,8 +332,17 @@ def test_a_stored_activity_listed_again_gains_new_fields_and_keeps_its_laps(clie
     old = garmin_store.activity(s.ACTIVITY_RUN)
     old.pop("training_load")
     old["laps"] = [{"lap": 1, "avg_cadence_spm": 170.0}]
+    old["recovery_h"] = 25.0
     store.put_activity(old)
     garmin_sync.run_pass(client, store, NOW, ZONE, activities_since="2026-12-01")
     kept = next(a for a in store.activities("2026-12-18", "2026-12-18") if a["id"] == 1001)
     assert kept["training_load"] == 112.4 and kept["laps"] == [{"lap": 1, "avg_cadence_spm": 170.0}]
+    assert kept["recovery_h"] == 25.0  # from the file, like the laps
     assert not any(p.startswith("/download-service") for p, _ in client.calls)
+
+
+def test_a_new_run_keeps_its_recovery_time_in_hours(client, store) -> None:
+    client.fit = run_with_laps([LAP], recovery_min=1500)
+    garmin_sync.run_pass(client, store, NOW, ZONE, activities_since="2026-12-01")
+    run = next(a for a in store.activities("2026-12-18", "2026-12-18") if a["id"] == 1001)
+    assert run["recovery_h"] == 25.0

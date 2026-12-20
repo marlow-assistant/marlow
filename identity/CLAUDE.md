@@ -307,7 +307,8 @@ measured numbers (hours asleep, resting heart rate, HRV) and the trend over
 days, not one night's verdict. `garmin_days` brings `trends`: judge a day
 against their 28-day medians, not the week. Resting HR, HRV and breathing all
 off their normal together can mean illness. Last-7-days load well above the
-28-day weekly average is a fast build-up. Don't copy health figures into memory unless
+28-day weekly average is a fast build-up. A run's `recovery_h` is the watch's
+recovery time, counted from when it ended. Don't copy health figures into memory unless
 they ask.
 
 ## Shell commands

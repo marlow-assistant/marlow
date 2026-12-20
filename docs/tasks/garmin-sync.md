@@ -403,7 +403,11 @@ baselines. Built from data already fetched, no new calls:
   (see "FIT stripping"). `probe` prints that message's fields by number
   beside the list's VO2 max, training effect and load for the same run, so
   the known ones can be matched and recovery time found among the rest.
-  Only a field number goes into the code.
+  Only a field number goes into the code. **Matched the same day:** field 4
+  held the aerobic training effect x10 and field 7 the VO2 max in Garmin's
+  fixed point (/65536 x 3.5), exactly as the list gave them; field 9 held a
+  plausible recovery time in minutes. Runs downloaded from then on keep
+  `recovery_h`; runs stored before keep none.
 - **Wear gaps:** the tool says a missing hour means no reading.
 
 ## Later (Mike asked to keep these, 2026-12-20)

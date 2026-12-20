@@ -104,3 +104,15 @@ def test_raw_fields_list_one_messages_numbered_values() -> None:
     b.define(2, 19, [(7, U32)]).data(2, 600_000)
     assert garmin_fit.raw_fields(b.build(), 140) == [{4: 1440, 7: 3_145_728, 11: 31}]
     assert garmin_fit.raw_fields(b.build(), 141) == []
+
+
+def test_recovery_time_is_message_140_field_9_in_minutes() -> None:
+    """Matched on Mike's account (2026-12-20): in the same message, field 4
+    held the run's aerobic training effect x10 and field 7 its VO2 max."""
+    assert garmin_fit.recovery_minutes(run_with_laps([LAP_1], recovery_min=1500)) == 1500
+
+
+def test_no_message_140_or_an_implausible_value_is_no_recovery_time() -> None:
+    assert garmin_fit.recovery_minutes(run_with_laps([LAP_1])) is None
+    assert garmin_fit.recovery_minutes(run_with_laps([LAP_1], recovery_min=0)) is None
+    assert garmin_fit.recovery_minutes(run_with_laps([LAP_1], recovery_min=20_000)) is None

@@ -175,6 +175,24 @@ def test_garmin_down_is_recorded_and_tried_again_next_hour(client, store) -> Non
     assert garmin_sync.due(NOW + timedelta(hours=1), ZONE, DAY, state)
 
 
+def test_a_refused_wellness_endpoint_is_skipped_and_the_rest_still_lands(client, store) -> None:
+    """A watch without HRV: Garmin may refuse that one endpoint for good, and
+    every pass would otherwise stop there before sleep and heart rate."""
+    plain = client.get_json
+
+    def get_json(path, params=None):
+        if path.startswith("/hrv-service"):
+            client._record(path, params)
+            raise garmin.Refused("Garmin refused hrv-service (403)")
+        return plain(path, params)
+
+    client.get_json = get_json
+    garmin_sync.run_pass(client, store, NOW, ZONE)
+    state = store.state()
+    assert "error" not in state and state["wellness_through"] == "2026-12-18"
+    assert "sleep" in store.days("2026-12-18", "2026-12-18")[0]
+
+
 def test_a_file_that_wont_parse_keeps_the_run_without_laps(client, store) -> None:
     client.fit = b"not a fit file"
     garmin_sync.run_pass(client, store, NOW, ZONE)
@@ -264,6 +282,15 @@ def test_backfill_pages_through_history_but_downloads_only_recent_runs(client, s
 def test_due_half_hourly_within_your_day(when, last_check, expected) -> None:
     state = {"last_check": last_check.isoformat()} if last_check else {}
     assert garmin_sync.due(when, ZONE, DAY, state) is expected
+
+
+def test_no_pass_while_a_backfill_runs_unless_its_mark_is_stale() -> None:
+    """The backfill and a pass would ask Garmin for the same pages at once."""
+    when = local(2026, 12, 19, 9, 0)
+    running = {"backfilling": (when - timedelta(minutes=10)).isoformat()}
+    assert not garmin_sync.due(when, ZONE, DAY, running)
+    stale = {"backfilling": (when - timedelta(days=1)).isoformat()}
+    assert garmin_sync.due(when, ZONE, DAY, stale)
 
 
 def test_a_day_that_ends_after_midnight_still_counts() -> None:

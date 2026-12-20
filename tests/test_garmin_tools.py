@@ -124,6 +124,13 @@ def test_status_says_while_a_backfill_is_running(store) -> None:
     assert garmin_tools.status()["backfill_started"] == "2026-12-20T06:50:00+00:00"
 
 
+def test_a_backfill_mark_older_than_any_backfill_is_not_running(store) -> None:
+    """A backfill killed outright (a reboot) can't clear its mark."""
+    store.update_state(backfilling="2026-12-18T06:50:00+00:00")
+    status = garmin_tools.status()
+    assert status["backfilling"] is False and status["backfill_started"] is None
+
+
 def test_a_night_stored_with_bare_clock_times_comes_back_dated(store) -> None:
     """Nights stored before bed and wake carried a date: wake is on the date the
     night is filed under, bed the same day if earlier, else the day before."""
@@ -154,7 +161,9 @@ def test_the_days_answer_carries_trends_as_of_its_last_day(store) -> None:
     store.put_day("2026-12-18", {"hrv": {"last_night_avg": 30, "baseline": {"low": 42, "high": 55}},
                                  "vo2max": 49.0})
     store.put_day("2026-11-17", {"vo2max": 48.0})
-    store.put_day("2026-09-19", {"vo2max": 47.0})
+    # 84 days back: day 90 itself is the edge of the detail, and the days
+    # before it are folded into months, so the reading nearest after it counts.
+    store.put_day("2026-09-25", {"vo2max": 47.0})
     for n, (day, load) in enumerate((("2026-12-15", 100.0), ("2026-12-01", 80.0), ("2026-11-25", 60.0),
                                      ("2026-11-01", 999.0))):
         store.put_activity({"id": 100 + n, "type": "running", "start": f"{day}T07:00:00", "training_load": load})
@@ -171,4 +180,21 @@ def test_the_days_answer_carries_trends_as_of_its_last_day(store) -> None:
 def test_trends_leave_out_what_there_is_too_little_of(store) -> None:
     trends = answer("garmin_days")["trends"]
     assert "median_28d" not in trends and "vo2max" not in trends
-    assert trends["training_load"] == {"last_7d": 0.0, "last_28d": 0.0, "weekly_avg_28d": 0.0}
+    # Workouts stored back only to 1 Dec: no 28-day average to compare with.
+    assert trends["training_load"] == {"last_7d": 0.0, "last_28d": 0.0}
+
+
+def test_a_first_week_of_workouts_is_no_build_up(store) -> None:
+    """A new user's first sync stores a week: a 28-day "average" of a quarter
+    of that week would read as a fourfold jump."""
+    store.wipe()
+    for n, day in enumerate(("2026-12-14", "2026-12-16", "2026-12-18")):
+        store.put_activity({"id": 200 + n, "type": "running", "start": f"{day}T07:00:00", "training_load": 100.0})
+    load = answer("garmin_days")["trends"]["training_load"]
+    assert load == {"last_7d": 300.0, "last_28d": 300.0}
+
+
+def test_a_folded_month_counts_as_history_for_the_average(store) -> None:
+    store.put_activity({"id": 300, "type": "running", "start": "2026-08-01T07:00:00", "training_load": 50.0})
+    store.fold(datetime(2026, 12, 19).date())
+    assert "weekly_avg_28d" in answer("garmin_days")["trends"]["training_load"]

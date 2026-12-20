@@ -17,7 +17,7 @@ import statistics
 from datetime import date, datetime, timedelta, timezone, tzinfo
 from typing import Any, Callable
 
-from server import garmin, garmin_store
+from server import garmin, garmin_store, garmin_sync
 
 DEFAULT_DAYS = 7
 DEFAULT_ACTIVITY_DAYS = 14
@@ -130,12 +130,15 @@ def _trends(store: garmin_store.Store, end: date) -> dict:
            if isinstance(d.get("vo2max"), (int, float))}
 
     def vo2_near(target: date) -> float | None:
-        # The newest reading in the fortnight up to `target`: VO2 max only
-        # has a date when Garmin updated it.
-        for back in range(14):
-            value = vo2.get((target - timedelta(days=back)).isoformat())
-            if value is not None:
-                return value
+        # The reading nearest `target` within a fortnight either side: VO2
+        # max only has a date when Garmin updated it, and 90 days back the
+        # days before `target` are already folded into months (review,
+        # 2026-12-20).
+        for offset in range(14):
+            for day in (target - timedelta(days=offset), target + timedelta(days=offset)):
+                value = vo2.get(day.isoformat())
+                if value is not None and day.isoformat() <= latest_day:
+                    return value
         return None
 
     latest_day = max((d for d in vo2 if d <= end.isoformat()), default=None)
@@ -153,7 +156,12 @@ def _trends(store: garmin_store.Store, end: date) -> dict:
         return round(sum(a["training_load"] for a in chosen if isinstance(a.get("training_load"), (int, float))), 1)
 
     last_28 = load(28)
-    out["training_load"] = {"last_7d": load(7), "last_28d": last_28, "weekly_avg_28d": round(last_28 / 4, 1)}
+    out["training_load"] = {"last_7d": load(7), "last_28d": last_28}
+    # Only once workouts are stored from 28 days back: a first week's sync
+    # divided by four reads as a fourfold build-up (review, 2026-12-20).
+    oldest = store.oldest_activity()
+    if oldest is not None and oldest <= (end - timedelta(days=27)).isoformat():
+        out["training_load"]["weekly_avg_28d"] = round(last_28 / 4, 1)
     return out
 
 
@@ -222,8 +230,8 @@ def status() -> dict:
         "error": state.get("error") if state.get("error") != "key_rejected" else None,
         "paused_until": state.get("paused_until"),
         # Set by `python -m server.garmin backfill` while it runs.
-        "backfilling": bool(state.get("backfilling")),
-        "backfill_started": state.get("backfilling") if isinstance(state.get("backfilling"), str) else None,
+        "backfilling": garmin_sync.backfilling(state, _now()) is not None,
+        "backfill_started": garmin_sync.backfilling(state, _now()),
         "stored": store.counts(),
     }
 

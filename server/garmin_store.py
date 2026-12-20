@@ -494,6 +494,15 @@ class Store:
                 data["activities"][str(record["id"])] = fresh
                 self._write(data)
 
+    def oldest_activity(self) -> str | None:
+        """The earliest date a stored or folded workout is from: how far back
+        the workout history reaches. A folded one counts from its month."""
+        with self._locked():
+            data = self._read()
+        dates = [a.get("start", "")[:10] for a in data["activities"].values() if a.get("start")]
+        dates += [f"{month}-01" for month in data["folded"].values() if isinstance(month, str)]
+        return min(dates, default=None)
+
     def activities(self, start: str, end: str) -> list[dict]:
         """Activities whose local start date is within [start, end]."""
         with self._locked():

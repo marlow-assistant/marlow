@@ -45,7 +45,7 @@ TOOLS: list[dict] = [
         "the last date asked for: 28-day medians of resting heart rate, HRV, sleep and breathing (the "
         "user's normal, to compare a day against), the VO2 max change over 30 and 90 days, and "
         "Garmin's training load summed over the last 7 and 28 days (7 days well above the 28-day "
-        "weekly average is a fast build-up). Default: the last 7 days. At most 92 days back in "
+        "weekly average is a fast build-up; no average until 28 days of workouts are stored). Default: the last 7 days. At most 92 days back in "
         "detail; older is in garmin_months. " + _FRESHNESS,
         {
             "from": {"type": "string", "description": "first date, YYYY-MM-DD"},

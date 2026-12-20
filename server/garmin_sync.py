@@ -47,6 +47,20 @@ BACKFILL_BUDGET = 400
 BACKFILL_PACE_SECONDS = 3.0
 
 
+# The longest a backfill can run: every pass's budget at its pace, plus an
+# hour. A mark older than this was left by one killed outright (a reboot),
+# which no handler can clear (review, 2026-12-20).
+BACKFILL_MAX_SECONDS = 10 * BACKFILL_BUDGET * BACKFILL_PACE_SECONDS + 3600
+
+
+def backfilling(state: dict, now: datetime) -> str | None:
+    """When the running backfill started, or None: none, or a stale mark."""
+    started = _parse(state.get("backfilling"))
+    if started is None or (now - started).total_seconds() > BACKFILL_MAX_SECONDS:
+        return None
+    return state["backfilling"]
+
+
 class _OverBudget(Exception):
     pass
 
@@ -106,6 +120,10 @@ def due(now: datetime, zone: tzinfo, day: tuple[str, str], state: dict) -> bool:
         return False
     if not _in_day(now.astimezone(zone), day):
         return False
+    # A backfill is asking Garmin already, at its own slow pace, and reads
+    # and writes the same resume marks.
+    if backfilling(state, now):
+        return False
     last = _parse(state.get("last_check"))
     return last is None or now - last >= timedelta(minutes=INTERVAL_MINUTES)
 
@@ -155,11 +173,21 @@ def _activities(client: _Counted, store: garmin_store.Store, since: str, today: 
         store.update_state(activities_resume={"since": since, "offset": offset})
 
 
+def _refusable(client: _Counted, path: str, params: dict | None = None) -> Any:
+    """A wellness call Garmin may refuse for good (a watch without HRV): no
+    data for it, and the rest of the pass carries on (review, 2026-12-20)."""
+    try:
+        return client.get_json(path, params)
+    except garmin.Refused as e:
+        logger.info("garmin: %s; carrying on without it", e)
+        return None
+
+
 def _sleep_for(client: _Counted, store: garmin_store.Store, day: str) -> None:
     existing = store.days(day, day)
     if existing and "sleep" in existing[0]:
         return
-    night = garmin_store.sleep(client.get_json("/sleep-service/sleep/dailySleep", {"date": day}))
+    night = garmin_store.sleep(_refusable(client, "/sleep-service/sleep/dailySleep", {"date": day}))
     if night:
         store.put_day(day, {"sleep": night})
 
@@ -170,13 +198,13 @@ def _wellness(client: _Counted, store: garmin_store.Store, first: date, last: da
     last = min(last, first + timedelta(days=MAX_RANGE_DAYS - 1))
     a, b = first.isoformat(), last.isoformat()
     for day, fields in garmin_store.summaries(
-            client.get_json("/usersummary-service/v2/dailysummaries", {"startDate": a, "endDate": b})).items():
+            _refusable(client, "/usersummary-service/v2/dailysummaries", {"startDate": a, "endDate": b})).items():
         if a <= day <= b:
             store.put_day(day, fields)
-    for day, fields in garmin_store.hrv(client.get_json(f"/hrv-service/hrv/daily/{a}/{b}")).items():
+    for day, fields in garmin_store.hrv(_refusable(client, f"/hrv-service/hrv/daily/{a}/{b}")).items():
         if a <= day <= b:
             store.put_day(day, {"hrv": fields})
-    for day, value in garmin_store.vo2max(client.get_json(f"/metrics-service/metrics/maxmet/daily/{a}/{b}")).items():
+    for day, value in garmin_store.vo2max(_refusable(client, f"/metrics-service/metrics/maxmet/daily/{a}/{b}")).items():
         if a <= day <= b:
             store.put_day(day, {"vo2max": value})
     day = first
@@ -185,7 +213,7 @@ def _wellness(client: _Counted, store: garmin_store.Store, first: date, last: da
         existing = store.days(iso, iso, bookkeeping=True)
         if not (existing and "_hr" in existing[0]):
             fields = garmin_store.heart_rate(
-                client.get_json("/wellness-service/wellness/dailyHeartRate", {"date": iso}))
+                _refusable(client, "/wellness-service/wellness/dailyHeartRate", {"date": iso}))
             # `_hr` marks the day as asked, data or not, so a pass cut short by
             # its budget never asks for the same day twice.
             store.put_day(iso, {**fields, "_hr": True})

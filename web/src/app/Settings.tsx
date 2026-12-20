@@ -512,6 +512,9 @@ function useGarmin(api: Api) {
     }
     const ctl = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const again = () => {
+      timer = setTimeout(() => load(false), GARMIN_BACKFILL_POLL_MS);
+    };
     const load = (first: boolean) =>
       api.garminStatus(ctl.signal).then(
         (status) => {
@@ -519,12 +522,15 @@ function useGarmin(api: Api) {
           setState(status ? { kind: "loaded", status } : { kind: "unavailable" });
           // While a backfill runs, look again, so the line moves and goes
           // when it's done (Mike, 2026-12-20: "it looks very static").
-          if (status?.backfilling) timer = setTimeout(() => load(false), GARMIN_BACKFILL_POLL_MS);
+          if (status?.backfilling) again();
         },
         () => {
+          if (ctl.signal.aborted) return;
           // Quietly: the pane says so; nothing on the main pane does. A
-          // failed re-check keeps what was shown.
-          if (!ctl.signal.aborted && first) setState({ kind: "failed" });
+          // failed re-check keeps what was shown and tries again, or the
+          // spinner would turn on a frozen line (review, 2026-12-20).
+          if (first) setState({ kind: "failed" });
+          else again();
         },
       );
     load(true);

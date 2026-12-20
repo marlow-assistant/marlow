@@ -50,6 +50,26 @@ function open(api: Partial<Api>) {
 const garminRow = () => screen.findByRole("button", { name: /^Garmin/ });
 
 describe("Settings › Garmin", () => {
+  it("keeps checking after one failed check during a backfill", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const running = { ...OK, backfilling: true, backfillStarted: new Date(Date.now() - 3 * 60_000).toISOString() };
+      const garminStatus = vi
+        .fn()
+        .mockResolvedValueOnce(running)
+        .mockRejectedValueOnce(new Error("offline"))
+        .mockResolvedValue(OK);
+      open({ garminStatus });
+      fireEvent.click(await garminRow());
+      await vi.advanceTimersByTimeAsync(15_000);
+      expect(screen.getByLabelText("Syncing")).toBeTruthy(); // kept what was shown
+      await vi.advanceTimersByTimeAsync(15_000);
+      await waitFor(() => expect(screen.queryByText(/Syncing older data/)).toBeNull());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("shows a spinner while a backfill runs and checks again until it ends", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {

@@ -214,6 +214,26 @@ final class APIClient {
         try await get("/v1/usage", auth: deviceToken)
     }
 
+    /// The Garmin sync's facts (docs/tasks/garmin-sync.md). Nil is a box that
+    /// predates it (404), which hides the Settings row rather than erroring.
+    func garminStatus(deviceToken: String) async throws -> GarminStatus? {
+        do {
+            return try await get("/v1/garmin", auth: deviceToken)
+        } catch APIError.server(let status, _) where status == 404 {
+            return nil
+        }
+    }
+
+    /// "Turn off and delete": the server deletes the stored data and the key,
+    /// then answers the status as it now is. Nil on a 404, as above.
+    func turnOffGarmin(deviceToken: String) async throws -> GarminStatus? {
+        do {
+            return try await delete("/v1/garmin", auth: deviceToken)
+        } catch APIError.server(let status, _) where status == 404 {
+            return nil
+        }
+    }
+
     /// Open ideas, in the store's order (docs/tasks/ideas-panel.md).
     func ideas(deviceToken: String) async throws -> [Idea] {
         let response: IdeasResponse = try await get("/v1/ideas", auth: deviceToken)
@@ -340,6 +360,13 @@ final class APIClient {
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         if let timeout { request.timeoutInterval = timeout }
+        applyAuth(deviceToken, to: &request)
+        return try await send(request)
+    }
+
+    private func delete<T: Decodable>(_ path: String, auth deviceToken: String?) async throws -> T {
+        var request = URLRequest(url: baseURL.appendingPathComponent(path))
+        request.httpMethod = "DELETE"
         applyAuth(deviceToken, to: &request)
         return try await send(request)
     }

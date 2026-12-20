@@ -293,7 +293,7 @@
       "date": "2026-12-20",
       "part": "server",
       "category": "unattended",
-      "text": "Once a Garmin key is added, Marlow checks Garmin about every half hour during your day, never overnight, and stops if Garmin asks it to slow down or the key stops working."
+      "text": "Once a Garmin key is added, Marlow checks Garmin about every half hour during your day, and once just before your morning briefing so it has last night's sleep. It never checks overnight, and stops if Garmin asks it to slow down or the key stops working."
     },
     {
       "id": 44,

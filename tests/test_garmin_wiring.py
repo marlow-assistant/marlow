@@ -133,3 +133,34 @@ def test_garmins_api_host_is_on_the_egress_allowlist() -> None:
     from server.boundaries import EGRESS_ALLOWLIST
 
     assert urlsplit(garmin.HOST).hostname in EGRESS_ALLOWLIST
+
+
+@pytest.mark.parametrize("job,checked", [("morning", True), ("week-ahead", True), ("ideas", False)])
+def test_a_briefing_checks_garmin_before_its_turn(monkeypatch, job, checked) -> None:
+    """So the morning brief has last night's sleep (Mike, 2026-12-20)."""
+    from fastapi.testclient import TestClient
+
+    from server import app as app_module
+
+    order: list[str] = []
+    monkeypatch.setattr(app_module.garmin_sync.garmin_watcher, "tick",
+                        lambda now=None, briefing=False: order.append(f"garmin briefing={briefing}") or True)
+    monkeypatch.setattr(app_module.work_queue, "enqueue", lambda prompt, **kw: order.append("turn") or "turn-1")
+    monkeypatch.setattr(app_module.work_queue, "conversation_session_id", lambda: "s")
+    with TestClient(app_module.internal_app) as client:
+        assert client.post("/internal/cron/message", json={"job": job, "text": "Hi."}).status_code == 202
+    assert order == (["garmin briefing=True", "turn"] if checked else ["turn"])
+
+
+def test_a_user_entry_named_morning_does_not_check_garmin(monkeypatch) -> None:
+    from fastapi.testclient import TestClient
+
+    from server import app as app_module
+
+    calls: list[str] = []
+    monkeypatch.setattr(app_module.garmin_sync.garmin_watcher, "tick",
+                        lambda now=None, briefing=False: calls.append("garmin") or True)
+    monkeypatch.setattr(app_module.work_queue, "enqueue", lambda prompt, **kw: "turn-1")
+    with TestClient(app_module.internal_app) as client:
+        client.post("/internal/cron/message", json={"entry": "morning", "text": "hi"})
+    assert calls == []

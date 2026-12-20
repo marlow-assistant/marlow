@@ -1671,6 +1671,9 @@ async def cron_notify(body: CronNotifyBody) -> dict[str, str]:
     return {"turn_id": turn_id}
 
 
+GARMIN_BEFORE_BRIEFING_SECONDS = 15.0
+
+
 @internal_app.post("/internal/cron/message", status_code=202)
 async def cron_message(body: CronMessageBody) -> dict[str, str]:
     """Called by cron/entrypoint.py. Socket trust: no device token, because
@@ -1690,6 +1693,20 @@ async def cron_message(body: CronMessageBody) -> dict[str, str]:
     # the session lookup and the enqueue. By job only; an entry's id is
     # model-chosen.
     briefing = await asyncio.to_thread(todo_reminders.job_block, body.job)
+    if body.job in todo_reminders.BRIEFING_JOBS:
+        # Garmin first, so the brief has the night's sleep: the day's first
+        # check can otherwise land just after it (Mike, 2026-12-20). Waited
+        # for only so long, inside the entrypoint's 30 s; a slow Garmin
+        # finishes in the background and the brief goes without it.
+        try:
+            await asyncio.wait_for(
+                asyncio.to_thread(garmin_sync.garmin_watcher.tick, briefing=True),
+                timeout=GARMIN_BEFORE_BRIEFING_SECONDS,
+            )
+        except asyncio.TimeoutError:
+            logger.info("cron job %r: Garmin still checking; the brief goes without it", body.job)
+        except Exception:
+            logger.exception("cron job %r: Garmin check before the brief failed", body.job)
     session_id = None
     resume = False
     if body.entry is not None:

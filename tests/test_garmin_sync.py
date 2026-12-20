@@ -373,3 +373,33 @@ def test_a_new_run_keeps_its_recovery_time_in_hours(client, store) -> None:
     garmin_sync.run_pass(client, store, NOW, ZONE, activities_since="2026-12-01")
     run = next(a for a in store.activities("2026-12-18", "2026-12-18") if a["id"] == 1001)
     assert run["recovery_h"] == 25.0
+
+
+# --- before a briefing (Mike, 2026-12-20: the 7:30 briefing ran 5 s before
+# the day's first check, without the night's sleep) ---
+
+def test_a_briefing_check_runs_before_the_day_starts(watcher, client) -> None:
+    garmin.save_key("k")
+    early = local(2026, 12, 19, 6, 0)
+    assert watcher.tick(early) is False  # the loop: outside "Your day"
+    assert watcher.tick(early, briefing=True) is True and client.calls
+
+
+def test_a_briefing_check_skips_a_recent_check_and_keeps_every_stop(watcher, client, store) -> None:
+    garmin.save_key("k")
+    store.update_state(key_id=garmin_sync.key_id("k"), last_check=(NOW - timedelta(minutes=10)).isoformat())
+    assert watcher.tick(NOW, briefing=True) is False
+    store.update_state(last_check=None, paused_until=(NOW + timedelta(hours=3)).isoformat())
+    assert watcher.tick(NOW, briefing=True) is False
+    store.update_state(paused_until=None, error="key_rejected")
+    assert watcher.tick(NOW, briefing=True) is False
+    assert client.calls == []
+
+
+def test_the_night_landing_is_logged_by_date_only(client, store, caplog) -> None:
+    import logging
+
+    caplog.set_level(logging.INFO, logger="server.garmin_sync")
+    client.sleep_by_date["2026-12-19"] = s.SLEEP
+    garmin_sync.run_pass(client, store, NOW, ZONE)
+    assert "garmin: night of 2026-12-19 stored" in caplog.text

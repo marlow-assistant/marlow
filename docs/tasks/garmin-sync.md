@@ -158,6 +158,14 @@ as the schedules (`server/schedules.py`).
   Nothing overnight. Hourly at first (Mike, 2026-12-19); half-hourly from
   2026-12-20 (Mike), after the first backfill made ~200 calls in 7 minutes
   with no 429. A quiet day at that rate is ~100–150 calls, spread out.
+- **And once before a briefing** (the morning and week-ahead jobs), if the
+  last check is over half an hour old, even before "Your day" starts: on
+  2026-12-20 the 7:30 brief ran five seconds before the day's first check
+  and went without the night's sleep. Every other stop holds (a dead key,
+  a 429 pause, a backfill running). The brief waits 15 s at most; a slow
+  Garmin finishes in the background. The log says `garmin: night of
+  <date> stored` when a night lands, by date only, so its arrival time is
+  on record.
 - **A quiet check is one call:** the activity list since the newest
   activity seen. A new activity adds one file download and lap parsing.
 - **Wellness once per day, once it has landed:**
@@ -328,7 +336,8 @@ reads.
 - **Sleep scores are low-trust (Mike, 2026-12-19):** they nearly always
   call the night bad. Keep the durations and stages, and keep the score
   for now, but Marlow leans on durations and trends, not the verdict.
-- **Sync:** every half hour within "Your day", nothing overnight.
+- **Sync:** every half hour within "Your day", nothing overnight, plus one
+  check just before a briefing.
 - **Morning brief:** not until real data has been seen arriving.
 - **Nudges:** no move reminders and no new scheduling machinery. This data
   is context for reviews and check-ins the user sets up.

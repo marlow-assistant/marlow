@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import threading
 import time
 from datetime import date, datetime, timedelta, timezone, tzinfo
 from typing import Any, Callable
@@ -112,13 +113,15 @@ def _in_day(now_local: datetime, day: tuple[str, str]) -> bool:
     return at >= start or at < end  # a day that ends after midnight
 
 
-def due(now: datetime, zone: tzinfo, day: tuple[str, str], state: dict) -> bool:
+def due(now: datetime, zone: tzinfo, day: tuple[str, str], state: dict, *, briefing: bool = False) -> bool:
+    """A pass is due. `briefing`: one asked for just before a briefing turn,
+    which may be before "Your day" starts; every other stop still holds."""
     if state.get("error") == "key_rejected":
         return False
     paused = _parse(state.get("paused_until"))
     if paused and now < paused:
         return False
-    if not _in_day(now.astimezone(zone), day):
+    if not briefing and not _in_day(now.astimezone(zone), day):
         return False
     # A backfill is asking Garmin already, at its own slow pace, and reads
     # and writes the same resume marks.
@@ -190,6 +193,9 @@ def _sleep_for(client: _Counted, store: garmin_store.Store, day: str) -> None:
     night = garmin_store.sleep(_refusable(client, "/sleep-service/sleep/dailySleep", {"date": day}))
     if night:
         store.put_day(day, {"sleep": night})
+        # The date only, never a value: when a night reaches the box, so
+        # "did it land before the morning brief?" can be read from the log.
+        logger.info("garmin: night of %s stored", day)
 
 
 def _wellness(client: _Counted, store: garmin_store.Store, first: date, last: date) -> None:
@@ -296,6 +302,9 @@ class GarminWatcher:
         self._task: asyncio.Task | None = None
         self._store = store or garmin_store.store
         self._client: tuple[str, garmin.Client] | None = None
+        # The loop and a briefing's check may ask at once: one pass at a time,
+        # and the second sees the first's last_check and skips.
+        self._pass_lock = threading.Lock()
 
     def start(self) -> None:
         if self._task is None:
@@ -310,8 +319,15 @@ class GarminWatcher:
                 pass
             self._task = None
 
-    def tick(self, now: datetime | None = None) -> bool:
-        """Run a pass if one is due. Returns whether one ran."""
+    def tick(self, now: datetime | None = None, briefing: bool = False) -> bool:
+        """Run a pass if one is due. Returns whether one ran. `briefing`: just
+        before a briefing turn, outside "Your day" too, so the morning brief
+        has the night's sleep (Mike, 2026-12-20: the 7:30 brief ran five
+        seconds before the day's first check)."""
+        with self._pass_lock:
+            return self._tick(now, briefing)
+
+    def _tick(self, now: datetime | None, briefing: bool) -> bool:
         from server.preferences import preferences_store
         from server.todos import user_zone
 
@@ -327,7 +343,7 @@ class GarminWatcher:
             state = self._store.state()
         now = now or datetime.now(timezone.utc)
         zone = user_zone(now)
-        if not due(now, zone, preferences_store.day(), state):
+        if not due(now, zone, preferences_store.day(), state, briefing=briefing):
             return False
         if self._client is None or self._client[0] != kid:
             self._client = (kid, garmin.Client(key))

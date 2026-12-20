@@ -1,8 +1,8 @@
 # Credential renewal from the apps
 
-**Status:** idea, not started (Mike, 2026-12-20). Nothing to build until
-Mike picks a direction. The Claude login stays in the CLI under design §7
-principle 2, which the terms back (re-read 2026-12-20).
+**Status:** specced, not started (Mike, 2026-12-20). The Claude login comes
+first: Mike decided the app may carry the login code to the CLI (design §7
+principle 2, revised the same day). It waits on one probe, below.
 
 ## Why
 
@@ -33,7 +33,7 @@ Each of these will fail eventually, and each failure today means Mike at
 a laptop. The second and third instances are the ones that hurt: the person
 whose login it is isn't the person with the shell.
 
-## The shape
+## The other secrets
 
 The agent already never sees these: they sit under `data_dir`, in
 `SECRET_PATHS`, and only the server process reads them. The harness, not
@@ -76,58 +76,94 @@ API, never to the sandbox.
 - Needs `/security-review` (it touches credentials and auth) and a
   `changes.json` entry (it changes what Marlow stores).
 
-## The Claude login: blocked by principle 2
+## The Claude login, in the app
 
-Design §7 principle 2: *"Sign-in only through Anthropic's own flow, in the
-CLI. No in-app login relay that carries the login code through Marlow."*
-That rules out the one renewal that hurts most.
+**Decided (Mike, 2026-12-20):** the app automates the cut and paste we do
+by hand today, and nothing more. The user still signs in on Anthropic's
+own page, in the system browser, and sees what they are signing in to.
+Marlow never sees their password, never pretends to be Anthropic, and
+runs the unmodified CLI's own `claude auth login`. What changes is who
+carries the link and the code: the app, instead of a text message to Mike.
 
-Mechanically it would be easy now: the CLI (2.1.323) has a plain
-`claude auth login` subcommand, so the server could run it, send the app
-Anthropic's URL to open in the system browser (Anthropic's own page, the
-user's own account), and feed the pasted code to its stdin. No TUI
-scraping, and the binary is unmodified. But the code would pass through
-Marlow, which is exactly what the principle forbids.
+The terms were re-read before the call. The Claude Code legal page says
+sign-in "must complete through Anthropic's own flow" and that developers
+"may not collect, store, or intermediate" Claude.ai credentials or session
+tokens. Mike's reading: the sign-in does complete in Anthropic's flow, by
+the account's owner, on their own box; Marlow relays a one-time code
+between the user and the CLI and stores nothing.
 
-**The terms do say it (re-read 2026-12-20).** The Claude Code legal page,
-"Authentication and credential use", says sign-in "must complete through
-Anthropic's own flow", and that developers "may not collect, store, or
-intermediate" Claude.ai credentials or session tokens. It also says third
-parties may not "offer Claude.ai login into their own applications". The
-same page allows an end user to sign in to the unmodified binary with their
-own subscription, hosted by a platform. Nothing addresses relaying the
-login code specifically.
+### The flow
 
-The relay above is user-driven: the user signs in on Anthropic's page and
-copies the code. But the code would cross Marlow's API and server code to
-reach the CLI, and a "Sign in to Claude" screen in the Marlow app looks
-like offering Claude.ai login in our own app. Read literally, that is
-intermediating. Texting the code to Mike is not, because none of our code
-touches it. So principle 2 stands. The page's advice for a specific use
-case is to contact Anthropic. That is the route if Mike wants this.
+1. The reauth banner (yellow or red, both clients) gets one button:
+   **Sign in again**.
+2. The app calls `POST /v1/claude-login`. The server starts
+   `claude auth login` as the instance user, reads Anthropic's URL from its
+   output, and returns it with a login id. One login at a time; a second
+   start kills the first.
+3. The app opens that URL in the system browser: Safari on iOS (not an
+   in-app web view, so the address bar shows Anthropic's domain), a new tab
+   on `web/`. The user signs in and Anthropic's page shows the code.
+4. Back in the app, a sheet with one field and **Done**. On iOS a paste
+   button (`UIPasteControl`, so no paste prompt) fills it from the
+   clipboard.
+5. The app sends `POST /v1/claude-login/<id>` with the code. The server
+   writes it to the CLI's stdin and waits for it to exit. Success is
+   `auth_monitor` reading a new `refreshTokenExpiresAt`, not the exit code.
+   The reply is ok, or the CLI's last line of output on failure.
+6. The banner clears on the next `/health` poll; a paused queue resumes as
+   it does after an SSH login today.
 
-**Within the principle:**
+That's the whole UI: a button, a browser trip, a paste. No Credentials
+screen is needed for this half.
 
-- **Operator push** (point 4 above).
-- **The user runs the CLI themselves, over SSH from their phone.** An SSH
-  app on their phone, and a key in the instance user's `authorized_keys`
-  restricted to `command="claude auth login"`, with no pty forwarding or
-  port forwarding. They open Anthropic's link, sign in, and paste the code
-  into the CLI. Mike isn't in the loop, and none of Marlow touches the
-  code. It needs no Marlow code, only a setup step per instance and a line
-  in the banner's wording. Unproven: whether `auth login` reads the code
-  cleanly without a full terminal, and how readable it is in a phone SSH
-  client. Try it on Taylor's instance before the next expiry.
-- `claude setup-token` doesn't help: a year-long token, but inference only,
-  so no claude.ai connectors (probed 2026-10-17). The authentication docs
-  also present it for the account owner's own CI and scripts.
+### Rules
 
-## Order, if built
+- **The code is never stored or logged**, never in the transcript, the
+  activity log or a crash report, and never reaches the agent. Body-capped
+  and device-token only, like the other write endpoints.
+- **The CLI runs through the module that already shells out to `claude`**
+  (`invoke.py`, or one helper beside it that shares its scrubbed env), so
+  there is still one place that starts the binary.
+- **Hold the queue while a login runs,** at most ten minutes, then kill the
+  CLI. A `-p` turn reading `.credentials.json` while the CLI rewrites it is
+  a race we don't need. At pre-warn time the queue is otherwise running, so
+  this matters there.
+- Only a device paired to that instance can start it. On Taylor's
+  instance that is Taylor's phone, which is the point: Mike is out of the
+  loop.
 
-1. Operator push for any instance's Claude pre-warn. Small, server only
-   plus a push type both clients already render.
-2. The slot list and Settings section, read-only, on both clients.
-3. In-app renewal for pasted secrets, with Garmin as the first consumer.
-4. Google copy-back in the app.
-5. The Claude login in the app, only with Anthropic's agreement. Meanwhile,
-   SSH with the restricted key, which can be done before any of the above.
+### The probe first
+
+The design assumes `claude auth login` prints the URL and reads the code
+when its stdin and stdout are pipes, not a terminal. Nobody has checked.
+Mike runs it in a clean shell on his box, with a scratch HOME so his real
+login is untouched (it costs one extra sign-in to his account):
+
+```bash
+d=$(mktemp -d); HOME=$d claude auth login 2>&1 | cat
+```
+
+Then, if the URL appears, sign in, and see whether pasting the code into
+that piped session is accepted and `$d/.claude/.credentials.json` appears.
+If it needs a terminal, the server gives it a pty (Python's `pty` module)
+instead of pipes: a few more lines, same flow. Check also that the
+resulting login lists the claude.ai connectors, as an SSH `claude` login
+does (`scripts/probe-connectors.sh`).
+
+### Not this
+
+- `claude setup-token`: a year-long token, but inference only, so no
+  claude.ai connectors (probed 2026-10-17).
+- An embedded web view for Anthropic's page: it hides the address bar, and
+  it is the part that would look like offering Claude.ai login in our app.
+
+## Order
+
+1. The probe.
+2. Claude login in the app: server, iOS and `web/` together, with a
+   `changes.json` entry and `/security-review`.
+3. Operator push for any instance's pre-warn, so Mike knows when a login
+   is due even if the user ignores the banner.
+4. The slot list and Credentials section in Settings, read-only.
+5. In-app renewal for pasted secrets, with Garmin as the first consumer.
+6. Google copy-back in the app.

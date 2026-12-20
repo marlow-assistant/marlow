@@ -25,8 +25,9 @@ and Marlow is running.
   Code legal page allows a platform hosting the unmodified CLI with each
   user signed in on their own subscription (design §7), with
   the operator under the Commercial Terms. Sign-in has to complete in
-  Anthropic's flow, so an in-app login relay that carries the code through
-  Marlow is ruled out. The app can at most hand the user Anthropic's link.
+  Anthropic's flow. For self-run boxes the app may carry the link and code
+  (`credential-renewal.md`, 2026-12-20); a hosted operator relaying strangers'
+  codes is a different case to re-check before reopening this.
 - **App Store distribution**, not Debug builds or TestFlight.
 
 Reopen when the friends alpha shows how many people want Marlow but can't run

@@ -237,9 +237,8 @@ What Pro costs instead:
   Aug 18, Sep 14 and Oct 12; each grant ran 28–30 days from the login, and
   using it didn't extend it. `auth_monitor` warns about two days ahead. Her
   login needs her credentials. Without code: Mike starts `claude` on the box,
-  sends her the link, she signs in on her phone and sends back the code. An
-  in-app re-login that relays the code through Marlow is ruled out: sign-in
-  stays in Anthropic's own flow (design §7, principle 2).
+  sends her the link, she signs in on her phone and sends back the code.
+  The in-app re-login that replaces this is `credential-renewal.md` (design §7 principle 2, revised 2026-12-20).
 
 **`claude setup-token` doesn't avoid the re-login (probed 2026-10-17, CLI
 2.1.301, as `marlow`).** It issues a token valid for a year, and

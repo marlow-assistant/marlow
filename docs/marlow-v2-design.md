@@ -466,8 +466,12 @@ repo is public:
    token to call the API itself. `auth_monitor.py` reads only the expiry
    timestamps from `.credentials.json`, and nothing from that file leaves
    the box.
-2. **Sign-in only through Anthropic's own flow, in the CLI.** No in-app
-   login relay that carries the login code through Marlow.
+2. **Sign-in only through Anthropic's own flow, in the CLI.** The user
+   signs in on Anthropic's page, in the system browser, to the CLI's own
+   `claude auth login`. The app may carry the link and the one-time code
+   between them, and nothing else: no password, no embedded login page,
+   nothing stored (Mike, 2026-12-20, revising "no in-app login relay";
+   `docs/tasks/credential-renewal.md`).
 3. **One subscription, one person.** Marlow never serves another person
    from your login. A second user gets their own instance on their own
    login.

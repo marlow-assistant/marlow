@@ -151,8 +151,9 @@ weeks old or its picks have moved, redo the review as that file describes.
   enthusiast-only.
 - **Terms** (2026-10-19): settled. Self-hosted use on each user's own
   subscription is the case the Claude Code legal page allows; the design
-  principles that keep it so (no in-app Claude login relay among them) are in
-  design §7. Also found: `--bare` becoming the `-p` default
+  principles that keep it so are in design §7. Principle 2 was revised
+  2026-12-20: the app may carry the Claude login link and code
+  (`credential-renewal.md`). Also found: `--bare` becoming the `-p` default
   (`bare-default-risk.md`). License: Apache-2.0 (2026-10-24).
 - **`marlow-faces.md`** (2026-10-16): shipped on both clients. Eleven faces,
   iOS icon follows; face and Thinking level sync through `/v1/preferences`.

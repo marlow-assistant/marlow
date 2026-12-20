@@ -925,6 +925,10 @@ EGRESS_ALLOWLIST: tuple[str, ...] = (
     # OSRM's public router, for route_forecast's `depart` mode
     # (docs/tasks/route-planning.md): road times and geometry, no key.
     "router.project-osrm.org",
+    # Garmin's Personal API, for server/garmin_sync.py
+    # (docs/tasks/garmin-sync.md). The server's own traffic, not the agent's:
+    # the sync runs in the server process, which these rules cover too.
+    "personal.connectapi.garmin.com",
     # Google APIs (Gmail/Calendar)
     "www.googleapis.com",
     "oauth2.googleapis.com",

@@ -123,3 +123,13 @@ def test_the_server_starts_and_stops_the_sync_loop(monkeypatch) -> None:
     with TestClient(public_app):
         pass
     assert started == ["start", "stop"]
+
+
+def test_garmins_api_host_is_on_the_egress_allowlist() -> None:
+    """The sync runs in the server process, as the instance's user, which the
+    egress rules cover once enforcement lands (deploy/egress.nft)."""
+    from urllib.parse import urlsplit
+
+    from server.boundaries import EGRESS_ALLOWLIST
+
+    assert urlsplit(garmin.HOST).hostname in EGRESS_ALLOWLIST

@@ -601,6 +601,8 @@ export interface GarminStatus {
   pausedUntil: string | null;
   /** `python -m server.garmin backfill` is running on the box. */
   backfilling: boolean;
+  /** When it started, ISO with an offset; null when not running. */
+  backfillStarted: string | null;
   stored: { days: number; activities: number; months: number };
 }
 
@@ -617,6 +619,7 @@ export function decodeGarminStatus(raw: unknown): GarminStatus {
     error: error === "rate_limited" || error === "unavailable" ? error : null,
     pausedUntil: optStr(o?.paused_until),
     backfilling: o?.backfilling === true,
+    backfillStarted: o?.backfilling === true ? optStr(o?.backfill_started) : null,
     stored: {
       days: lenientInt(stored?.days) ?? 0,
       activities: lenientInt(stored?.activities) ?? 0,

@@ -33,6 +33,8 @@ enum GarminFormat {
         let rows: [Row]
         /// Whether there is anything to turn off: a key, or stored data.
         let canTurnOff: Bool
+        /// A backfill is running: the pane shows a spinner and checks again.
+        var busy: Bool = false
     }
 
     static func summary(_ status: GarminStatus, now: Date = Date(), calendar: Calendar = .current) -> Summary {
@@ -48,7 +50,8 @@ enum GarminFormat {
             headline: headline(status.key),
             detail: detail(status, now: now, calendar: calendar),
             rows: rows,
-            canTurnOff: status.key == .ok || status.key == .rejected || !status.stored.isEmpty
+            canTurnOff: status.key == .ok || status.key == .rejected || !status.stored.isEmpty,
+            busy: status.backfilling && status.key == .ok && status.error == nil
         )
     }
 
@@ -83,7 +86,13 @@ enum GarminFormat {
             case .unavailable:
                 return "Couldn't reach Garmin at the last check. Marlow tries again within half an hour."
             case nil:
-                return status.backfilling ? "Syncing older data…" : nil
+                guard status.backfilling else { return nil }
+                // How long it has run, not how long is left: the number of
+                // activity pages isn't known until the last one (Mike asked,
+                // 2026-12-20).
+                guard let started = status.backfillStarted else { return "Syncing older data…" }
+                let ago = relative(started, now: now, calendar: calendar)
+                return "Syncing older data, started " + (ago == "Just now" ? "just now" : ago)
             }
         }
     }

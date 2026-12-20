@@ -28,6 +28,8 @@ export const GARMIN_TURN_OFF_FAILED = "Couldn't turn off Garmin. Try again.";
 export interface GarminView {
   headline: string;
   detail: string | null;
+  /** A backfill is running: the pane shows a spinner and checks again. */
+  busy: boolean;
   rows: { label: string; value: string }[];
 }
 
@@ -68,11 +70,14 @@ export function garminView(s: GarminStatus, clock: GarminClock): GarminView {
       } else if (s.error === "unavailable") {
         detail = UNAVAILABLE_DETAIL;
       } else if (s.backfilling) {
-        detail = BACKFILLING_DETAIL;
+        // How long it has run, not how long is left: the number of activity
+        // pages isn't known until the last one (Mike asked, 2026-12-20).
+        const ago = s.backfillStarted === null ? null : agoLabel(s.backfillStarted, clock.now);
+        detail = ago === null ? BACKFILLING_DETAIL : `Syncing older data, started ${ago}`;
       }
       break;
   }
-  return { headline, detail, rows };
+  return { headline, detail, rows, busy: s.backfilling && s.key === "ok" && s.error === null };
 }
 
 /** Offered while a key is set (even a dead one) or anything is stored: the

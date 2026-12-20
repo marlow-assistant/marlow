@@ -27,11 +27,13 @@ private func status(
     error: GarminStatus.SyncError? = nil,
     pausedUntil: Date? = nil,
     backfilling: Bool = false,
+    backfillStarted: Date? = nil,
     stored: GarminStatus.Stored = GarminStatus.Stored(days: 12, activities: 5, months: 0)
 ) -> GarminStatus {
     GarminStatus(
         key: key, lastCheck: lastCheck, lastOk: lastOk, newestActivity: newestActivity,
-        error: error, pausedUntil: pausedUntil, backfilling: backfilling, stored: stored
+        error: error, pausedUntil: pausedUntil, backfilling: backfilling,
+        backfillStarted: backfillStarted, stored: stored
     )
 }
 
@@ -62,6 +64,8 @@ struct GarminStatusDecodingTests {
         #expect(try decode(#"{"key": "ok", "backfilling": true}"#).backfilling)
         #expect(!(try decode(#"{"key": "ok", "backfilling": "yes"}"#).backfilling))
         #expect(!(try decode(#"{"key": "ok"}"#).backfilling))
+        let started = try decode(#"{"key": "ok", "backfilling": true, "backfill_started": "2026-12-19T17:00:00+00:00"}"#)
+        #expect(started.backfillStarted == Date(timeIntervalSince1970: 1_797_699_600))
     }
 
     @Test func nullsAreNil() throws {
@@ -206,11 +210,21 @@ struct GarminFormatTests {
 
     @Test func aBackfillSaysItIsSyncingOlderData() {
         #expect(summary(status(backfilling: true)).detail == "Syncing older data…")
+        #expect(summary(status(backfilling: true)).busy)
+        #expect(!summary(status()).busy)
+    }
+
+    @Test func aBackfillSaysHowLongItHasRun() {
+        let s = summary(status(backfilling: true, backfillStarted: now.addingTimeInterval(-180)))
+        #expect(s.detail == "Syncing older data, started 3 min ago")
+        let fresh = summary(status(backfilling: true, backfillStarted: now.addingTimeInterval(-10)))
+        #expect(fresh.detail == "Syncing older data, started just now")
     }
 
     @Test func aRateLimitPauseOutranksABackfill() {
         let s = summary(status(error: .rateLimited, backfilling: true))
         #expect(s.detail?.hasPrefix("Garmin asked Marlow to slow down.") == true)
+        #expect(!s.busy)
     }
 
     @Test func theRetentionNoteSaysWhatHappensAfter90Days() {
@@ -321,7 +335,14 @@ struct GarminModelTests {
         var status: Result<GarminStatus?, Error> = .success(nil)
         var turnOff: Result<GarminStatus?, Error> = .success(nil)
         var turnOffCalls = 0
-        func garminStatus(deviceToken: String) async throws -> GarminStatus? { try status.get() }
+        /// Answered in turn before `status`, for following a backfill.
+        var sequence: [GarminStatus] = []
+        var statusCalls = 0
+        func garminStatus(deviceToken: String) async throws -> GarminStatus? {
+            statusCalls += 1
+            if !sequence.isEmpty { return sequence.removeFirst() }
+            return try status.get()
+        }
         func turnOffGarmin(deviceToken: String) async throws -> GarminStatus? {
             turnOffCalls += 1
             return try turnOff.get()
@@ -329,6 +350,16 @@ struct GarminModelTests {
     }
 
     private struct Boom: Error {}
+
+    @Test func followingABackfillChecksAgainUntilItEnds() async {
+        let api = FakeAPI()
+        api.sequence = [status(backfilling: true), status(backfilling: true), status()]
+        let model = GarminModel()
+        await model.refresh(api: api, deviceToken: "t")
+        await model.follow(api: api, deviceToken: "t", every: .milliseconds(1))
+        #expect(api.statusCalls == 3)
+        #expect(model.status?.backfilling == false)
+    }
 
     @Test func theRowIsHiddenUntilTheBoxAnswers() async {
         let model = GarminModel()

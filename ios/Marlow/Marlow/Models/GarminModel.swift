@@ -43,6 +43,15 @@ final class GarminModel: ObservableObject {
         hasAnswered = true
     }
 
+    /// While a backfill runs, check again every `every`, so the pane's line
+    /// moves and goes when it ends.
+    func follow(api: GarminAPI, deviceToken: String, every: Duration = .seconds(15)) async {
+        while status?.backfilling == true, !Task.isCancelled {
+            do { try await Task.sleep(for: every) } catch { return }
+            await refresh(api: api, deviceToken: deviceToken)
+        }
+    }
+
     func turnOff(api: GarminAPI, deviceToken: String) async {
         guard !isTurningOff else { return }
         isTurningOff = true

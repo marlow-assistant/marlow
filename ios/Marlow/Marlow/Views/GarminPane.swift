@@ -15,7 +15,10 @@ struct GarminPane: View {
                 Section {
                     Text(summary.headline).font(.headline)
                     if let detail = summary.detail {
-                        Text(detail).font(.subheadline).foregroundStyle(.secondary)
+                        HStack(spacing: 8) {
+                            if summary.busy { ProgressView().accessibilityLabel("Syncing") }
+                            Text(detail).font(.subheadline).foregroundStyle(.secondary)
+                        }
                     }
                 }
                 if !summary.rows.isEmpty {
@@ -50,6 +53,9 @@ struct GarminPane: View {
         .task {
             guard let deviceToken else { return }
             await model.refresh(api: APIClient(), deviceToken: deviceToken)
+            // While a backfill runs, look again so the line moves and goes
+            // when it's done (Mike, 2026-12-20: "it looks very static").
+            await model.follow(api: APIClient(), deviceToken: deviceToken)
         }
         .confirmationDialog(
             GarminFormat.confirmTitle,

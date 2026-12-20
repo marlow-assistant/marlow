@@ -498,6 +498,8 @@ const garminClock = () => ({ now: Date.now(), timeZone: Intl.DateTimeFormat().re
 
 /** The Garmin status, loaded when Settings opens. Lives above the panes
  * because the main pane's row names the state and the pane below shows it. */
+const GARMIN_BACKFILL_POLL_MS = 15_000;
+
 function useGarmin(api: Api) {
   const [state, setState] = useState<GarminState>({ kind: "loading" });
   const [turnOffFailed, setTurnOffFailed] = useState(false);
@@ -509,16 +511,27 @@ function useGarmin(api: Api) {
       return;
     }
     const ctl = new AbortController();
-    api.garminStatus(ctl.signal).then(
-      (status) => {
-        if (!ctl.signal.aborted) setState(status ? { kind: "loaded", status } : { kind: "unavailable" });
-      },
-      () => {
-        // Quietly: the pane says so; nothing on the main pane does.
-        if (!ctl.signal.aborted) setState({ kind: "failed" });
-      },
-    );
-    return () => ctl.abort();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = (first: boolean) =>
+      api.garminStatus(ctl.signal).then(
+        (status) => {
+          if (ctl.signal.aborted) return;
+          setState(status ? { kind: "loaded", status } : { kind: "unavailable" });
+          // While a backfill runs, look again, so the line moves and goes
+          // when it's done (Mike, 2026-12-20: "it looks very static").
+          if (status?.backfilling) timer = setTimeout(() => load(false), GARMIN_BACKFILL_POLL_MS);
+        },
+        () => {
+          // Quietly: the pane says so; nothing on the main pane does. A
+          // failed re-check keeps what was shown.
+          if (!ctl.signal.aborted && first) setState({ kind: "failed" });
+        },
+      );
+    load(true);
+    return () => {
+      ctl.abort();
+      clearTimeout(timer);
+    };
   }, [api]);
 
   const turnOff = () => {
@@ -546,7 +559,11 @@ function GarminPane({ garmin, onTurnOff }: { garmin: ReturnType<typeof useGarmin
     <>
       <section className="settings-section" aria-label="Garmin status">
         <h3 className="view-day">{view.headline}</h3>
-        {view.detail && <p className="settings-footer">{view.detail}</p>}
+        {view.detail && (
+          <p className="settings-footer">
+            {view.busy && <span className="spinner" aria-label="Syncing" />} {view.detail}
+          </p>
+        )}
         <dl className="settings-group">
           {view.rows.map((r) => (
             <Row key={r.label} label={r.label} value={r.value} />

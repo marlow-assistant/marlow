@@ -223,6 +223,7 @@ def status() -> dict:
         "paused_until": state.get("paused_until"),
         # Set by `python -m server.garmin backfill` while it runs.
         "backfilling": bool(state.get("backfilling")),
+        "backfill_started": state.get("backfilling") if isinstance(state.get("backfilling"), str) else None,
         "stored": store.counts(),
     }
 

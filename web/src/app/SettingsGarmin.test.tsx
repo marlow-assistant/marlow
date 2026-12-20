@@ -17,6 +17,7 @@ const OK: GarminStatus = {
   error: null,
   pausedUntil: null,
   backfilling: false,
+  backfillStarted: null,
   stored: { days: 12, activities: 5, months: 0 },
 };
 const OFF: GarminStatus = { ...OK, key: "missing", lastCheck: null, lastOk: null, newestActivity: null, stored: NONE };
@@ -49,6 +50,26 @@ function open(api: Partial<Api>) {
 const garminRow = () => screen.findByRole("button", { name: /^Garmin/ });
 
 describe("Settings › Garmin", () => {
+  it("shows a spinner while a backfill runs and checks again until it ends", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const running = { ...OK, backfilling: true, backfillStarted: new Date(Date.now() - 3 * 60_000).toISOString() };
+      const garminStatus = vi.fn().mockResolvedValueOnce(running).mockResolvedValue(OK);
+      open({ garminStatus });
+      fireEvent.click(await garminRow());
+      expect(screen.getByText("Syncing older data, started 3 min ago")).toBeTruthy();
+      expect(screen.getByLabelText("Syncing")).toBeTruthy();
+      await vi.advanceTimersByTimeAsync(15_000);
+      await waitFor(() => expect(screen.queryByText(/Syncing older data/)).toBeNull());
+      expect(screen.queryByLabelText("Syncing")).toBeNull();
+      const calls = garminStatus.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(garminStatus.mock.calls.length).toBe(calls); // no polling once it's done
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("has no row on a box that doesn't know Garmin (404)", async () => {
     const garminStatus = vi.fn(async () => null);
     open({ garminStatus });

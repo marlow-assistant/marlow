@@ -153,6 +153,14 @@ and all wording stays in the app and the model.
 - **Freshness is part of every answer.** Each tool result carries when the
   box last heard from the phone, so a "did you run yet?" check-in at 6pm can
   say "nothing since the 2pm sync" rather than "you haven't run".
+- **A missing run is a question, not a verdict (Mike, 2026-12-19).** The
+  shape he wants for that check-in: it doesn't look like you've done today's
+  run (the one agreed from the weather and your schedule); if you have,
+  sync Garmin and open Marlow on your phone so I can see it; if you haven't,
+  what's stopping you? Go now. Marlow owns the uncertainty, tells the user
+  how to fix a stale sync, and still coaches. That wording is the model's,
+  steered by the identity and the check-in's own instructions; the tool
+  only supplies the facts (newest workout, last sync time).
 
 ### Both clients
 

@@ -19,6 +19,8 @@ as "no fields recognised" in the sync log, not as wrong numbers.
 """
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import json
 import os
 import re
@@ -312,6 +314,21 @@ class Store:
     def path(self) -> Path:
         return self._path or settings.data_dir / "garmin.json"
 
+    @contextlib.contextmanager
+    def _locked(self):
+        """The thread lock, then an flock on a sidecar file: the server's
+        sync loop and `python -m server.garmin backfill` are two processes
+        writing one store."""
+        with self._lock:
+            lock_path = self.path.with_name(self.path.name + ".lock")
+            lock_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX)
+                yield
+            finally:
+                os.close(fd)
+
     def _read(self) -> dict:
         try:
             raw = json.loads(self.path.read_text())
@@ -342,7 +359,7 @@ class Store:
     def put_day(self, day: str, fields: dict) -> None:
         if not fields:
             return
-        with self._lock:
+        with self._locked():
             data = self._read()
             data["days"].setdefault(day, {}).update(fields)
             self._write(data)
@@ -350,7 +367,7 @@ class Store:
     def days(self, start: str, end: str, *, bookkeeping: bool = False) -> list[dict]:
         """Days within [start, end]. The sync's own marks (keys starting "_")
         only when asked for."""
-        with self._lock:
+        with self._locked():
             days = self._read()["days"]
         return [{"date": d, **{k: v for k, v in days[d].items() if bookkeeping or not k.startswith("_")}}
                 for d in sorted(days) if start <= d <= end]
@@ -358,18 +375,18 @@ class Store:
     # --- activities ---
 
     def has_activity(self, activity_id: int) -> bool:
-        with self._lock:
+        with self._locked():
             return str(activity_id) in self._read()["activities"]
 
     def put_activity(self, record: dict) -> None:
-        with self._lock:
+        with self._locked():
             data = self._read()
             data["activities"][str(record["id"])] = record
             self._write(data)
 
     def activities(self, start: str, end: str) -> list[dict]:
         """Activities whose local start date is within [start, end]."""
-        with self._lock:
+        with self._locked():
             records = list(self._read()["activities"].values())
         chosen = [a for a in records if start <= a.get("start", "")[:10] <= end]
         return sorted(chosen, key=lambda a: a.get("start", ""))
@@ -377,11 +394,11 @@ class Store:
     # --- state ---
 
     def state(self) -> dict:
-        with self._lock:
+        with self._locked():
             return dict(self._read()["state"])
 
     def update_state(self, **changes: Any) -> None:
-        with self._lock:
+        with self._locked():
             data = self._read()
             for key, value in changes.items():
                 if value is None:
@@ -391,12 +408,12 @@ class Store:
             self._write(data)
 
     def counts(self) -> dict:
-        with self._lock:
+        with self._locked():
             data = self._read()
         return {"days": len(data["days"]), "activities": len(data["activities"]), "months": len(data["months"])}
 
     def wipe(self) -> None:
-        with self._lock:
+        with self._locked():
             self.path.unlink(missing_ok=True)
 
     # --- retention ---
@@ -406,7 +423,7 @@ class Store:
         not averages, are stored, so a month folded a day at a time ends up the
         same as one folded at once."""
         cutoff = (today - timedelta(days=KEEP_DAYS)).isoformat()
-        with self._lock:
+        with self._locked():
             data = self._read()
             old_days = [d for d in data["days"] if d < cutoff]
             old_runs = [k for k, a in data["activities"].items() if a.get("start", "")[:10] < cutoff]
@@ -445,7 +462,7 @@ class Store:
 
     def months(self, start: str, end: str) -> list[dict]:
         """Monthly summaries for months "YYYY-MM" within [start, end]."""
-        with self._lock:
+        with self._locked():
             months = self._read()["months"]
         out = []
         for key in sorted(months):

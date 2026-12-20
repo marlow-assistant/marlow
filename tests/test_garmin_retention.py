@@ -115,3 +115,23 @@ def test_folding_a_month_in_pieces_equals_folding_it_at_once(tmp_path) -> None:
         pieces.fold(today)
     assert pieces.months("2026-08", "2026-08") == whole.months("2026-08", "2026-08")
     assert whole.months("2026-08", "2026-08")[0]["avg"] == {"steps": 3000, "resting_hr": 51}
+
+
+def test_two_writers_on_one_file_lose_nothing(tmp_path) -> None:
+    """The server's sync loop and a `backfill` run from the shell are two
+    processes on one store: the lock must be on the file, not only in memory."""
+    import threading
+
+    path = tmp_path / "garmin.json"
+    writers = [garmin_store.Store(path), garmin_store.Store(path)]
+
+    def write(store: garmin_store.Store, offset: int) -> None:
+        for i in range(40):
+            store.put_day(f"2026-{1 + (i + offset) // 28:02d}-{1 + (i + offset) % 28:02d}", {"steps": i})
+
+    threads = [threading.Thread(target=write, args=(w, n * 40)) for n, w in enumerate(writers)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(garmin_store.Store(path).days("2026-01-01", "2026-12-31")) == 80

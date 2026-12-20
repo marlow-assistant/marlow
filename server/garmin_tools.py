@@ -13,6 +13,7 @@ run is a question, not a verdict (Mike, 2026-12-19).
 from __future__ import annotations
 
 import json
+import statistics
 from datetime import date, datetime, timedelta, timezone, tzinfo
 from typing import Any, Callable
 
@@ -95,13 +96,74 @@ def _dated(day: str, sleep: dict) -> dict:
     return {**sleep, "bed": f"{bed_day}T{bed}", "wake": f"{day}T{wake}"}
 
 
+# A median needs at least this many days in its 28 to mean anything.
+MIN_BASELINE_DAYS = 7
+
+
+def _median(values: list[float]) -> float | None:
+    return statistics.median(values) if len(values) >= MIN_BASELINE_DAYS else None
+
+
+def _trends(store: garmin_store.Store, end: date) -> dict:
+    """As of `end`: 28-day medians, Garmin's own HRV range, the VO2 max trend
+    and Garmin's training load summed over 7 and 28 days. Worked out here
+    from what is stored, so Marlow compares against the person's normal
+    rather than eyeballing a week (Mike, 2026-12-20)."""
+    out: dict = {"as_of": end.isoformat()}
+    window = store.days((end - timedelta(days=27)).isoformat(), end.isoformat())
+    medians: dict = {}
+    for key, path, digits in (("resting_hr", ("resting_hr",), 0), ("hrv", ("hrv", "last_night_avg"), 0),
+                              ("sleep_min", ("sleep", "asleep_min"), 0),
+                              ("breathing", ("sleep", "breathing", "avg"), 1)):
+        values = [v for v in (garmin_store._dig(d, path) for d in window) if v is not None]
+        median = _median(values)
+        if median is not None:
+            medians[key] = round(median, 1) if digits else int(round(median))
+    if medians:
+        out["median_28d"] = medians
+    for d in reversed(window):
+        hrv = d.get("hrv")
+        if isinstance(hrv, dict) and isinstance(hrv.get("baseline"), dict):
+            out["hrv_garmin_range"] = hrv["baseline"]
+            break
+    vo2 = {d["date"]: d["vo2max"] for d in store.days((end - timedelta(days=104)).isoformat(), end.isoformat())
+           if isinstance(d.get("vo2max"), (int, float))}
+
+    def vo2_near(target: date) -> float | None:
+        # The newest reading in the fortnight up to `target`: VO2 max only
+        # has a date when Garmin updated it.
+        for back in range(14):
+            value = vo2.get((target - timedelta(days=back)).isoformat())
+            if value is not None:
+                return value
+        return None
+
+    latest_day = max((d for d in vo2 if d <= end.isoformat()), default=None)
+    if latest_day is not None:
+        latest = vo2[latest_day]
+        trend: dict = {"latest": latest, "on": latest_day}
+        for key, days_back in (("change_30d", 30), ("change_90d", 90)):
+            before = vo2_near(end - timedelta(days=days_back))
+            if before is not None:
+                trend[key] = round(latest - before, 1)
+        out["vo2max"] = trend
+
+    def load(days: int) -> float:
+        chosen = store.activities((end - timedelta(days=days - 1)).isoformat(), end.isoformat())
+        return round(sum(a["training_load"] for a in chosen if isinstance(a.get("training_load"), (int, float))), 1)
+
+    last_28 = load(28)
+    out["training_load"] = {"last_7d": load(7), "last_28d": last_28, "weekly_avg_28d": round(last_28 / 4, 1)}
+    return out
+
+
 def _tool_days(args: dict, store: garmin_store.Store, today: date) -> dict:
     start, end = _range(args, DEFAULT_DAYS, today)
     days = store.days(start, end)
     for d in days:
         if isinstance(d.get("sleep"), dict):
             d["sleep"] = _dated(d["date"], d["sleep"])
-    return {"days": days}
+    return {"days": days, "trends": _trends(store, date.fromisoformat(end))}
 
 
 def _tool_activities(args: dict, store: garmin_store.Store, today: date) -> dict:

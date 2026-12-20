@@ -42,6 +42,17 @@ ACTIVITY_RUN = {
     "calories": 380.0,
     "vO2MaxValue": 48.0,
     "splitSummaries": [{"noOfSplits": 5}],
+    # Seen in `probe` on Mike's account, 2026-12-20 (values invented):
+    "activityTrainingLoad": 112.4,
+    "aerobicTrainingEffectMessage": "IMPROVING_AEROBIC_BASE_8",
+    "anaerobicTrainingEffectMessage": "NO_ANAEROBIC_BENEFIT_0",
+    "avgGradeAdjustedSpeed": 2.801,
+    "fastestSplit_1000": 352.1, "fastestSplit_1609": 571.0, "fastestSplit_5000": 1825.0,
+    "isPR": True, "pr": True,
+    "normPower": 262.0, "maxPower": 410.0,
+    "powerTimeInZone_1": 100.0, "powerTimeInZone_2": 400.0, "powerTimeInZone_3": 800.0,
+    "powerTimeInZone_4": 450.0, "powerTimeInZone_5": 80.5,
+    "endTimeGMT": "2026-12-18 14:36:00", "steps": 5200,
 }
 
 ACTIVITY_STRENGTH = {
@@ -66,6 +77,8 @@ SLEEP = {
     "awakeSleepSeconds": 1_800,
     "unmeasurableSleepSeconds": 0,
     "averageRespirationValue": 14.0,
+    "lowestRespirationValue": 11.0, "highestRespirationValue": 19.0,
+    "avgSleepStress": 18.4, "awakeCount": 2,
     "sleepScores": {"overall": {"value": 71, "qualifierKey": "FAIR"}},
     "sleepScoreFeedback": "NEGATIVE_LONG_BUT_NOT_RESTFUL",
     "userProfilePK": 999,

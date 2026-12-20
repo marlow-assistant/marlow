@@ -134,6 +134,9 @@ def _activities(client: _Counted, store: garmin_store.Store, since: str, today: 
                 newest = record["start"]
                 store.update_state(newest_activity=newest)
             if store.has_activity(record["id"]):
+                # Known: refresh what the list says (fields added later reach
+                # it), keep the laps, download nothing (2026-12-20).
+                store.refresh_activity(record)
                 continue
             if _is_run(record) and record["start"][:10] >= keep_laps_from:
                 try:

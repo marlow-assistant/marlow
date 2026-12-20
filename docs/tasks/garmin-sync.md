@@ -373,12 +373,36 @@ software checkout, with the server's venv:
 
 - Read the Personal API's supplemental terms, shown at key creation (Mike
   has accepted them once). Record anything on AI services or storage.
-- The daily summary's inner shape, and whether hourly steps are in it.
+- Whether hourly steps are anywhere (the daily summary has none: it is
+  grouped, `movement.steps.value`, seen 2026-12-20).
 - Wellness history depth (the one night a year back came back nearly
   empty).
 - Whether Taylor's watch and runs give the same shape.
 - Observed after a run: how long until it shows on the box, at half-hourly
-  checks.
+  checks. Likewise last night's sleep with the Connect app left closed.
+
+## Later (Mike asked to keep these, 2026-12-20)
+
+Weighed while the baselines, training load and recovery time were built,
+and left for a question they'd answer:
+
+- **Stress and Body Battery by the hour.** A new endpoint, one more call a
+  day and a safe-list change; daily figures plus baselines answer most of
+  "when did the day go wrong".
+- **Training readiness and training status.** `probe` got 404 for both:
+  the Personal API doesn't serve the path, or the watch doesn't make them.
+  A 404 can't say which.
+- **Overnight SpO2.** Also 404. Mike's watch records it with Pulse Ox on
+  (it costs battery). It was left out to keep the data minimal, not for
+  risk; retry `probe` after a night with it on.
+- **Awake periods with times, skin temperature.** Not in anything fetched;
+  skin temperature likely needs a newer watch.
+- **Sets and reps for strength sessions.** The sessions arrive as
+  activities already; sets would need more of the activity file read.
+- **A morning brief from Garmin data,** once arrival timing is known.
+- **Taylor's watch.**
+
+Declined: VO2 max older than the 90-day backfill (Mike, 2026-12-20).
 
 ---
 

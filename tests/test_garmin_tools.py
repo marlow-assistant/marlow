@@ -137,3 +137,36 @@ def test_a_night_stored_with_bare_clock_times_comes_back_dated(store) -> None:
 def test_the_days_tool_says_a_night_is_filed_under_the_morning_it_ended() -> None:
     days = next(t for t in garmin_mcp.TOOLS if t["name"] == "garmin_days")
     assert "the date you woke" in days["description"] or "the morning" in days["description"]
+
+
+def test_the_days_answer_carries_trends_as_of_its_last_day(store) -> None:
+    """Baselines, Garmin's own HRV range, the VO2 max trend and training load,
+    worked out on the box from what is stored (Mike, 2026-12-20)."""
+    from datetime import date, timedelta
+
+    end = date(2026, 12, 18)
+    for i in range(28):
+        day = (end - timedelta(days=i)).isoformat()
+        store.put_day(day, {"resting_hr": 50 + i % 5, "hrv": {"last_night_avg": 40},
+                            "sleep": {"asleep_min": 420, "breathing": {"avg": 14.0}}})
+    store.put_day("2026-12-18", {"hrv": {"last_night_avg": 30, "baseline": {"low": 42, "high": 55}},
+                                 "vo2max": 49.0})
+    store.put_day("2026-11-17", {"vo2max": 48.0})
+    store.put_day("2026-09-19", {"vo2max": 47.0})
+    for n, (day, load) in enumerate((("2026-12-15", 100.0), ("2026-12-01", 80.0), ("2026-11-25", 60.0),
+                                     ("2026-11-01", 999.0))):
+        store.put_activity({"id": 100 + n, "type": "running", "start": f"{day}T07:00:00", "training_load": load})
+    trends = answer("garmin_days", **{"from": "2026-12-12", "to": "2026-12-18"})["trends"]
+    assert trends == {
+        "as_of": "2026-12-18",
+        "median_28d": {"resting_hr": 52, "hrv": 40, "sleep_min": 420, "breathing": 14.0},
+        "hrv_garmin_range": {"low": 42, "high": 55},
+        "vo2max": {"latest": 49.0, "on": "2026-12-18", "change_30d": 1.0, "change_90d": 2.0},
+        "training_load": {"last_7d": 100.0, "last_28d": 240.0, "weekly_avg_28d": 60.0},
+    }
+
+
+def test_trends_leave_out_what_there_is_too_little_of(store) -> None:
+    trends = answer("garmin_days")["trends"]
+    assert "median_28d" not in trends and "vo2max" not in trends
+    assert trends["training_load"] == {"last_7d": 0.0, "last_28d": 0.0, "weekly_avg_28d": 0.0}

@@ -118,10 +118,27 @@ def activity(raw: Any) -> dict | None:
     _put(effect, "aerobic", _num(raw.get("aerobicTrainingEffect")))
     _put(effect, "anaerobic", _num(raw.get("anaerobicTrainingEffect")))
     _put(effect, "label", _line(raw.get("trainingEffectLabel")))
+    _put(effect, "aerobic_message", _line(raw.get("aerobicTrainingEffectMessage")))
+    _put(effect, "anaerobic_message", _line(raw.get("anaerobicTrainingEffectMessage")))
     if effect:
         out["training_effect"] = effect
     _put(out, "calories", _int(raw.get("calories")))
     _put(out, "vo2max", _num(raw.get("vO2MaxValue")))
+    # Garmin's own load for the workout: Marlow sums it over 7 and 28 days
+    # rather than inventing a measure (seen in `probe`, 2026-12-20).
+    _put(out, "training_load", _num(raw.get("activityTrainingLoad")))
+    _put(out, "gap_speed_mps", _num(raw.get("avgGradeAdjustedSpeed")))
+    fastest: dict = {}
+    for key, field in (("1k", "fastestSplit_1000"), ("mile", "fastestSplit_1609"), ("5k", "fastestSplit_5000")):
+        _put(fastest, key, _num(raw.get(field)))
+    if fastest:
+        out["fastest_s"] = fastest
+    if raw.get("isPR") is True or raw.get("pr") is True:
+        out["pr"] = True
+    _put(out, "norm_power_w", _int(raw.get("normPower")))
+    power_zones = [_num(raw.get(f"powerTimeInZone_{i}")) for i in range(1, 6)]
+    if any(z is not None for z in power_zones):
+        out["power_zone_s"] = [z or 0.0 for z in power_zones]
     return out
 
 
@@ -163,6 +180,17 @@ def sleep(raw: Any) -> dict | None:
     overall = scores.get("overall") if isinstance(scores, dict) else None
     if isinstance(overall, dict):
         _put(out, "score", _int(overall.get("value")))
+    # Breathing rate and sleep stress: early illness signals alongside
+    # resting HR and HRV (2026-12-20).
+    breathing: dict = {}
+    for key, field in (("avg", "averageRespirationValue"), ("low", "lowestRespirationValue"),
+                       ("high", "highestRespirationValue")):
+        value = _num(raw.get(field))
+        _put(breathing, key, value if value is not None and value > 0 else None)
+    if breathing:
+        out["breathing"] = breathing
+    _put(out, "stress_avg", _level(raw.get("avgSleepStress"), 100))
+    _put(out, "awake_count", _count(raw.get("awakeCount")))
     return out
 
 
@@ -271,6 +299,13 @@ def summaries(raw: Any) -> dict[str, dict]:
         _put(battery, "drained", _count(raw_battery.get("drainedValue")))
         if battery:
             day["body_battery"] = battery
+        raw_breathing = _group(item, "respiration")
+        breathing: dict = {}
+        for key, field in (("avg", "avgValue"), ("low", "minValue"), ("high", "maxValue")):
+            value = _count(raw_breathing.get(field))
+            _put(breathing, key, value or None)
+        if breathing:
+            day["breathing"] = breathing
         if day:
             days[item["calendarDate"]] = day
     return days
@@ -283,6 +318,13 @@ def hrv(raw: Any) -> dict[str, dict]:
         _put(night, "last_night_avg", _int(item.get("lastNightAvg")))
         _put(night, "weekly_avg", _int(item.get("weeklyAvg")))
         _put(night, "status", _line(item.get("status")))
+        # Garmin's own read of this person's normal range (2026-12-20).
+        base = _group(item, "baseline")
+        baseline: dict = {}
+        _put(baseline, "low", _count(base.get("balancedLow")))
+        _put(baseline, "high", _count(base.get("balancedUpper")))
+        if baseline:
+            night["baseline"] = baseline
         if night:
             nights[item["calendarDate"]] = night
     return nights
@@ -432,6 +474,21 @@ class Store:
                 return  # listed again (a second backfill): counted once already
             data["activities"][str(record["id"])] = record
             self._write(data)
+
+    def refresh_activity(self, record: dict) -> None:
+        """A stored activity's fields from a fresh listing, its laps kept. One
+        already folded into a month stays folded."""
+        with self._locked():
+            if not self.writable():
+                return
+            data = self._read()
+            old = data["activities"].get(str(record["id"]))
+            if old is None:
+                return
+            fresh = {**record, **({"laps": old["laps"]} if "laps" in old else {})}
+            if fresh != old:
+                data["activities"][str(record["id"])] = fresh
+                self._write(data)
 
     def activities(self, start: str, end: str) -> list[dict]:
         """Activities whose local start date is within [start, end]."""

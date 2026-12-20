@@ -324,3 +324,16 @@ def test_a_new_key_lifts_a_rejection(watcher, client, store) -> None:
     assert watcher.tick(NOW + timedelta(hours=2)) is True
     assert "error" not in store.state()
     assert "key-two" not in store.path.read_text() and "key-one" not in store.path.read_text()
+
+
+def test_a_stored_activity_listed_again_gains_new_fields_and_keeps_its_laps(client, store) -> None:
+    """Fields added to what's kept (2026-12-20) reach activities already
+    stored at the next listing, with no second download."""
+    old = garmin_store.activity(s.ACTIVITY_RUN)
+    old.pop("training_load")
+    old["laps"] = [{"lap": 1, "avg_cadence_spm": 170.0}]
+    store.put_activity(old)
+    garmin_sync.run_pass(client, store, NOW, ZONE, activities_since="2026-12-01")
+    kept = next(a for a in store.activities("2026-12-18", "2026-12-18") if a["id"] == 1001)
+    assert kept["training_load"] == 112.4 and kept["laps"] == [{"lap": 1, "avg_cadence_spm": 170.0}]
+    assert not any(p.startswith("/download-service") for p, _ in client.calls)

@@ -39,9 +39,14 @@ TOOLS: list[dict] = [
         "The user's daily health from their Garmin watch, one entry per local date: sleep (bed and wake "
         "as local date and time, minutes asleep and per stage, Garmin's score; a night is filed under "
         "the date the user woke, the morning it ended), resting heart rate, hourly heart rate "
-        "[min, avg, max], HRV, steps, floors, calories, intensity minutes, stress, Body Battery and VO2 "
-        "max, where Garmin has them. Default: the last 7 days. At most 92 days back in detail; older "
-        "is in garmin_months. " + _FRESHNESS,
+        "[min, avg, max] (an hour that is missing had no reading: usually the watch was off), HRV "
+        "with Garmin's own normal range for the user, breathing rate, steps, floors, calories, "
+        "intensity minutes, stress, Body Battery and VO2 max, where Garmin has them. `trends`, as of "
+        "the last date asked for: 28-day medians of resting heart rate, HRV, sleep and breathing (the "
+        "user's normal, to compare a day against), the VO2 max change over 30 and 90 days, and "
+        "Garmin's training load summed over the last 7 and 28 days (7 days well above the 28-day "
+        "weekly average is a fast build-up). Default: the last 7 days. At most 92 days back in "
+        "detail; older is in garmin_months. " + _FRESHNESS,
         {
             "from": {"type": "string", "description": "first date, YYYY-MM-DD"},
             "to": {"type": "string", "description": "last date, YYYY-MM-DD; default today"},

@@ -22,8 +22,15 @@ def test_a_run_keeps_the_coaching_fields_in_fixed_units() -> None:
         "avg_cadence_spm": 171.4, "max_cadence_spm": 184.0, "avg_step_m": 1.176,
         "avg_speed_mps": 2.738, "elev_gain_m": 41.0, "elev_loss_m": 39.5, "avg_power_w": 255,
         "hr_zone_s": [60.0, 300.0, 900.0, 500.0, 70.5],
-        "training_effect": {"aerobic": 3.1, "anaerobic": 0.8, "label": "TEMPO"},
+        "training_effect": {"aerobic": 3.1, "anaerobic": 0.8, "label": "TEMPO",
+                            "aerobic_message": "IMPROVING_AEROBIC_BASE_8",
+                            "anaerobic_message": "NO_ANAEROBIC_BENEFIT_0"},
         "calories": 380, "vo2max": 48.0,
+        # Garmin's own load, the hill-adjusted speed, best splits, a record,
+        # and the watch's running power (2026-12-20).
+        "training_load": 112.4, "gap_speed_mps": 2.801,
+        "fastest_s": {"1k": 352.1, "mile": 571.0, "5k": 1825.0}, "pr": True,
+        "norm_power_w": 262, "power_zone_s": [100.0, 400.0, 800.0, 450.0, 80.5],
     }
 
 
@@ -60,6 +67,8 @@ def test_a_night_of_sleep_in_minutes_with_bed_and_wake_times() -> None:
         # night in the first chat about it (2026-12-20).
         "bed": "2026-12-17T23:10", "wake": "2026-12-18T07:00", "asleep_min": 440,
         "deep_min": 80, "light_min": 240, "rem_min": 120, "awake_min": 30, "score": 71,
+        # Early illness signals alongside resting HR and HRV (2026-12-20).
+        "breathing": {"avg": 14.0, "low": 11.0, "high": 19.0}, "stress_avg": 18, "awake_count": 2,
     }
 
 
@@ -90,6 +99,7 @@ def test_daily_summaries_give_steps_stress_and_body_battery_per_date() -> None:
         "intensity_min": {"moderate": 20, "vigorous": 15}, "resting_hr": 53,
         "stress": {"avg": 31, "max": 88, "rest_min": 500, "low_min": 240, "medium_min": 90, "high_min": 20},
         "body_battery": {"high": 84, "low": 22, "charged": 60, "drained": 58},
+        "breathing": {"avg": 14, "low": 10, "high": 20},
     }
     assert days["2026-12-18"] == {"steps": 11250, "resting_hr": 52}
 
@@ -103,7 +113,8 @@ def test_daily_summaries_as_a_bare_list_or_one_object_read_the_same() -> None:
 
 def test_hrv_per_night() -> None:
     assert garmin_store.hrv(s.HRV) == {
-        "2026-12-17": {"last_night_avg": 44, "weekly_avg": 47, "status": "BALANCED"},
+        "2026-12-17": {"last_night_avg": 44, "weekly_avg": 47, "status": "BALANCED",
+                       "baseline": {"low": 42, "high": 55}},
         "2026-12-18": {"last_night_avg": 39, "weekly_avg": 46, "status": "UNBALANCED"},
     }
 

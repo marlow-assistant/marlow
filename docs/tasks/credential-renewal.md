@@ -2,7 +2,8 @@
 
 **Status:** specced, not started (Mike, 2026-12-20). The Claude login comes
 first: Mike decided the app may carry the login code to the CLI (design §7
-principle 2, revised the same day). It waits on one probe, below.
+principle 2, revised the same day). The CLI probe passed, so it is ready
+to build.
 
 ## Why
 
@@ -132,23 +133,29 @@ screen is needed for this half.
   instance that is Taylor's phone, which is the point: Mike is out of the
   loop.
 
-### The probe first
+### The probe: passed (2026-12-20, CLI 2.1.301, on Mike's box)
 
-The design assumes `claude auth login` prints the URL and reads the code
-when its stdin and stdout are pipes, not a terminal. Nobody has checked.
-Mike runs it in a clean shell on his box, with a scratch HOME so his real
-login is untouched (it costs one extra sign-in to his account):
+Run as the instance user from Mike's own shell, with a scratch HOME and a
+scrubbed env, through a small Python script that started
+`claude auth login` with stdin and stdout as pipes, exactly as the server
+would. Findings:
 
-```bash
-d=$(mktemp -d); HOME=$d claude auth login 2>&1 | cat
-```
+- **No terminal needed.** With stdout a pipe, the CLI printed "If the
+  browser didn't open, visit:" and the `claude.com` authorize URL on its
+  own line. Read the URL from that line.
+- **The code goes in on stdin.** It waits at "Paste code here if
+  prompted >"; one line written to stdin and stdin closed gave
+  "Login successful." and exit 0.
+- **A full login.** `.credentials.json` appeared with
+  `subscriptionType: pro` and `refreshTokenExpiresAt` 28 days out, the
+  usual anchored grant. `claude -p` on it showed `apiKeySource: none` and
+  every claude.ai connector in its init event (`pending` at init, as they
+  load; the two the account never authorised said `needs-auth`), unlike a
+  `setup-token` token, which lists none.
+- `~/.local/bin` is not on the instance user's PATH in an SSH shell; the
+  server uses the absolute path it already resolves for `claude -p`.
 
-Then, if the URL appears, sign in, and see whether pasting the code into
-that piped session is accepted and `$d/.claude/.credentials.json` appears.
-If it needs a terminal, the server gives it a pty (Python's `pty` module)
-instead of pipes: a few more lines, same flow. Check also that the
-resulting login lists the claude.ai connectors, as an SSH `claude` login
-does (`scripts/probe-connectors.sh`).
+So the server half is a plain subprocess with pipes; no pty.
 
 ### Not this
 
@@ -159,11 +166,10 @@ does (`scripts/probe-connectors.sh`).
 
 ## Order
 
-1. The probe.
-2. Claude login in the app: server, iOS and `web/` together, with a
+1. Claude login in the app: server, iOS and `web/` together, with a
    `changes.json` entry and `/security-review`.
-3. Operator push for any instance's pre-warn, so Mike knows when a login
+2. Operator push for any instance's pre-warn, so Mike knows when a login
    is due even if the user ignores the banner.
-4. The slot list and Credentials section in Settings, read-only.
-5. In-app renewal for pasted secrets, with Garmin as the first consumer.
-6. Google copy-back in the app.
+3. The slot list and Credentials section in Settings, read-only.
+4. In-app renewal for pasted secrets, with Garmin as the first consumer.
+5. Google copy-back in the app.

@@ -2,8 +2,9 @@
 
 **Status: not started (Mike, 2026-12-19).** Direction picked: the iOS app
 reads a fixed list of "safe" metrics from Apple Health, sends daily
-summaries to the box, and Marlow reads them through a small MCP server. The
-open questions below are Mike's. The run-level detail Health doesn't carry
+summaries to the box, and Marlow reads them through a small MCP server.
+Retention, hourly heart rate and the morning brief were decided 2026-12-19
+(below). The run-level detail Health doesn't carry
 is a separate investigation: `garmin-sync-investigation.md`.
 
 ## Why
@@ -11,8 +12,22 @@ is a separate investigation: `garmin-sync-investigation.md`.
 Mike and Taylor both wear Garmin watches. Marlow coaches their running from
 screenshots, and the baseline (how they slept, resting heart rate, how much
 they moved) never reaches it unless someone sends it. With the baseline on
-the box, Marlow can give a general nudge ("two quiet days and a short night;
-a walk at lunch?") and mention last night's sleep in the morning brief.
+the box, Marlow has it as context at the moments that matter.
+
+**What it is for (Mike, 2026-12-19): context at key moments, not
+move-nudges.** The watches already nag about moving; Marlow mustn't
+duplicate that. The use is the weekly review and the training plan the user
+sets up. The example: training for a marathon, the user asks for a weekly
+training review and a daily "did you run yet?" check-in. Those combine the
+weather tool (when is good to run this week?) with this data (the last runs,
+whether training time is happening, the sleep and heart-rate trend). Both
+are ordinary schedules calling ordinary tools, so this feature adds no
+scheduling machinery. Fitness coaching is also a different register from
+mail and calendar help, and the identity should say so.
+
+**Persist first, surface second.** Build a store with a sound data set,
+watch real data arrive, then decide how much to surface. The tools below are
+the minimum surface; anything more waits for data.
 
 **Why Apple Health and not Garmin directly.** It is the official chain:
 Garmin Connect writes to Health, and Marlow reads from Health. No Garmin
@@ -116,19 +131,28 @@ and all wording stays in the app and the model.
 
 - `server/health_store.py`: one JSON file per user under `data_dir`, keyed
   by local date, one writer behind a lock (the to-do store's shape).
-  Retention is an open question below.
+- **Retention (Mike, 2026-12-19):** full daily detail for 90 days. Past
+  that, days are folded into **monthly summaries** (averages for sleep,
+  resting heart rate and steps; totals and counts for workouts by type), and
+  the detail is deleted. The last 30 days matter most for coaching; the
+  monthly tail keeps "this time last year" possible at a fraction of the
+  size. No user-chosen retention for now; add one only if someone asks.
 - **An MCP server, read-only,** on the `todos_mcp.py` pattern: a stdio relay
   to the internal API over the instance's socket, deciding nothing and
   touching no file. Two or three tools, e.g. `health_days(from, to)` and
   `workouts(from, to)`, returning the stored facts. The tool reports when
   sync is off or the newest data is stale ("last sync 2 days ago"), so
   Marlow never mistakes a missing day for a sedentary one.
-- **The morning brief** gets sleep by calling the tool, steered by the
-  brief's own instructions (`morning.md` on the box), not by a new line in
-  `turn_context`. A per-turn context line would cost tokens on every turn
-  for a fact that matters once a day, and invite Marlow to remark on it. If
-  calling the tool proves unreliable in the brief, a context line limited to
-  the morning job is the fallback.
+- **Not in the morning brief yet (Mike, 2026-12-19).** Last night's sleep
+  may not be on the box when the brief runs: Garmin syncs to Health late,
+  and the phone can't read Health until it's unlocked. Marlow on the box can
+  read the store at any time, cron included, but the store is only as fresh
+  as the phone's last sync. Until real data shows when sleep actually
+  arrives, the realistic use is the pattern over recent days, and the brief
+  stays as it is. No new line in `turn_context` either.
+- **Freshness is part of every answer.** Each tool result carries when the
+  box last heard from the phone, so a "did you run yet?" check-in at 6pm can
+  say "nothing since the 2pm sync" rather than "you haven't run".
 
 ### Both clients
 
@@ -156,29 +180,31 @@ reads.
 
 ## The same PR
 
-- `identity/CLAUDE.md`: the health tools exist, what they cover, the
-  staleness rule, the "nudge, don't nag" tone, and the memory line.
+- `identity/CLAUDE.md`: the health tools exist and what they cover; use
+  them at key moments (reviews, training check-ins, when asked), never as a
+  move reminder; the freshness rule; coaching is its own register; and the
+  memory line.
 - `changes.json`: new data Marlow stores (server and app parts).
 - `docs/tasks/backlog.md`: this line goes when it ships.
 
-## Open questions (Mike)
+## Decided (Mike, 2026-12-19)
 
-1. **Retention on the box.** 90 days is enough for trends and nudges; a year
-   would let Marlow compare seasons. Proposal: 90 days.
-2. **Nudges: reactive only, or scheduled?** Proposal: no new machinery.
-   Marlow uses the data when it's already talking (the brief, check-ins, a
-   question). A dedicated "you've been still" job is a later decision once
-   the data has proved useful.
-3. **Hourly heart rate** is the bulkiest field. Is it useful, or is resting
-   heart rate plus workout averages enough? Proposal: keep it; it's the
-   signal for "a stressful day" and costs little.
+- **Retention:** 90 days of detail, then monthly summaries (above). No user
+  option yet.
+- **Hourly heart rate:** kept.
+- **Morning brief:** not until real data has been seen arriving.
+- **Nudges:** no move reminders and no new scheduling machinery. Health data
+  is context for reviews and check-ins the user sets up.
 
 ## Still owed (device-only)
 
 None of this can be shown in the simulator. Observe on Mike's phone, and
 record what was never seen:
 - Background delivery on a locked phone does nothing, and the first unlock
-  after waking syncs last night's sleep. How late does Garmin's sleep land?
+  after waking syncs last night's sleep. **How late does Garmin's sleep
+  land on the box?** This decides whether sleep ever goes into the brief.
+- After a run, how long until it is on the box, with and without opening
+  the Marlow app? This decides how useful a "did you run yet?" check-in is.
 - Garmin and the iPhone both writing steps: the daily total matches the
   Health app's own figure (the merge works).
 - Revoking access in the Health app is noticed and shown in Settings.

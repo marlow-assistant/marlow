@@ -417,6 +417,16 @@ baselines. Built from data already fetched, no new calls:
   fixed point (/65536 x 3.5), exactly as the list gave them; field 9 held a
   plausible recovery time in minutes. Runs downloaded from then on keep
   `recovery_h`; runs stored before keep none.
+- **Recovery for every workout, and how much is left** (Mike, 2026-12-20).
+  The watch's recovery time is whole-body, updated after any workout it
+  records, strength included, so every recent workout's file is read for
+  it (one call each; laps still for runs only). `trends.recovery` is the
+  latest workout that carries one, with `left_h` counted down from when it
+  ended, and `days_since_workout` counts any kind. A workout imported from
+  another app through Apple Health may have no file: Garmin's 404 for it
+  keeps it from the list and the pass goes on. Both Garmin and a strength
+  app see each other's workouts through Apple Health, so a session can be
+  listed twice; deduplicating across sources is left to later, if at all.
 - **Wear gaps:** the tool says a missing hour means no reading.
 
 ## Later (Mike asked to keep these, 2026-12-20)

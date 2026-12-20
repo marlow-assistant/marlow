@@ -174,6 +174,7 @@ def test_the_days_answer_carries_trends_as_of_its_last_day(store) -> None:
         "hrv_garmin_range": {"low": 42, "high": 55},
         "vo2max": {"latest": 49.0, "on": "2026-12-18", "change_30d": 1.0, "change_90d": 2.0},
         "training_load": {"last_7d": 100.0, "last_28d": 240.0, "weekly_avg_28d": 60.0},
+        "days_since_workout": 1,
     }
 
 
@@ -182,6 +183,29 @@ def test_trends_leave_out_what_there_is_too_little_of(store) -> None:
     assert "median_28d" not in trends and "vo2max" not in trends
     # Workouts stored back only to 1 Dec: no 28-day average to compare with.
     assert trends["training_load"] == {"last_7d": 0.0, "last_28d": 0.0}
+
+
+def test_trends_say_how_much_recovery_is_left_from_the_latest_workout(store) -> None:
+    """NOW is 2026-12-19 11:00 local. The latest workout with a recovery time
+    sets it, whatever its kind: the watch's figure is whole-body."""
+    store.put_activity({"id": 400, "type": "running", "start": "2026-12-17T07:00:00",
+                        "duration_s": 3600.0, "recovery_h": 30.0})
+    store.put_activity({"id": 401, "type": "strength_training", "start": "2026-12-18T18:00:00",
+                        "duration_s": 3600.0, "recovery_h": 20.0})
+    # Logged in another app and seen through Apple Health: no recovery time.
+    store.put_activity({"id": 402, "type": "walking", "start": "2026-12-19T08:00:00", "duration_s": 1800.0})
+    trends = answer("garmin_days")["trends"]
+    assert trends["recovery"] == {"after": "strength_training", "ended": "2026-12-18T19:00:00",
+                                  "recovery_h": 20.0, "left_h": 4.0}
+    assert trends["days_since_workout"] == 0
+
+
+def test_recovery_left_never_goes_below_zero(store) -> None:
+    store.put_activity({"id": 410, "type": "running", "start": "2026-12-12T07:00:00",
+                        "duration_s": 1800.0, "recovery_h": 30.0})
+    trends = answer("garmin_days")["trends"]
+    assert trends["recovery"]["left_h"] == 0.0
+    assert trends["days_since_workout"] == 1  # the fixture's run on 18 Dec
 
 
 def test_a_first_week_of_workouts_is_no_build_up(store) -> None:

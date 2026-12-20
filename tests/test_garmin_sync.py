@@ -83,7 +83,9 @@ def test_a_first_pass_fetches_a_week_of_activities_and_laps_for_runs_only(client
     listing = next(p for path, p in client.calls if path.startswith("/activitylist"))
     assert (listing["startDate"], listing["endDate"]) == ("2026-12-12", "2026-12-19")
     assert client.paths().count("/download-service/files/activity/1001") == 1
-    assert not any("1002" in p for p in client.paths())
+    # Every workout's file is read, for the watch's recovery time; laps are
+    # kept for runs only (Mike, 2026-12-20).
+    assert client.paths().count("/download-service/files/activity/1002") == 1
     run, strength = store.activities("2026-12-17", "2026-12-18")[::-1]
     assert run["id"] == 1001 and run["laps"][0]["avg_cadence_spm"] == 171.0
     assert strength["id"] == 1002 and "laps" not in strength
@@ -245,7 +247,7 @@ def test_a_backfill_cut_short_carries_on_from_where_it_stopped(client, store) ->
         raw["activityId"] = 7000 + i
         raw["startTimeLocal"] = f"2025-{4 + i // 28:02d}-{1 + i % 28:02d} 12:00:00"
         client.activities.append(raw)
-    garmin_sync.run_pass(client, store, NOW, ZONE, activities_since="2025-03-30", budget=3)  # list, the recent run's file, list
+    garmin_sync.run_pass(client, store, NOW, ZONE, activities_since="2025-03-30", budget=4)  # list, the recent run's and strength's files, list
     client.calls.clear()
     garmin_sync.run_pass(client, store, NOW + timedelta(hours=1), ZONE, budget=40)
     first = next(p for path, p in client.calls if path.startswith("/activitylist"))
@@ -254,7 +256,7 @@ def test_a_backfill_cut_short_carries_on_from_where_it_stopped(client, store) ->
     assert "activities_resume" not in store.state()
 
 
-def test_backfill_pages_through_history_but_downloads_only_recent_runs(client, store) -> None:
+def test_backfill_pages_through_history_but_downloads_only_recent_workouts(client, store) -> None:
     old = []
     for i in range(150):
         raw = copy.deepcopy(s.ACTIVITY_RUN)
@@ -265,7 +267,7 @@ def test_backfill_pages_through_history_but_downloads_only_recent_runs(client, s
     garmin_sync.run_pass(client, store, NOW, ZONE, activities_since="2025-03-30", budget=500)
     listings = [p for path, p in client.calls if path.startswith("/activitylist")]
     assert [p["start"] for p in listings] == [0, 100]
-    assert sum(p.startswith("/download-service") for p in client.paths()) == 1
+    assert sum(p.startswith("/download-service") for p in client.paths()) == 2  # the recent run and strength
     assert store.counts()["activities"] + store.counts()["months"] > 0
     assert store.has_activity(1001)
 
@@ -365,7 +367,7 @@ def test_a_stored_activity_listed_again_gains_new_fields_and_keeps_its_laps(clie
     kept = next(a for a in store.activities("2026-12-18", "2026-12-18") if a["id"] == 1001)
     assert kept["training_load"] == 112.4 and kept["laps"] == [{"lap": 1, "avg_cadence_spm": 170.0}]
     assert kept["recovery_h"] == 25.0  # from the file, like the laps
-    assert not any(p.startswith("/download-service") for p, _ in client.calls)
+    assert "/download-service/files/activity/1001" not in client.paths()
 
 
 def test_a_new_run_keeps_its_recovery_time_in_hours(client, store) -> None:
@@ -373,6 +375,32 @@ def test_a_new_run_keeps_its_recovery_time_in_hours(client, store) -> None:
     garmin_sync.run_pass(client, store, NOW, ZONE, activities_since="2026-12-01")
     run = next(a for a in store.activities("2026-12-18", "2026-12-18") if a["id"] == 1001)
     assert run["recovery_h"] == 25.0
+
+
+def test_any_workout_keeps_the_watchs_recovery_time(client, store) -> None:
+    """Recovery time is the watch's whole-body figure, updated after any
+    workout it records, strength included (Mike, 2026-12-20)."""
+    client.fit = run_with_laps([LAP], recovery_min=600)
+    garmin_sync.run_pass(client, store, NOW, ZONE)
+    strength = next(a for a in store.activities("2026-12-17", "2026-12-17") if a["id"] == 1002)
+    assert strength["recovery_h"] == 10.0 and "laps" not in strength
+
+
+def test_a_workout_with_no_file_is_kept_and_the_pass_goes_on(client, store) -> None:
+    """One imported from another app (through Apple Health) may have no
+    original file: Garmin answers 404 for it, every pass, for good."""
+    plain = client.download
+
+    def download(activity_id):
+        if activity_id == 1002:
+            client._record(f"/download-service/files/activity/{activity_id}", None)
+            raise garmin.NotFound("Garmin answered 404")
+        return plain(activity_id)
+
+    client.download = download
+    garmin_sync.run_pass(client, store, NOW, ZONE)
+    assert "error" not in store.state()
+    assert store.has_activity(1002) and store.has_activity(1001)
 
 
 # --- before a briefing (Mike, 2026-12-20: the 7:30 briefing ran 5 s before

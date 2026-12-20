@@ -159,15 +159,23 @@ def _activities(client: _Counted, store: garmin_store.Store, since: str, today: 
                 # it), keep the laps, download nothing (2026-12-20).
                 store.refresh_activity(record)
                 continue
-            if _is_run(record) and record["start"][:10] >= keep_laps_from:
+            # Every recent workout's file, for the watch's recovery time: a
+            # whole-body figure it updates after any workout it records,
+            # strength included. Laps for runs only (Mike, 2026-12-20).
+            if record["start"][:10] >= keep_laps_from:
                 try:
                     blob = client.download(record["id"])
-                    record["laps"] = garmin_fit.laps(blob)
+                    if _is_run(record):
+                        record["laps"] = garmin_fit.laps(blob)
                     recovery = garmin_fit.recovery_minutes(blob)
                     if recovery is not None:
                         record["recovery_h"] = round(recovery / 60, 1)
                 except garmin_fit.FitError as e:
                     logger.warning("garmin: activity %s file unreadable: %s", record["id"], e)
+                except (garmin.NotFound, garmin.Refused) as e:
+                    # Imported from another app (Apple Health), with no file
+                    # of its own: kept from the list, and never asked again.
+                    logger.info("garmin: activity %s has no file (%s)", record["id"], e)
             store.put_activity(record)
         if len(page) < PAGE:
             store.update_state(activities_resume=None)

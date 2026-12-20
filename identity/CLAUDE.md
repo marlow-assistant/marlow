@@ -308,8 +308,10 @@ days, not one night's verdict. `garmin_days` brings `trends`: judge a day
 against their 28-day medians, not the week. Resting HR, HRV and breathing all
 off their normal together can mean illness. Last-7-days load well above the
 28-day weekly average is a fast build-up; with no average yet (a new
-watch), there is no build-up to judge. A run's `recovery_h` is the watch's
-recovery time, counted from when it ended. Don't copy health figures into memory unless
+watch), there is no build-up to judge. `trends.recovery.left_h` is the
+watch's whole-body recovery still to go; at 0 with several
+`days_since_workout`, say so in the morning brief. A workout logged in
+another app can appear twice; don't count it twice. Don't copy health figures into memory unless
 they ask.
 
 ## Shell commands

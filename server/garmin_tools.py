@@ -155,6 +155,31 @@ def _trends(store: garmin_store.Store, end: date) -> dict:
         chosen = store.activities((end - timedelta(days=days - 1)).isoformat(), end.isoformat())
         return round(sum(a["training_load"] for a in chosen if isinstance(a.get("training_load"), (int, float))), 1)
 
+    # Recovery: the watch's whole-body figure from the latest workout that
+    # carries one (one logged in another app carries none), counted down
+    # from when it ended, in the user's wall clock like `start` (Mike,
+    # 2026-12-20).
+    now_local = _now().astimezone(_zone()).replace(tzinfo=None)
+    recent = store.activities((now_local.date() - timedelta(days=30)).isoformat(), now_local.date().isoformat())
+    ended_at = []
+    for a in recent:
+        try:
+            start = datetime.fromisoformat(a["start"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        duration = a.get("duration_s") if isinstance(a.get("duration_s"), (int, float)) else 0
+        ended_at.append((start + timedelta(seconds=duration), a))
+    with_recovery = [(t, a) for t, a in ended_at if isinstance(a.get("recovery_h"), (int, float))]
+    if with_recovery:
+        ended, latest = max(with_recovery, key=lambda pair: pair[0])
+        since_h = (now_local - ended).total_seconds() / 3600
+        out["recovery"] = {"after": latest.get("type", "unknown"), "ended": ended.isoformat(timespec="seconds"),
+                           "recovery_h": latest["recovery_h"],
+                           "left_h": round(max(0.0, latest["recovery_h"] - since_h), 1)}
+    if ended_at:
+        newest = max(t for t, _ in ended_at)
+        out["days_since_workout"] = (now_local.date() - newest.date()).days
+
     last_28 = load(28)
     out["training_load"] = {"last_7d": load(7), "last_28d": last_28}
     # Only once workouts are stored from 28 days back: a first week's sync

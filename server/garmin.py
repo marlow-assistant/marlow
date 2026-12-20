@@ -90,6 +90,11 @@ class Refused(GarminError):
     """Garmin refused one data call (401 or 403). Not a verdict on the key."""
 
 
+class NotFound(GarminError):
+    """Garmin has nothing at that address (404): a workout imported from
+    another app has no original file, for good."""
+
+
 class NotAllowed(GarminError):
     """An endpoint off the safe list. A bug, never a user's doing."""
 
@@ -185,6 +190,8 @@ def _check(status: int) -> None:
         raise KeyRejected("Garmin no longer accepts the key: it was deleted or has expired")
     if status == 429:
         raise RateLimited("Garmin's rate limit was reached")
+    if status == 404:
+        raise NotFound("Garmin answered 404")
     if not 200 <= status < 300:
         raise GarminError(f"Garmin answered {status}")
 

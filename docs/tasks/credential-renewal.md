@@ -95,43 +95,151 @@ between the user and the CLI and stores nothing.
 
 ### The flow
 
-1. The reauth banner (yellow or red, both clients) gets one button:
-   **Sign in again**.
-2. The app calls `POST /v1/claude-login`. The server starts
-   `claude auth login` as the instance user, reads Anthropic's URL from its
-   output, and returns it with a login id. One login at a time; a second
-   start kills the first.
-3. The app opens that URL in the system browser: Safari on iOS (not an
+1. The reauth strip (orange pre-warn or red needed, both clients) gets one
+   button: **Sign in again**. Its text stops saying "SSH in and run
+   `claude`".
+2. Tapping it calls `POST /v1/claude-login`. The server starts
+   `claude auth login`, reads Anthropic's URL from its output, and returns
+   `{login_id, url}`. Then the app shows a sheet.
+3. The sheet has two steps. **Open the Anthropic sign-in page** is a link
+   button that opens the URL in the system browser: Safari on iOS (not an
    in-app web view, so the address bar shows Anthropic's domain), a new tab
-   on `web/`. The user signs in and Anthropic's page shows the code.
-4. Back in the app, a sheet with one field and **Done**. On iOS a paste
-   button (`UIPasteControl`, so no paste prompt) fills it from the
-   clipboard.
-5. The app sends `POST /v1/claude-login/<id>` with the code. The server
-   writes it to the CLI's stdin and waits for it to exit. Success is
-   `auth_monitor` reading a new `refreshTokenExpiresAt`, not the exit code.
-   The reply is ok, or the CLI's last line of output on failure.
-6. The banner clears on the next `/health` poll; a paused queue resumes as
-   it does after an SSH login today.
+   on `web/`. It's a tap of its own rather than opening automatically,
+   because a browser blocks `window.open` that isn't in a click handler,
+   and the URL only arrives after an async call. The user signs in and
+   Anthropic's page shows the code with a copy button.
+4. Below it, one field for the code and **Done**. On iOS a `PasteButton`
+   (SwiftUI, no paste-permission prompt) fills the field.
+5. **Done** sends `POST /v1/claude-login/{login_id}` with `{code}`. The
+   server writes the code to the CLI's stdin and waits for it to exit.
+   The reply is `{ok: true}` or `{ok: false, detail}` (see "Success" below).
+6. On ok the sheet closes. The strip clears on the next `/health` poll; a
+   paused queue resumes by itself (below).
 
 That's the whole UI: a button, a browser trip, a paste. No Credentials
 screen is needed for this half.
 
+### Server, in detail
+
+Where things are today (2026-12-20):
+
+- **Starting the binary:** `invoke.py` owns every `claude` subprocess:
+  `settings.claude_bin` (absolute path from `MARLOW_CLAUDE_BIN`; the probe
+  found `~/.local/bin` isn't on PATH in an SSH shell, so don't rely on
+  PATH) and `_scrubbed_env()`. Add the login runner there, or in a small
+  `server/claude_login.py` that imports both from `invoke.py`. Either way
+  one place starts the binary.
+- **Not in the sandbox.** Turns run under `_confinement_prefix()` (bwrap),
+  where `settings.credentials_path` is in `boundaries.SECRET_PATHS` and
+  hidden. The login has to write that file, so it runs as the server's own
+  user without the confinement prefix, the same as an SSH `claude` login.
+  It's the unmodified CLI's login command with fixed arguments, nothing
+  from the user on its command line.
+- **Auth state:** `auth_monitor.get_status()` reads `.credentials.json`
+  (`refresh_token_expires_at`, `phase`). `/health` (`server/health.py`)
+  already sends `auth_ok` and `reauth_prewarn`, which drive both strips.
+- **The paused queue:** `WorkQueue._wait_for_auth()` in `queue.py` polls
+  `_reauth_needed()` every `auth_recheck_interval_seconds` and resumes on
+  its own once the file shows a live grant. `AuthWatcher` resets its push
+  state when the phase returns to OK. So nothing needs to be told that a
+  login happened.
+- **Routes** go on `public_app` in `app.py` with
+  `Depends(require_device_token)`, which keeps them off the internal
+  socket the sandbox can reach. Add both to `tests/test_public_surface.py`,
+  which pins the public surface. Bodies fall under `BodyLimitMiddleware`'s
+  small default cap, which is plenty.
+
+The runner:
+
+- **Start:** `asyncio.create_subprocess_exec(settings.claude_bin, "auth",
+  "login", stdin=PIPE, stdout=PIPE, stderr=STDOUT, env=_scrubbed_env())`.
+  Read lines until one contains an `https://` URL; the probe saw
+  `If the browser didn't open, visit: https://claude.com/cai/oauth/authorize?...`.
+  Only accept a URL whose host is `claude.com`, `claude.ai` or
+  `anthropic.com` (or a subdomain), so a changed CLI or a surprise
+  can't send the phone somewhere else. If no URL arrives within ~20 s,
+  kill it and return an error that includes nothing from the output but a
+  fixed message. The "Opening browser to sign in…" line is harmless; on a
+  headless box there is no browser to open.
+- **One at a time.** A module-level slot holds the process, its
+  `login_id` (`secrets.token_urlsafe`) and its start time. A new start
+  kills the old one. A finish with a stale id is a 404.
+- **Finish:** take `code`, strip it, refuse anything empty, over ~1 KB,
+  or containing a newline or control character. Write `code + "\n"`,
+  close stdin, wait up to ~60 s for exit.
+- **Success** is the exit code 0 **and** `auth_monitor.get_status()` now
+  reporting a grant whose `refresh_token_expires_at` is later than the
+  one read at start (or present where none was). Either alone isn't
+  proof. On failure, `detail` is the CLI's last non-empty output line,
+  which the probe showed is a plain sentence ("Login successful." on the
+  good path). Check it can't contain the code before passing it on; if
+  unsure, send a fixed message instead.
+- **Timeout:** kill a login that hasn't finished ten minutes after start.
+- **Don't hold the queue.** A `-p` turn may run while the CLI rewrites
+  `.credentials.json`. Several CLI processes sharing one login is ordinary
+  Claude Code use (an interactive session beside a `-p` one), and the CLI
+  writes the file itself. Building a hold for it is machinery for an
+  unmeasured race; revisit only if a turn is seen to fail across a login.
+
 ### Rules
 
-- **The code is never stored or logged**, never in the transcript, the
-  activity log or a crash report, and never reaches the agent. Body-capped
-  and device-token only, like the other write endpoints.
-- **The CLI runs through the module that already shells out to `claude`**
-  (`invoke.py`, or one helper beside it that shares its scrubbed env), so
-  there is still one place that starts the binary.
-- **Hold the queue while a login runs,** at most ten minutes, then kill the
-  CLI. A `-p` turn reading `.credentials.json` while the CLI rewrites it is
-  a race we don't need. At pre-warn time the queue is otherwise running, so
-  this matters there.
+- **The code is never stored or logged**: not in the transcript, the
+  activity log, the journal, an exception message or a crash report, and
+  it never reaches the agent. Grep the log calls in the new module for
+  `code` before review. The URL is fine to log at debug; it carries no
+  secret, only a PKCE challenge and state.
 - Only a device paired to that instance can start it. On Taylor's
   instance that is Taylor's phone, which is the point: Mike is out of the
   loop.
+
+### Clients, in detail
+
+Both clients ship together (CLAUDE.md, "done only when both clients have
+it").
+
+- **iOS:** the strip is `ChatView.swift` (the private `ChatStatus`
+  enum's `.reauthNeeded` / `.reauthPrewarn` cases, their text and colours,
+  near the end of the file); its state is `ChatStore.reauthNeeded` /
+  `reauthPrewarn`, set from `/health`. Add the button to those two cases
+  only, a sheet view for steps 3–5, and two calls in `Networking/APIClient.swift`, beside `health()`. Run
+  `xcodegen generate` if you add a file, and check the test count moves.
+- **web/:** the strip text is `web/src/lib/statusStrip.ts`; `Chat.tsx`
+  passes `reauthNeeded` / `reauthPrewarn` through. Same button, a sheet in
+  the existing modal style, and the two calls in `web/src/lib/api.ts`. Keep
+  `login_id` in `sessionStorage` while the sheet is open: on Android the
+  browser trip can push the PWA out of memory, and coming back to an empty
+  sheet means starting over.
+- **The contract:** update STA-2/STA-3 in `docs/chat-ux-contract.md` (the
+  strip's wording and the new button).
+- Wording lives in the apps; the server sends `ok` and `detail` only.
+
+### Tests
+
+- **Server, test first.** Follow `tests/conftest.py`'s fake-claude pattern
+  (stubs are real executables, since the runner execs `claude_bin`): a fake
+  that prints the two lines the probe saw, reads a line from stdin, and on
+  a known code writes a `.credentials.json` with a later
+  `refreshTokenExpiresAt` and exits 0. Cases: URL returned; non-allowlisted
+  URL refused; no URL → timeout error; good code → ok; wrong code (fake
+  exits 1) → not ok; exit 0 without a new grant → not ok; second start kills
+  the first; stale `login_id` → 404; code with a newline or over the cap →
+  422; neither route reachable without a device token; the code appears in
+  no log record (capture logs in the good and bad paths).
+- **iOS and web:** the strip shows the button in both reauth states and
+  not in the others; the sheet posts the code it was given; a failed
+  finish shows the detail and keeps the sheet open.
+
+### Shipping
+
+- A `changes.json` entry (category: how Marlow behaves; part: both), in
+  the same PR: "When Marlow's Claude sign-in runs out, you can sign in
+  again from the app."
+- `/code-review high` and `/security-review` (it handles a credential and
+  adds two routes).
+- No identity change: the agent never sees this.
+- Try it on Mike's box first (pre-warn is enough to test, no need to wait
+  for expiry), then Taylor's before her next expiry, about a month
+  after the December 2026 re-login.
 
 ### The probe: passed (2026-12-20, CLI 2.1.301, on Mike's box)
 

@@ -46,11 +46,11 @@ than a couple of weeks, or the work it ranks has moved, redo it.
 
 ### Bigger features that add capability
 
-4. **Garmin connection** (`backlog.md`). The biggest new ability on
-   the list: activities, sleep and health data arrive on their own instead of
-   via screenshots. The gates come first: the MCP servers are unofficial and
-   take the user's own Garmin credentials, so Mike reads the code; the
-   operator installs it; the credential goes in the env-secrets path.
+4. **Apple Health sync** (`apple-health-sync.md`). The biggest new
+   ability on the list: sleep, heart rate, steps and workouts arrive on
+   their own, through Garmin's official sync to Health. Run detail (cadence,
+   stride, splits) isn't in Health; whether to fetch it from Garmin is
+   `garmin-sync-investigation.md`, research before any code.
 5. **Approval card names the Drive doc** (`tool-approval-ux.md` piece 2).
    Mike would see which document he's approving, not an opaque ID. The trap
    recorded there: the title must not come from the model.

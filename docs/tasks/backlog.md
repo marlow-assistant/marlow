@@ -45,6 +45,11 @@ Tags: *not started*, *specced* (ready for an implementor), *in progress*,
   the document's title, then standing per-doc read approval. *not started*;
   Drive gives `claude -p` no tools yet (`onboarding-v2.md`).
 - **Seeded morning brief** (`default-infrastructure.md` step 4). *not started*
+- **Apple Health sync** (`apple-health-sync.md`): sleep, resting and
+  all-day heart rate, steps and workouts from the phone, for nudges and the
+  morning brief. iOS sync; web shows status. *not started*
+- **Garmin run detail** (`garmin-sync-investigation.md`): whether and how
+  to fetch cadence, stride and splits. Investigation first. *not started*
 - **To-dos backed by Trello** (`todos-and-reminders.md` part 3). Direction
   only.
 - **Ideas seen-state sync** across clients (`ideas-seen-sync.md`). *not started*
@@ -131,21 +136,6 @@ these. Each task doc lists exactly what is unseen.
 Sketches: the symptom, what we already know, and the first step. None is a
 spec, and the order means nothing.
 
-
-### Garmin connection (raised 2026-10-22)
-
-Pull runs, sleep and other health data straight from Garmin Connect instead
-of Mike sending screenshots for Marlow to transcribe. Garmin over Strava
-because it carries sleep and health data. The hold until open-source lifted
-2026-10-28. Garmin's official API is partner-only, so the options are
-unofficial community MCP servers that log in with the user's own Garmin
-credentials; at least one is read-only and caches tokens to avoid lockouts.
-Unvetted: maintenance status, what it does with the credentials, and how it
-fits `connector-policy.md`, `egress-and-webfetch.md` and the
-`AGENT_CONFIG_PATHS` rule (a local MCP entry is installed by the operator,
-never by Marlow). First step: read the candidate repos, then a probe like
-`scripts/probe-weather-mcp.sh`. Health data is the most sensitive store
-Marlow would hold; the credential has to live in the env-secrets path.
 
 ### Friendlier display of tool use (raised 2026-08-12)
 

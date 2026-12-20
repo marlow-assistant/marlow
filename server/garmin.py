@@ -209,3 +209,125 @@ class Client:
         """The activity's original file: a ZIP holding its FIT file."""
         return self._get(f"/download-service/files/activity/{int(activity_id)}", None,
                          "application/zip, application/x-zip-compressed, application/octet-stream")
+
+
+# --- the command line -------------------------------------------------------------
+
+def _shape(value: Any, depth: int = 0) -> str:
+    """Keys and types only, never values: safe to paste into a builder
+    session when Garmin's answers need reading."""
+    if isinstance(value, dict):
+        if depth >= 2:
+            return f"object({len(value)} keys)"
+        inner = ", ".join(f"{k}: {_shape(v, depth + 1)}" for k, v in sorted(value.items()))
+        return "{" + inner + "}"
+    if isinstance(value, list):
+        return f"list[{len(value)}] of {_shape(value[0], depth + 1)}" if value else "list[0]"
+    return "null" if value is None else type(value).__name__
+
+
+def _check(key: str) -> None:
+    """One cheap call: the token exchange and the activity list for today."""
+    from datetime import date
+
+    today = date.today().isoformat()
+    Client(key).get_json("/activitylist-service/activities/search/activities",
+                         {"start": 0, "limit": 1, "startDate": today, "endDate": today})
+
+
+def _main(argv: list[str]) -> int:
+    """`python -m server.garmin add | check | remove | shapes | backfill YYYY-MM-DD`,
+    run as the instance's user from its checkout (docs/tasks/garmin-sync.md)."""
+    import getpass
+    import sys
+    from datetime import date, datetime, timedelta, timezone
+
+    command = argv[0] if argv else ""
+    try:
+        if command == "add" and len(argv) == 1:
+            print("Make a key in Garmin Connect on the web: Settings, Personal API token. Garmin shows it once.")
+            key = getpass.getpass("Personal API key (not shown): ").strip()
+            _check(key)
+            save_key(key)
+            print("Garmin accepted the key and it is saved. The sync starts within a few minutes, "
+                  "inside the user's day.")
+            return 0
+        if command == "check" and len(argv) == 1:
+            key = load_key()
+            if key is None:
+                raise GarminError("no key is set up on this box; add one with `python -m server.garmin add`")
+            _check(key)
+            print("Garmin accepts the key.")
+            return 0
+        if command == "remove" and len(argv) == 1:
+            remove_key()
+            print("Removed the key. Stored Garmin data stays until it is deleted from the app's Settings.")
+            return 0
+        if command == "shapes" and len(argv) == 1:
+            key = load_key()
+            if key is None:
+                raise GarminError("no key is set up on this box")
+            client = Client(key)
+            day = date.today() - timedelta(days=1)
+            week = (day - timedelta(days=6)).isoformat()
+            yesterday = day.isoformat()
+            for label, path, params in (
+                ("activities", "/activitylist-service/activities/search/activities",
+                 {"start": 0, "limit": 5, "startDate": week, "endDate": yesterday}),
+                ("daily summaries", "/usersummary-service/v2/dailysummaries",
+                 {"startDate": yesterday, "endDate": yesterday}),
+                ("sleep", "/sleep-service/sleep/dailySleep", {"date": yesterday}),
+                ("HRV", f"/hrv-service/hrv/daily/{week}/{yesterday}", None),
+                ("heart rate", "/wellness-service/wellness/dailyHeartRate", {"date": yesterday}),
+                ("VO2 max", f"/metrics-service/metrics/maxmet/daily/{week}/{yesterday}", None),
+            ):
+                print(f"{label}: {_shape(client.get_json(path, params))}")
+            return 0
+        if command == "backfill" and len(argv) == 2:
+            from server import garmin_store, garmin_sync
+            from server.todos import user_zone
+
+            try:
+                since = date.fromisoformat(argv[1]).isoformat()
+            except ValueError:
+                print("usage: python -m server.garmin backfill YYYY-MM-DD", file=sys.stderr)
+                return 2
+            key = load_key()
+            if key is None:
+                raise GarminError("no key is set up on this box")
+            client, store = Client(key), garmin_store.store
+            now = datetime.now(timezone.utc)
+            zone = user_zone(now)
+            today = now.astimezone(zone).date()
+            wellness = (today - timedelta(days=garmin_store.KEEP_DAYS)).isoformat()
+            print(f"Activities since {since}, and wellness for the last {garmin_store.KEEP_DAYS} days, "
+                  "one call every two seconds. This takes a few minutes.")
+            # Wellness goes MAX_RANGE_DAYS at a time, so a few passes cover it.
+            for n in range(garmin_store.KEEP_DAYS // garmin_sync.MAX_RANGE_DAYS + 1):
+                garmin_sync.run_pass(client, store, datetime.now(timezone.utc), zone,
+                                     activities_since=since if n == 0 else None,
+                                     wellness_since=wellness if n == 0 else None,
+                                     budget=garmin_sync.BACKFILL_BUDGET, pace=garmin_sync.BACKFILL_PACE_SECONDS)
+                state = store.state()
+                if state.get("error") or state.get("wellness_through", "") >= (today - timedelta(days=1)).isoformat():
+                    break
+            state = store.state()
+            if state.get("error"):
+                raise GarminError(f"stopped: {state['error']}")
+            print(f"Done: {store.counts()}")
+            return 0
+    except KeyRejected as e:
+        print(f"Garmin rejected the key: {e}", file=sys.stderr)
+        return 1
+    except GarminError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return 1
+    print("usage: python -m server.garmin add | check | remove | shapes | backfill YYYY-MM-DD\n"
+          "(add asks for the key at a hidden prompt; never put it on the command line)", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    import sys
+
+    sys.exit(_main(sys.argv[1:]))

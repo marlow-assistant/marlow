@@ -1,0 +1,84 @@
+"""`python -m server.garmin`, run on the box as the instance's user
+(docs/tasks/garmin-sync.md, "The key"). The key is typed at a hidden prompt,
+never on the command line."""
+from __future__ import annotations
+
+import pytest
+
+from server import garmin, garmin_store, garmin_sync
+
+
+@pytest.fixture
+def box(tmp_path, monkeypatch):
+    monkeypatch.setattr(garmin, "key_path", lambda: tmp_path / "garmin_key.json")
+    store = garmin_store.Store(tmp_path / "garmin.json")
+    monkeypatch.setattr(garmin_store, "store", store)
+    checked = []
+
+    class Client:
+        def __init__(self, key):
+            self.key = key
+
+        def get_json(self, path, params=None):
+            checked.append((self.key, path))
+            if self.key == "bad-key":
+                raise garmin.KeyRejected("no")
+            return [] if path.startswith("/activitylist") else {"calendarDate": "2026-12-18", "a": 1, "b": None}
+
+    monkeypatch.setattr(garmin, "Client", Client)
+    return store, checked
+
+
+def test_add_asks_at_a_hidden_prompt_checks_the_key_and_saves_it(box, monkeypatch, capsys) -> None:
+    _, checked = box
+    monkeypatch.setattr("getpass.getpass", lambda prompt="": "good-key")
+    assert garmin._main(["add"]) == 0
+    assert garmin.load_key() == "good-key"
+    assert checked and checked[0][0] == "good-key"
+    assert "good-key" not in capsys.readouterr().out
+
+
+def test_a_key_garmin_rejects_is_not_saved(box, monkeypatch, capsys) -> None:
+    monkeypatch.setattr("getpass.getpass", lambda prompt="": "bad-key")
+    assert garmin._main(["add"]) == 1
+    assert garmin.load_key() is None
+    assert "rejected" in capsys.readouterr().err.lower()
+
+
+def test_a_key_on_the_command_line_is_refused(box) -> None:
+    assert garmin._main(["add", "good-key"]) == 2
+    assert garmin.load_key() is None
+
+
+def test_remove_deletes_the_key(box) -> None:
+    garmin.save_key("k")
+    assert garmin._main(["remove"]) == 0
+    assert garmin.load_key() is None
+
+
+def test_check_without_a_key_says_so(box, capsys) -> None:
+    assert garmin._main(["check"]) == 1
+    assert "no key" in capsys.readouterr().err.lower()
+
+
+def test_shapes_prints_keys_never_values(box, capsys) -> None:
+    garmin.save_key("k")
+    assert garmin._main(["shapes"]) == 0
+    out = capsys.readouterr().out
+    assert "calendarDate" in out and "2026-12-18" not in out
+
+
+def test_backfill_runs_one_paced_pass_over_the_history(box, monkeypatch) -> None:
+    garmin.save_key("k")
+    seen = []
+    monkeypatch.setattr(garmin_sync, "run_pass", lambda client, store, now, zone, **kw: seen.append(kw))
+    assert garmin._main(["backfill", "2025-03-30"]) == 0
+    first = seen[0]
+    assert first["activities_since"] == "2025-03-30" and first["wellness_since"] is not None
+    assert all(kw["pace"] >= 1.0 and kw["budget"] > garmin_sync.MAX_CALLS_PER_PASS for kw in seen)
+    assert len(seen) <= 4  # wellness 90 days in 28-day chunks, then it stops
+
+
+def test_backfill_needs_a_date(box) -> None:
+    garmin.save_key("k")
+    assert garmin._main(["backfill", "last year"]) == 2

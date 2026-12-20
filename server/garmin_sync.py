@@ -38,6 +38,9 @@ MAX_CALLS_PER_PASS = 40
 # Range calls ask for at most this many days at once.
 MAX_RANGE_DAYS = 28
 PAGE = 100
+# `python -m server.garmin backfill`: one deliberate run, paced.
+BACKFILL_BUDGET = 400
+BACKFILL_PACE_SECONDS = 2.0
 
 
 class _OverBudget(Exception):

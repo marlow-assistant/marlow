@@ -34,7 +34,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from server import active_turn, activity_log, changes, deny_detail, gcal, health, ideas, mail, messaging, onboarding, schedules, todo_tools, transcribe, transcript, transparency, usage_report, web_static, webpush
+from server import active_turn, activity_log, changes, deny_detail, garmin_sync, garmin_tools, gcal, health, ideas, mail, messaging, onboarding, schedules, todo_tools, transcribe, transcript, transparency, usage_report, web_static, webpush
 from server.auth_monitor import auth_watcher
 from server.body_limit import BodyLimitMiddleware
 from server.request_deadline import RequestDeadlineProtocol
@@ -167,12 +167,14 @@ async def _lifespan(app: FastAPI):
     auth_watcher.start()
     idle_compaction_watcher.start()
     reminder_watcher.start(work_queue)
+    garmin_sync.garmin_watcher.start()
     # In the background, on the transcription worker. If loading holds the GIL
     # the loop pauses for it (2.4 s on the slowest box measured), which
     # update.sh's 10 s health wait covers.
     transcriber.preload_if_used()
     yield
     transcriber.shutdown()
+    await garmin_sync.garmin_watcher.stop()
     await reminder_watcher.stop()
     await idle_compaction_watcher.stop()
     await auth_watcher.stop()
@@ -762,6 +764,23 @@ def dismiss_idea(
     if not ideas.dismiss(idea_id, body.reason):
         raise HTTPException(status_code=404, detail="no open idea with that id")
     return {"ok": True}
+
+
+@public_app.get("/v1/garmin")
+def get_garmin(token: str = Depends(require_device_token)) -> dict[str, Any]:
+    """The Garmin section of Settings on both clients (docs/tasks/garmin-sync.md,
+    "Both clients"): whether a key is set and works, the last check, the
+    newest activity, a rate-limit pause, and how much is stored. Facts; the
+    clients word them."""
+    return garmin_tools.status()
+
+
+@public_app.delete("/v1/garmin")
+def delete_garmin(token: str = Depends(require_device_token)) -> dict[str, Any]:
+    """"Turn off and delete": the stored Garmin data and the key, so the sync
+    stops. Adding a key again is done on the box. Answers with the status."""
+    garmin_tools.turn_off()
+    return garmin_tools.status()
 
 
 @public_app.get("/v1/todos")
@@ -1582,6 +1601,21 @@ async def mail_tool(body: MailToolBody) -> dict[str, Any]:
     passwords; the relay never sees them. In a thread: IMAP is blocking
     network I/O."""
     text, is_error = await asyncio.to_thread(mail.call, body.name, body.arguments)
+    return {"text": text, "is_error": is_error}
+
+
+class GarminToolBody(BaseModel):
+    name: str
+    arguments: Any = None
+
+
+@internal_app.post("/internal/garmin/tool")
+async def garmin_tool(body: GarminToolBody) -> dict[str, Any]:
+    """Answer one Garmin tool call from server/garmin_mcp.py
+    (docs/tasks/garmin-sync.md). Socket trust, like the to-do tools. Every
+    tool only reads the store a sync pass wrote; none reaches Garmin. In a
+    thread: file I/O."""
+    text, is_error = await asyncio.to_thread(garmin_tools.call, body.name, body.arguments)
     return {"text": text, "is_error": is_error}
 
 

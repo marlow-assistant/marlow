@@ -227,13 +227,28 @@ Their task docs hold the detail.
   Claude installs Debug builds with
   `xcodebuild` + `devicectl` (a phone on Wi-Fi only: build for
   `generic/platform=iOS`, install with `devicectl`).
-- **CLI:** 2.1.301 on the box, for both `marlow` and `mike` (Mike, 2026-10-16,
-  from 2.1.284). Re-checked the same day:
-  - the init event lists exactly `VETTED_BUILTIN_TOOLS`, with Gmail 30,
-    Calendar 9 and weather 3, and no settings warnings;
-  - the hook-deny-over-allow contract and the `permission_denials` shape hold;
-  - `probe-weather-mcp.sh` and `probe-shadow-fork.sh` (since removed) pass;
-  - the `haiku` alias now runs Haiku 5.5.
+- **CLI:** 2.1.354 on Mike's instance (2026-12-21, from 2.1.301), which moves
+  the `sonnet` alias to Sonnet 5.6. The other instances and boxes were not
+  updated. Checked the same day:
+  - `--model=sonnet` runs `claude-sonnet-5-6` on the subscription
+    (`apiKeySource: none`), and the init event lists exactly
+    `VETTED_BUILTIN_TOOLS`;
+  - with `MCP_CONNECTION_NONBLOCKING=false` (what cron turns set), Gmail and
+    Calendar were `connected` at init; without it, and without
+    `--mcp-config`, every connector was `pending`. One run each;
+  - the hook-deny-over-allow contract and the `permission_denials` shape hold
+    (`probe-allow-vs-hook.sh`).
+
+  **Not checked:** what the `opus` alias runs. The hook probe names no model
+  and ran on Opus 5.5, although the docs say 2.1.354 defaults to 5.6. Run
+  `--model=opus` before updating an instance that uses it. Also not re-run:
+  `probe-weather-mcp.sh`. To go back: `claude install 2.1.301`.
+
+  The init event isn't the whole tool list: the session file's
+  `api-request-shape` line also shows a server-side `advisor` tool that
+  `--tools` doesn't remove. It was there on 2.1.301 too, with no calls in the
+  25 newest sessions, and Anthropic retires it for subscriptions on
+  2027-01-05.
 
   `mike` is **not logged in**, so `probe-allow-vs-hook.sh` ran as `marlow`
   through a `claude --setting-sources local` wrapper, which keeps the live

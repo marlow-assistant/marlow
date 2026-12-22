@@ -1,7 +1,8 @@
 # Connector drops — turns that start without Gmail and Calendar
 
-**Status: OPEN, measuring (Mike, 2026-10-17: "I'm not happy that they go
-away randomly").** Built 2026-10-18 and live on Mike's box: cron turns pass
+**Status: CLOSED 2026-12-22 (Mike).** Fixed for scheduled turns; the rare chat
+miss is accepted. Opened 2026-10-17 (Mike: "I'm not happy that they go away
+randomly"). Built 2026-10-18 and live on Mike's box: cron turns pass
 `MCP_CONNECTION_NONBLOCKING=false`, and every streamed turn's activity-log
 record carries `mcp_not_connected` (see "What was built").
 
@@ -9,8 +10,8 @@ record carries `mcp_not_connected` (see "What was built").
 started without Gmail or Calendar; 4 of 680 chat turns did. So by the rule
 under "What was built", the wait works for cron. Chat still starts without
 waiting. Nearly every record names `claude.ai Trello`, so filter it out before
-counting. Next is Mike's call: close this, or do something about chat.
-Server-side only; neither client shows the field.
+counting. Reopen if a cron turn starts without Gmail or Calendar, or if Mike
+notices it in chat. Server-side only; neither client shows the field.
 
 ## The symptom
 
@@ -151,7 +152,9 @@ Still to confirm:
   work queue, so a chat turn sent during it waits too. The wait is bounded by
   `MCP_TIMEOUT` (30 s), and so far connectors have been back in 2–15 s.
 
-## Options, cheapest first (not decided)
+## Options not needed, kept in case this reopens
+
+The second one, the CLI waiting for connectors, is what was built for cron.
 
 - **Prompt: don't bail on the first look.** If Gmail is missing, `ToolSearch`
   once more before giving up. That costs one tool call, and on the race

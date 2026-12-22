@@ -281,16 +281,17 @@ Their task docs hold the detail.
   `scripts/probe-connectors.sh` rather than taking its word.
 - **Don't re-derive sizing by argument.** Re-run the measuring script
   instead (`tool-approval-ux.md`: `scripts/replay-bash-vetting.py`).
-- **A turn can start without the claude.ai connectors,** on 1–3 turns most
-  days. The tools usually come back within seconds, mid-turn, but eight
-  `email-flash` runs since Oct 2 ran blind and replied `[silent]`. The sign
+- **A chat turn can start without the claude.ai connectors,** rarely. The
+  tools usually come back within seconds, mid-turn. Cron turns did it too
+  until 2026-10-18: eight `email-flash` runs ran blind and replied
+  `[silent]`. The sign
   is a `deferred_tools_delta` whose `removedNames` lists
   `mcp__claude_ai_Gmail__*`, or, caught live 2026-10-17, a stream `init`
   event with every claude.ai server `pending`. Cron turns now wait for MCP
   (`MCP_CONNECTION_NONBLOCKING=false`), and every turn logs
   `mcp_not_connected` to the activity log. No cron turn since has started
-  without Gmail or Calendar; a few chat turns have (read 2026-12-22,
-  `docs/tasks/connector-drops.md`).
+  without Gmail or Calendar; 4 of 680 chat turns have, which is accepted
+  (closed 2026-12-22, `docs/tasks/connector-drops.md`).
 - **A slow connector taxes every turn, even when it's denied.** Trello added
   about 30 s to CLI startup until Mike disconnected it (2026-10-21). He wants
   connectors like it back without that lag. The backlog task is

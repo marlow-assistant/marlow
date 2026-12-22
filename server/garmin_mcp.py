@@ -66,7 +66,7 @@ TOOLS: list[dict] = [
         "mile and 5 km within the workout, whether it set a record, per-lap splits for runs, and "
         "recovery_h, the watch's recovery time counted from when the workout ended. A workout logged "
         "in another app can show up here too, through Apple Health, sometimes beside the watch's own "
-        "record of it. Fitbod's runs and walks are copies of these; ignore them. "
+        "record of it: count the two as one. Fitbod's runs and walks are copies of these; ignore them. "
         "Default: the last 14 days. " + _FRESHNESS,
         {
             "from": {"type": "string", "description": "first date, YYYY-MM-DD"},

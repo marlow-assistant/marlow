@@ -1,39 +1,14 @@
-// The activity line (STR-9, STR-10, STR-11). Port of `TurnActivity.label` /
-// `describesUnseenWork` (APIModels.swift) and `ActivityPlaybackState`
+// The activity line (STR-9, STR-10). Port of `TurnActivity.label`
+// (APIModels.swift) and `ActivityPlaybackState`
 // (ChatStore.swift). Pure: the clock is an argument, there are no timers.
 
 import type { TurnActivity } from "./types";
 
 // MARK: Labels (STR-10)
 
-/** The two labels that describe work with nothing to show for it. Named rather
- * than written inline because the view has to recognise them: once the reply is
- * typing itself in the bubble, these say strictly less than the text above them
- * and are hidden. A tool label is the opposite: it is the only thing explaining
- * why the text has stopped. */
 export const THINKING = "Thinking…";
 export const WRITING = "Writing…";
 export const USING_A_TOOL = "Using a tool…";
-
-/** STR-11. Absent counts as unseen work (hidden once text has streamed). */
-export function describesUnseenWork(label: string | null | undefined): boolean {
-  if (label == null) return true;
-  return label === THINKING || label === WRITING;
-}
-
-/** STR-11: the in-row status label for a running placeholder. Once the reply is
- * typing itself, the text IS the status, and a spinner saying "Thinking…" under
- * it says strictly less than the words moving above it (Mike, 2026-09-02). A
- * TOOL label is the exception and is kept: during an interleaved turn the text
- * stops mid-answer while the model goes back to a tool, and that label is then
- * the only thing explaining why. Returns null when nothing should be shown. */
-export function runningLabel(
-  activityLabel: string | null | undefined,
-  hasStreamedText: boolean,
-): string | null {
-  if (hasStreamedText && describesUnseenWork(activityLabel)) return null;
-  return activityLabel ?? THINKING;
-}
 
 /** Friendly, bounded copy for the UI. Tool names select known wording but are
  * NEVER rendered: MCP connectors control those names, so an unknown value is

@@ -36,18 +36,8 @@ struct TurnActivity: Decodable, Equatable {
     /// Friendly, bounded copy for the UI. Tool names select known wording but
     /// are never rendered: MCP connectors control those names, so an unknown
     /// value is arbitrary semi-trusted text rather than user-facing copy.
-    /// The two labels that describe work with nothing to show for it. Named
-    /// rather than written inline because the view has to recognise them: once
-    /// the reply is typing itself in the bubble, these say strictly less than
-    /// the text above them and are hidden. A tool label is the opposite — it
-    /// is the only thing explaining why the text has stopped.
     static let thinking = "Thinking…"
     static let writing = "Writing…"
-
-    static func describesUnseenWork(_ label: String?) -> Bool {
-        guard let label else { return true }
-        return label == thinking || label == writing
-    }
 
     var label: String {
         guard kind == "tool_start" else {

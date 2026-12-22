@@ -19,8 +19,8 @@ export function useStream(store: ChatStore, id: string): StreamState | undefined
   );
 }
 
-/** Several placeholders' streams, for the presence header. Re-renders the
- * header (not the list) on their ticks. */
+/** Several placeholders' streams, for the working status. Re-renders
+ * `Chat`, not the memoised rows, on their ticks. */
 export function useStreams(store: ChatStore, ids: string[]): Map<string, StreamState | undefined> {
   const key = ids.join(",");
   const [, bump] = useState(0);

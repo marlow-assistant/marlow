@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import Marlow
 
-/// The header is the one place a working turn is described once it has
-/// scrolled off screen, so the failure worth guarding is it describing the
+/// The status at the foot of the chat is the one place a working turn is
+/// described, so the failure worth guarding is it describing the
 /// WRONG turn, or claiming work nobody is doing.
 struct ChatPresenceTests {
 
@@ -76,9 +76,27 @@ struct ChatPresenceTests {
         #expect(ChatPresence.of(messages) == .active("Searching the web…"))
     }
 
-    @Test func onlyTheTailIsSearched() {
-        let stranded = Self.message(.assistant, .running, label: "Reading a file…")
-        let done = (0..<ChatPresence.searchWindow).map { _ in Self.message(.assistant, .done) }
-        #expect(ChatPresence.of([stranded] + done) == .idle)
+    /// A retry restarts the failed reply where it is, however far back.
+    @Test func aRetriedReplyFarUpTheTranscriptCounts() {
+        let retried = Self.message(.assistant, .running, label: "Reading a file…")
+        let done = (0..<50).map { _ in Self.message(.assistant, .done) }
+        #expect(ChatPresence.of([retried] + done) == .active("Reading a file…"))
+    }
+
+    /// A second message sent mid-turn: one status, under it, saying what the
+    /// older turn is doing. Each reply used to draw its own, so the older
+    /// one's came and went above the second message (Mike, 2026-12-22).
+    @Test func theStatusIsUnderTheLastRow() {
+        let messages = [
+            Self.message(.user, .done),
+            Self.message(.assistant, .running, label: "Writing a file…", streamed: "Let me look."),
+            Self.message(.user, .done),
+            Self.message(.assistant, .running),
+        ]
+        #expect(ChatPresence.status(in: messages) == .init(rowId: messages[3].id, label: "Writing a file…"))
+    }
+
+    @Test func anIdleChatHasNoStatus() {
+        #expect(ChatPresence.status(in: [Self.message(.assistant, .done)]) == nil)
     }
 }

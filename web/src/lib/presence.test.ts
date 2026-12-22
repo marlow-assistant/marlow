@@ -1,9 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { SEARCH_WINDOW, THINKING, WRITING, presenceOf } from "./presence";
+import { THINKING, WRITING, presenceOf } from "./presence";
 import type { ChatMessage, MessageStatus, Role } from "./types";
 
-// The header is the one place a working turn is described once it has scrolled
-// off screen, so the failure worth guarding is it describing the WRONG turn, or
+// The status at the foot of the chat is the one place a working turn is
+// described, so the failure worth guarding is it describing the WRONG turn, or
 // claiming work nobody is doing.
 
 const labels = new Map<string, string>();
@@ -79,10 +79,11 @@ describe("presence", () => {
     expect(presenceOf(messages, lookups)).toEqual(active("Searching the web…"));
   });
 
-  test("only the tail is searched", () => {
-    const stranded = message("assistant", "running", "Reading a file…");
-    const done = Array.from({ length: SEARCH_WINDOW }, () => message("assistant", "done"));
-    expect(presenceOf([stranded, ...done], lookups)).toEqual(idle);
+  // A retry restarts the failed reply where it is, however far back.
+  test("a retried reply far up the transcript counts", () => {
+    const retried = message("assistant", "running", "Reading a file…");
+    const done = Array.from({ length: 50 }, () => message("assistant", "done"));
+    expect(presenceOf([retried, ...done], lookups)).toEqual(active("Reading a file…"));
   });
 
   test("works with no lookups at all", () => {

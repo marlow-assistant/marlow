@@ -419,7 +419,6 @@ export function Chat({
   const newestId = messages[messages.length - 1]?.id;
 
   const inFlight = messages
-    .slice(-20)
     .filter((m) => m.role === "assistant" && (m.status === "sending" || m.status === "running"))
     .map((m) => m.id);
   const streams = useStreams(store, inFlight);
@@ -445,7 +444,7 @@ export function Chat({
     <ReaderContext.Provider value={reader}>
     <div className="chat">
       <PresenceHeader
-        presence={presence}
+        busy={presence.kind === "active"}
         face={face}
         ideasDot={ideas.dot}
         todosBadge={todos.badge}
@@ -484,6 +483,7 @@ export function Chat({
                 pairedAway={pairedAway.has(m.id)}
                 isNew={m.id === newestId && initialScrollDone.current}
                 onImageLoad={onImageLoad}
+                working={m.id === newestId && presence.kind === "active" ? presence.label : undefined}
               />
             );
           })}

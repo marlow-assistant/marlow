@@ -898,6 +898,11 @@ button {
   min-height: 20px;
 }
 
+/* Under a bubble or an error, not under an empty placeholder. */
+* + .working {
+  margin-top: 8px;
+}
+
 .working-dots {
   display: inline-flex;
   gap: 3px;

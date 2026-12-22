@@ -12,7 +12,7 @@ import {
   waitDone,
 } from "./fixtures";
 
-test("STR-8 / STR-11: no bubble until there is text; tool labels show before it; the generic labels hide once it streams", async ({
+test("STR-8 / STR-11: no bubble until there is text; a status shows on every frame of the turn", async ({
   page,
 }) => {
   const token = uniq("tool");
@@ -42,14 +42,43 @@ test("STR-8 / STR-11: no bubble until there is text; tool labels show before it;
   expect(read, "Reading a file… shown before text").toBeGreaterThanOrEqual(0);
   expect(search, "Searching… shown before text").toBeGreaterThan(read);
 
-  // STR-11: once text is on screen, Thinking… / Writing… are gone.
+  // STR-11: the status stays once text is on screen.
   const typing = running.filter((s) => s.bubbles > 0);
   expect(typing.length).toBeGreaterThan(0);
-  expect(typing.filter((s) => s.label === "Thinking…" || s.label === "Writing…")).toEqual([]);
+  expect(typing.every((s) => !!s.label), "a status on every frame while it types").toBe(true);
 
   // Settled: a bubble with the reply, no indicator.
   await expect(reply.locator(".bubble")).toHaveCount(1);
   await expect(reply.locator(".working")).toHaveCount(0);
+});
+
+test("STA-1: with a second message sent mid-turn there is one status, always below it", async ({ page }) => {
+  const token = uniq("first");
+  const second = uniq("second");
+  await send(page, `#tool #long ${token}`, token);
+  const user2 = await send(page, `one more thing ${second}`, second);
+  // Every frame until the first turn is over: how many statuses, and where.
+  const seen = await page.evaluate(async (tok) => {
+    const rows = [...document.querySelectorAll<HTMLElement>("[data-testid=transcript] > .row-user")];
+    const u2 = rows.find((r) => r.textContent?.includes(tok))!;
+    const reply1 = u2.previousElementSibling as HTMLElement;
+    const out: Array<{ count: number; below: boolean; label: string | null }> = [];
+    while (reply1.dataset.status === "sending" || reply1.dataset.status === "running") {
+      const all = [...document.querySelectorAll<HTMLElement>("[data-testid=transcript] .working")];
+      out.push({
+        count: all.length,
+        below: all.every((el) => el.getBoundingClientRect().top >= u2.getBoundingClientRect().bottom - 1),
+        label: all.at(-1)?.textContent ?? null,
+      });
+      await new Promise(requestAnimationFrame);
+    }
+    return out;
+  }, second);
+  expect(seen.length).toBeGreaterThan(20);
+  expect(seen.filter((s) => s.count !== 1 || !s.below)).toEqual([]);
+  expect(seen.some((s) => s.label === "Searching…"), "the older turn's tool is what it says").toBe(true);
+  await waitDone(replyOf(user2), 40_000);
+  await expect(page.locator(".working")).toHaveCount(0);
 });
 
 test("STR-8: a failed turn's reason sits beneath the user bubble, not in a bubble", async ({ page }) => {

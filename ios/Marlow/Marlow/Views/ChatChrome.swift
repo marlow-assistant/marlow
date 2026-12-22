@@ -1,8 +1,8 @@
 import SwiftUI
 import UIKit
 
-/// Marlow's face floating over the top of the transcript, with a pill under it
-/// that says what the turn in flight is doing.
+/// Marlow's face floating over the top of the transcript, with its name in a
+/// pill under it.
 ///
 /// **This replaced the navigation bar**, and took over both of its jobs. The
 /// bar's title was "Sonnet/Low", a diagnostic Mike asked for on 2026-08-27 so
@@ -10,17 +10,18 @@ import UIKit
 /// to a chip top-left, and the chip was removed 2026-10-12 (Mike: low value;
 /// the lightbulb took its slot, and model and effort stay visible in
 /// Settings). The bar's leading icon answered "whose
-/// conversation is this"; the avatar still does. What is new is the working
-/// state, which used to be a spinner inside the reply's own row and scrolled
-/// away with it. The header does not scroll, so "Searching the web…" is
-/// visible from anywhere in the transcript.
+/// conversation is this"; the avatar still does, and its ring says that Marlow
+/// is working, from anywhere in the transcript. What it is doing is said at
+/// the foot of the chat (`WorkingIndicator`); the pill said it until
+/// 2026-12-22 (Mike: it belongs lower down, where the web had it).
 ///
 /// Tapping the avatar opens what Marlow has done. For now that is the activity
 /// log on its own (docs/tasks/ux-lane.md §2c); step 3's transparency view
 /// (recent actions, SOUL, memory) takes the tap over and holds the log as one
 /// part. Settings stays on the gear, Mike's call, 2026-09-28.
 struct PresenceHeader: View {
-    let presence: ChatPresence
+    /// A turn is in flight.
+    let isWorking: Bool
     /// A spotlight is waiting, or an idea has arrived since the panel was last
     /// opened (`IdeaFormat.showsDot`).
     let ideasHaveNews: Bool
@@ -33,8 +34,6 @@ struct PresenceHeader: View {
     let onTodos: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var isWorking: Bool { presence != .idle }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -80,8 +79,9 @@ struct PresenceHeader: View {
     private var avatar: some View {
         MarlowAvatar(size: 52)
             .overlay {
-                // A slow breath on the ring rather than a spinner: the pill
-                // says what is happening, this only says that something is.
+                // A slow breath on the ring rather than a spinner: the
+                // status at the foot of the chat says what is happening,
+                // this only says that something is.
                 // Static under Reduce Motion, still visibly "on".
                 //
                 // Paused while idle, so an idle chat is not redrawing thirty
@@ -105,25 +105,14 @@ struct PresenceHeader: View {
     }
 
     private var pill: some View {
-        HStack(spacing: 6) {
-            switch presence {
-            case .idle:
-                Text("Marlow")
-                    .font(.subheadline.weight(.semibold))
-            case .active(let label):
-                Text(label)
-                    .font(.subheadline.weight(.medium))
-                    .contentTransition(.opacity)
-            }
-        }
-        .lineLimit(1)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 5)
-        .background(.regularMaterial, in: Capsule())
-        .overlay(Capsule().stroke(Color.primary.opacity(0.08), lineWidth: 0.5))
-        .animation(.easeInOut(duration: 0.2), value: presence)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(accessibilityText)
+        Text("Marlow")
+            .font(.subheadline.weight(.semibold))
+            .lineLimit(1)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 5)
+            .background(.regularMaterial, in: Capsule())
+            .overlay(Capsule().stroke(Color.primary.opacity(0.08), lineWidth: 0.5))
+            .accessibilityLabel(isWorking ? "Marlow is working" : "Marlow")
     }
 
     /// The lightbulb, top-left where the model chip was, balancing the gear in
@@ -165,13 +154,6 @@ struct PresenceHeader: View {
                 }
             }
             .accessibilityLabel(todosBadge > 0 ? "To-dos, \(todosBadge) need attention" : "To-dos")
-    }
-
-    private var accessibilityText: String {
-        switch presence {
-        case .idle: return "Marlow"
-        case .active(let label): return "Marlow is working: \(label)"
-        }
     }
 }
 
@@ -260,20 +242,33 @@ struct FloatingIconButton: View {
     }
 }
 
-/// A small rotating arc in the accent colour, shown at the foot of a reply
-/// that is still being worked on.
+/// What Marlow is doing, beside a small rotating arc in the accent colour: the
+/// one working status, at the foot of the chat (`ChatPresence.status`).
 ///
 /// Deliberately not a "typing" bubble (Mike, 2026-09-28): most of a turn's
 /// wait is tools and thinking, not writing, and three bouncing dots would
-/// claim otherwise. The header says WHAT the work is; this only marks WHERE
-/// the answer will appear.
+/// claim otherwise.
 struct WorkingIndicator: View {
-    /// What VoiceOver says. The visual carries no text.
     let label: String
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        HStack(spacing: 6) {
+            arc
+            Text(label)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .contentTransition(.opacity)
+        }
+        .animation(.easeInOut(duration: 0.2), value: label)
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+    }
+
+    private var arc: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion)) { context in
             let seconds = context.date.timeIntervalSinceReferenceDate
             Circle()
@@ -283,8 +278,5 @@ struct WorkingIndicator: View {
                 .rotationEffect(.degrees(reduceMotion ? 0 : (seconds * 360).truncatingRemainder(dividingBy: 360)))
         }
         .frame(width: 22, height: 22)
-        .padding(.vertical, 4)
-        .accessibilityElement()
-        .accessibilityLabel(label)
     }
 }

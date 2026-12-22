@@ -1,14 +1,14 @@
 import type { Face } from "../lib/faces";
 import { FaceImage } from "./Face";
-import type { ChatPresence } from "../lib/presence";
 
-/** Marlow's face over the transcript, with a pill under it that says what the
- * turn in flight is doing (port of iOS `PresenceHeader`).
+/** Marlow's face over the transcript, with its name in a pill under it (port of
+ * iOS `PresenceHeader`).
  *
  * **This replaced the old menu bar**, and took over its jobs. The avatar
- * answers "whose conversation is this". What is new is the working state. The
- * header does not scroll, so "Searching the web…" is visible from anywhere in
- * the transcript.
+ * answers "whose conversation is this", and its ring says that Marlow is
+ * working, from anywhere in the transcript. What it is doing is said at the
+ * foot of the chat; the pill said it until 2026-12-22 (Mike: it belongs lower
+ * down, where the reply will land).
  *
  * The "Sonnet/Low" model chip that sat top-left (Mike, 2026-08-27) was removed
  * on 2026-10-12: low value, and the ideas lightbulb took its slot. Model and
@@ -21,7 +21,7 @@ import type { ChatPresence } from "../lib/presence";
  * it. A CSS gradient hanging off its bottom edge softens the cut that would
  * otherwise show where rows scroll out (the iOS header's fade). */
 export function PresenceHeader({
-  presence,
+  busy,
   face,
   ideasDot,
   todosBadge,
@@ -30,7 +30,8 @@ export function PresenceHeader({
   onIdeas,
   onTodos,
 }: {
-  presence: ChatPresence;
+  /** A turn is in flight. */
+  busy: boolean;
   face: Face;
   /** A spotlight is open, or an idea is new since the panel was last opened. */
   ideasDot: boolean;
@@ -41,7 +42,6 @@ export function PresenceHeader({
   onIdeas: () => void;
   onTodos: () => void;
 }) {
-  const busy = presence.kind === "active";
   return (
     <header className="presence">
       {/* Clears the pulsing ring (it extends 4px plus its 2.5px stroke past the
@@ -51,16 +51,15 @@ export function PresenceHeader({
           <span className="avatar-face">
             <FaceImage face={face} size={52} crop="header" />
           </span>
-          {/* A slow breath on the ring rather than a spinner: the pill says
-              what is happening, this only says that something is. Static
+          {/* A slow breath on the ring rather than a spinner: the status at
+              the foot of the chat says what is happening, this only says that
+              something is. Static
               (still visibly on) under prefers-reduced-motion. Absent while
               idle, so an idle chat animates nothing. */}
           {busy && <span className="avatar-ring" data-testid="avatar-ring" aria-hidden="true" />}
         </button>
         <div className="presence-pill">
-          <span aria-live="polite" data-testid="presence">
-            {busy ? presence.label : "Marlow"}
-          </span>
+          <span data-testid="presence">Marlow</span>
         </div>
       </div>
       <div className="presence-side">

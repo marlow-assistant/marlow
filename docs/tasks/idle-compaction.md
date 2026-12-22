@@ -214,23 +214,7 @@ Rough: API prices for Sonnet, and an assumed 4K-token summary per compaction, be
 - **Rejected:** turning auto-compact off (nothing then stops a turn from filling the window) and raising its limit (the pause comes later, and every step before it costs more).
 - **What would trigger it:** context passing 250K, or an auto-compact, on an ordinary day. A typical daily peak was 132K over the month before. To look: `compact_boundary` lines with `trigger: auto` in the session files.
 
-### What a new conversation costs before anyone speaks
-
-**About 39K tokens** on the first call (39,338 on 2026-12-22; 36-44K over the week before). That is the floor compaction works against. What the harness adds as text, in characters, because the logs don't split tokens:
-
-| part | characters |
-|---|---|
-| `CLAUDE.md` | 20.6K |
-| The CLI's list of skills | 18.8K |
-| `SOUL.md`, `USER.md` and the memory index | 13.4K |
-| Names of 75 tools loaded on demand | 9.3K |
-| The CLI's own system prompt | about 8K |
-| Connector instructions | 4.8K |
-| `PREFERENCES.md` | 4.3K |
-
-The definitions of the tools that are always loaded come on top; the session file doesn't show their size.
-
-**The skills list is the obvious cut.** It describes 30 skills, mostly for coding and office files, at a guess 5-6K tokens, and Marlow used none of them in the 33 session files since 2026-11-22. Dropping `Skill` from `VETTED_BUILTIN_TOOLS` might remove the list; that needs a probe in a clean shell. It is a small saving while the cache is warm and a full one on every cold start.
+A new conversation starts at about 39K tokens, the floor compaction works against: `startup-context.md`.
 
 ## Reference
 

@@ -124,6 +124,9 @@ these. Each task doc lists exactly what is unseen.
 - **Turn retention numbers** (`turn-retention.md`): undecided, Mike's call.
 - **Probe suite / doctor mode** (`probe-suite-doctor-mode.md`). *parked*
   until a second occasion to run it.
+- **Check-ins that ride a warm cache** (`checkin-warm-cache.md`): run just
+  before the prompt cache expires instead of at a fixed time, for about 5-8%
+  of usage. *parked* until usage nears a plan limit.
 - **Usage telemetry phase 2**, a standing reader (`usage-telemetry.md`).
   *parked*
 - **Nightly consolidation piece 3** (`nightly-consolidation.md`; read

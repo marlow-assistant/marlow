@@ -1,6 +1,6 @@
 # Task — idle-triggered compaction
 
-**Status: SHIPPED. Merged 2026-08-18, deployed 2026-08-19.** `server/idle_compaction.py` (`IdleCompactionWatcher`, modeled on `auth_monitor.AuthWatcher`) polls every 30s and enqueues a raw `/compact` turn against the phone's attended session when three gates pass (below). Later changes: the hysteresis baseline became the minimum reading since the last compaction (2026-08-23); the gate moved onto the true context size (2026-10-05); the idle window went from ~290s to 3000s (2026-10-18). A manual "compact now" is parked (2026-10-09).
+**Status: SHIPPED. Merged 2026-08-18, deployed 2026-08-19.** `server/idle_compaction.py` (`IdleCompactionWatcher`, modeled on `auth_monitor.AuthWatcher`) polls every 30s and enqueues a raw `/compact` turn against the conversation's session when three gates pass (below). Later changes: the hysteresis baseline became the minimum reading since the last compaction (2026-08-23); the gate moved onto the true context size (2026-10-05); the idle window went from ~290s to 3000s (2026-10-18); the clock and the size follow every conversation turn, jobs included, and the window follows the cache lifetime the CLI reports (2026-12-21, no compaction under this rule seen on a box yet). A manual "compact now" is parked (2026-10-09).
 
 Compressed 2026-10-26: the build plan, specs and test lists are cut; git history has the full version.
 

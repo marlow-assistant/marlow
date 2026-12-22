@@ -1,7 +1,9 @@
 # Task — memory file shape: rewrite, don't stratify
 
 **Status: rules SHIPPED 2026-09-04** to `identity/CLAUDE.md` (template) and the
-live `~/marlow-identity/CLAUDE.md` on the box, same change. **One item parked
+live `~/marlow-identity/CLAUDE.md` on the box, same change. **The nightly tidy
+corrects stale lines across all of `memory/` since 2026-12-22** ("Stale lines in
+the files nobody touched", below); not yet seen doing it on a box. **One item parked
 with a decision rule** ("Active documents in `memory/`", below). A lint is
 sketched and deliberately not built.
 
@@ -122,6 +124,8 @@ the old thing.
   bounded, and the turn already knows what changed.
 - **It names the Grep tool** because `bash_policy.py` refuses a recursive shell
   `grep`, and nobody is awake to approve one.
+- **Dated records stay as written.** A saved report or a log says what was true
+  on its day, so the prompt leaves those alone, along with history sections.
 - **It does not clean up older stale lines.** Those need one full pass, which
   the user can ask for in chat.
 - **Published work points the same way.** STALE (arXiv 2605.06527) found models

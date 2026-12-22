@@ -1,6 +1,6 @@
 # Read aloud: hear one reply on demand
 
-**Status:** built on both clients (2026-11-11), on a branch. Unit tests on
+**Status:** merged 2026-11-11, on both clients. Unit tests on
 both, and a Playwright run of the web menu and pill with a fake
 `speechSynthesis`. **Not yet heard on a phone**: neither Phonon on Mike's
 iPhone nor the web app on Android has read a reply this way.

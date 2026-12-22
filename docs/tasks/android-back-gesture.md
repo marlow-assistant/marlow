@@ -5,8 +5,8 @@ navigation. Worth doing before invites (`pre-invite-polish.md`).
 
 ## The problem
 
-The web app has no history handling, so Android's back gesture leaves the app
-from anywhere. Nobody has reported it yet. It showed up in review of the Settings
+Only the photo viewer handles history (`PhotoViewer.tsx`, 2026-11-15), so
+Android's back gesture leaves the app from anywhere else. Nobody has reported it yet. It showed up in review of the Settings
 panes, whose on-screen Back button makes people expect the gesture to work too,
 but every sheet has the same gap. A new Android user would hit it within minutes,
 and it looks like the app closing on them.

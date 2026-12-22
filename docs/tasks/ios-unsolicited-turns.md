@@ -4,8 +4,8 @@
 **Fixed the same evening**, on branch `ios-tz-icon-ux`. **Merged to `main`
 (2026-08-08)**, after `/code-review low` caught a second bug in the fix
 itself — see the new bullet under "Three decisions worth keeping" below.
-Acceptance test passed on-device once; cron job files remain deliberately
-unwritten pending more days of reliability.
+Acceptance test passed on-device once, and scheduled jobs have run daily on the
+box since.
 
 Blocked stage 4 while it stood: the whole value of the morning job is a message
 arriving that Mike did not ask for, and the client could not display one.

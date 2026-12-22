@@ -48,6 +48,8 @@ from `docs/marlow-v2-implementation-plan.md`.
 - **Test first** (Mike, 2026-10-25): write the test, watch it fail for the
   right reason, then implement. That is the proof the test checks the fix.
   Don't build the fix first and revert it to show the test can fail.
+- **A prose rule broken twice becomes a check** (Mike, 2026-12-22): a test,
+  hook or CI step that fails. Don't add another paragraph.
 - **Parallel features each get a branch and a PR** (Mike, 2026-10-31). The
   repo is public, and other sessions or contributors may be writing at the
   same time. Task docs are reasoning-first, not handoff specs.

@@ -110,7 +110,7 @@ weeks old or its picks have moved, redo the review as that file describes.
   (the `marlow-server@` instance on :8444), on a second user's own Pro
   login: the second instance and the iOS paired host. Both
   instances run main; `update.sh` updates one at a time (`MARLOW_USER=` for
-  the second). Still open: a push to that phone hasn't been observed.
+  the second). Pushes reach that phone (2026-12-10).
 - **`default-infrastructure.md`** (2026-10-21): the tidy-up, overnight ideas
   and check-ins become harness jobs, timed by "Your day" and "Check-ins" in
   Settings. Their output shows on Activity. Steps 1–3 shipped on both
@@ -218,10 +218,10 @@ Their task docs hold the detail.
   - `sudo` there needs a real terminal.
   - This Mac has no working `tailscale` CLI, so set
     `MARLOW_PUBLIC_BIND_HOST` explicitly.
-- **Builds** (last recorded 2026-11-06, not re-checked): Mike's instance and
-  phone ran the Settings branch, since squash-merged, so both still need
-  moving to `main`. The second instance and phone had manual to-do order but
-  not Settings. The Android user's box was at the 2026-10-28 repo switch.
+- **Builds** (2026-12-22): Mike's instance and phone run trial builds of
+  unmerged branches most weeks, so check. Taylor's instance and phone were on
+  `main` on 2026-12-19, before Garmin. The Android user's box was last known at
+  the 2026-10-28 repo switch.
   Claude installs Debug builds with
   `xcodebuild` + `devicectl` (a phone on Wi-Fi only: build for
   `generic/platform=iOS`, install with `devicectl`).
@@ -288,8 +288,9 @@ Their task docs hold the detail.
   `mcp__claude_ai_Gmail__*`, or, caught live 2026-10-17, a stream `init`
   event with every claude.ai server `pending`. Cron turns now wait for MCP
   (`MCP_CONNECTION_NONBLOCKING=false`), and every turn logs
-  `mcp_not_connected` to the activity log. The task, measuring whether that
-  closes it, is `docs/tasks/connector-drops.md`.
+  `mcp_not_connected` to the activity log. No cron turn since has started
+  without Gmail or Calendar; a few chat turns have (read 2026-12-22,
+  `docs/tasks/connector-drops.md`).
 - **A slow connector taxes every turn, even when it's denied.** Trello added
   about 30 s to CLI startup until Mike disconnected it (2026-10-21). He wants
   connectors like it back without that lag. The backlog task is

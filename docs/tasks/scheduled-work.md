@@ -3,9 +3,9 @@
 **Status: BUILT and MERGED 2026-07-29** — real cron (P1), then a follow-up for the import
 path and an `internal_app` startup race. `cron/entrypoint.py` exists,
 `tests/test_cron_entrypoint.py` covers it. Corrected 2026-08-01; this line said
-"not started" long after it shipped. What remains is **operational, not code**:
-installing `entrypoint.py` root-owned on the deploy box and authoring the job
-prompt files under `$MARLOW_WORKING_DIR/cron/*.md` (personal content — belongs
+"not started" long after it shipped. Live on the
+box since 2026-08-08: `entrypoint.py` runs from `/opt/marlow/cron`, and the job
+prompts are in `$MARLOW_WORKING_DIR/cron/*.md` (personal content — belongs
 in the identity repo, never here). The rest of this doc is the spec it was built
 from, kept for the reasoning. **Priority (historical):** FIRST of the three "proactive Marlow"
 tasks — see `docs/tasks/apns-push-delivery.md` and

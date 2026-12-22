@@ -35,19 +35,38 @@ saved about 6% by itself; the numbers below are on top of it).
 - **Making the evening one flexible as well saved no more**, because the
   evening job then lost its warm cache.
 
-Rough: it counts cold turns from recorded gaps and sizes, for one person's
-schedule. The script was not kept.
+Rough: it counts cold turns from recorded gaps and sizes. The script was not
+kept. **These numbers fit one set of settings only**: a 07:30-22:00 day with
+check-ins every 4 hours, and Mike's own jobs around them. Another interval
+would save a different amount, so replay it for that user before quoting one.
 
 ## Shape
 
-- Each flexible check-in gets a **window** instead of a time, e.g. 10:00-13:00
-  and 14:00-17:00, derived from "Your day" and `checkin_every_hours` as the
-  fixed times are now (`schedules.checkin_crons`).
+- **The windows come from the user's settings** (Mike, 2026-12-21), never from
+  fixed clock times. `schedules.checkin_crons` already turns "Your day" and
+  "every N hours" into times. Each flexible check-in gets a window around its
+  time, 3/8 of the interval either side and at most 90 minutes:
+
+  | every | window around each time | least time between two check-ins |
+  |---|---|---|
+  | off | no check-ins, no windows | |
+  | 1 h | ±22 min | 16 min |
+  | 2 h | ±45 min | 30 min |
+  | 3 h | ±67 min | 46 min |
+  | 4 h | ±90 min | 60 min |
+  | 5 h | ±90 min | 2 h |
+  | 6 h | ±90 min | 3 h |
+
+  The windows never overlap, so the number of check-ins a day stays what the
+  user chose. A settings change recomputes them, as it re-renders the crontab
+  today. The 3/8 is a starting point, not a measurement.
 - Inside the window it runs **about 45 minutes after the last turn of any
   kind**, if nothing has run since.
 - **If no chance comes, it runs when the window closes.** A check-in is never
   skipped to save usage.
-- The last check-in of the day stays at a fixed time.
+- The last check-in of the day stays at a fixed time. That was measured only on
+  Mike's schedule, where another job follows it within the hour; re-check it
+  for a user without one, and where the day holds a single check-in.
 
 ## Watch for
 

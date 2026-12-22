@@ -472,6 +472,7 @@ struct ChatView: View {
             // `Array(store.messages.enumerated())` copy on every publish.
             let timestampIds = messageIdsNeedingTimestamp
             let failedReplies = failedReplyByUserMessage
+            let working = ChatPresence.status(in: store.messages)
             ZStack(alignment: .bottomTrailing) {
                 ScrollView {
                     // The measuring sentinel is a sibling of the row
@@ -526,6 +527,7 @@ struct ChatView: View {
                                         .flatMap(UUID.init(uuidString:))
                                         .map { failedReplies[$0] == message.id } ?? false,
                                     reportsFrame: followedExchange?.contains(message.id) == true,
+                                    workingLabel: working?.rowId == message.id ? working?.label : nil,
                                     isBeingRead: reader.readingID == message.id,
                                     onReadAloud: { reader.read(id: message.id, text: message.text) },
                                     onStopReading: { reader.stop() }
@@ -639,7 +641,7 @@ struct ChatView: View {
                 // either).
                 .safeAreaInset(edge: .top, spacing: 0) {
                     PresenceHeader(
-                        presence: ChatPresence.of(store.messages),
+                        isWorking: working != nil,
                         ideasHaveNews: ideasStore.showsDot,
                         todosBadge: todosStore.badgeCount,
                         onSettings: { showingSettings = true },
@@ -2145,6 +2147,12 @@ private struct MessageRow: View {
     /// Only the two rows of an exchange `ChatView` is following after a send
     /// measure themselves; every other row stays reader-free.
     var reportsFrame = false
+    /// Set on the last row only, while a turn is in flight: what Marlow is
+    /// doing (`ChatPresence.status`). One for the whole chat, not one per
+    /// reply: with a second message sent mid-turn each placeholder drew its
+    /// own, and the older one's came and went above that second message
+    /// (Mike, 2026-12-22).
+    var workingLabel: String? = nil
     /// Read aloud (docs/tasks/read-aloud.md): this reply is the one playing.
     var isBeingRead = false
     var onReadAloud: () -> Void = {}
@@ -2160,10 +2168,6 @@ private struct MessageRow: View {
         message.clientMsgId != nil
     }
 
-    /// Every non-terminal state gets a spinner, `.stalled` included: the app is
-    /// still polling in all three, and `.stalled` is the one where that is
-    /// least obvious — after a relaunch resumes it, a static line of text is
-    /// indistinguishable from an abandoned message.
     /// The streamed reply, broken at the offsets where a tool call interrupted
     /// it. One piece for the 89% of turns that write a single block; more only
     /// when the model went back to a tool mid-answer, where running the two
@@ -2180,30 +2184,6 @@ private struct MessageRow: View {
         switch message.status {
         case .sending, .running, .stalled: return true
         case .done, .error: return false
-        }
-    }
-
-    private var pendingLabel: String? {
-        switch message.status {
-        case .sending: return "Sending…"
-        case .running:
-            // Once the reply is typing itself, the text IS the status, and a
-            // spinner saying "Thinking…" under it says strictly less than the
-            // words moving above it (Mike, 2026-09-02, after watching a search
-            // turn: "if the client is rendering typewriter text, there's little
-            // point showing a status").
-            //
-            // A TOOL label is the exception and is deliberately kept: during an
-            // interleaved turn the text stops mid-answer while the model goes
-            // back to a tool, and that label is then the only thing on screen
-            // explaining why. Silence there would recreate the stall this whole
-            // feature exists to remove.
-            if hasStreamedText, TurnActivity.describesUnseenWork(message.activityLabel) {
-                return nil
-            }
-            return message.activityLabel ?? TurnActivity.thinking
-        case .stalled: return message.text
-        case .done, .error: return nil
         }
     }
 
@@ -2258,11 +2238,24 @@ private struct MessageRow: View {
     }
 
     var body: some View {
-        if isAttachedFailure {
-            attachedFailure
-        } else {
-            row
+        VStack(alignment: .leading, spacing: 0) {
+            if isAttachedFailure {
+                attachedFailure
+            } else {
+                row
+            }
+            if let workingLabel {
+                WorkingIndicator(label: workingLabel)
+                    .padding(.leading, 4)
+                    // Under a bubble, not under an empty placeholder.
+                    .padding(.top, hasSpeech ? 6 : 0)
+            }
         }
+        // Around the status too, so following a reply keeps it in view, and
+        // ahead of `.transition`, so the arrival transition stays the
+        // outermost thing on the view `ForEach` inserts.
+        .modifier(FollowFrameReporter(id: message.id, isActive: reportsFrame))
+        .transition(arrival)
     }
 
     private var row: some View {
@@ -2290,10 +2283,6 @@ private struct MessageRow: View {
             }
             if !isUser { Spacer(minLength: 0) }
         }
-        // Inside the row, ahead of `.transition`, so the arrival transition
-        // stays the outermost thing on the view `ForEach` inserts.
-        .modifier(FollowFrameReporter(id: message.id, isActive: reportsFrame))
-        .transition(arrival)
     }
 
     /// Reads as a caption on the bubble above it, the way Messages says "Not
@@ -2452,10 +2441,8 @@ private struct MessageRow: View {
             if isInFlight {
                 // The reply as it is being written, when there is one
                 // (docs/tasks/streaming-reply-text.md). Keyed off
-                // `isInFlight` rather than off `pendingLabel` being
-                // non-nil: the label now goes away mid-turn while the text
-                // is still arriving, and hanging the streamed text off it
-                // would take the answer with it.
+                // `isInFlight`, not off there being a status to show: that
+                // is a separate thing, drawn in the last row only.
                 ForEach(Array(streamedSegments.enumerated()), id: \.offset) { _, segment in
                     MarkdownMessageView(text: segment, cached: false)
                 }
@@ -2530,9 +2517,14 @@ private struct MessageRow: View {
     private var status: some View {
         if isInFlight {
             if message.status == .stalled {
+                // A spinner here too: the app is still polling, and this is
+                // the state where that is least obvious. After a relaunch
+                // resumes it, a static line of text is indistinguishable
+                // from an abandoned message.
+                //
                 // Stalled keeps its words: the explanation that
                 // checking continues in the background IS the
-                // content, and `ChatPresence` leaves the header idle
+                // content, and `ChatPresence` leaves the status off
                 // for this state rather than repeat a claim nobody is
                 // checking.
                 HStack(spacing: 6) {
@@ -2542,13 +2534,6 @@ private struct MessageRow: View {
                         .foregroundStyle(.secondary)
                 }
                 .padding(.leading, 4)
-            } else if let pendingLabel {
-                // The words moved to the header, which does not scroll
-                // away; this marks where the answer will land. Same
-                // visibility rule as before — gone while text types,
-                // back when a tool interrupts it.
-                WorkingIndicator(label: pendingLabel)
-                    .padding(.leading, 4)
             }
         } else if message.status == .error {
             // The iMessage affordance (docs/tasks/ios-chat-ux-gaps.md

@@ -6,6 +6,7 @@ import type { Api } from "../lib/api";
 import type { ChatState, ChatStore } from "../lib/chatStore";
 import { DEFAULT_FACE, FACES } from "../lib/faces";
 import { LocationWatcher } from "../lib/location";
+import type { ChatMessage } from "../lib/types";
 import type { ChangeEntry } from "../lib/whatsNew";
 import { Chat } from "./Chat";
 import { PresenceHeader } from "./Header";
@@ -13,11 +14,9 @@ import { Settings, type SettingsProps } from "./Settings";
 
 afterEach(cleanup);
 
-const IDLE = { kind: "idle" } as const;
-
 function header(over: Partial<Parameters<typeof PresenceHeader>[0]> = {}) {
   const props = {
-    presence: IDLE,
+    busy: false,
     face: DEFAULT_FACE,
     ideasDot: false,
     todosBadge: 0,
@@ -45,9 +44,9 @@ describe("presence header", () => {
     expect(img.style.transform).toBe(`scale(${FACES[6].header.zoom})`);
   });
 
-  it("shows the presence label and the ring when not idle", () => {
-    header({ presence: { kind: "active", label: "Searching the web…" } });
-    expect(screen.getByTestId("presence").textContent).toBe("Searching the web…");
+  it("rings while working, and the pill still says Marlow: the words are at the foot of the chat", () => {
+    header({ busy: true });
+    expect(screen.getByTestId("presence").textContent).toBe("Marlow");
     expect(screen.getByTestId("avatar-ring")).toBeTruthy();
   });
 
@@ -164,6 +163,59 @@ describe("Chat chrome wiring", () => {
     await screen.findByText(/Nothing yet/);
     fireEvent.click(within(sheet).getByRole("button", { name: "Done" }));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("the working status (STA-1)", () => {
+  const msg = (id: string, role: "user" | "assistant", status: ChatMessage["status"], text = ""): ChatMessage => ({
+    id,
+    role,
+    status,
+    text,
+    createdAt: 0,
+  });
+  const chat = (messages: ChatMessage[], streams: Record<string, { text?: string; label?: string }> = {}) => {
+    const store = stubStore({ messages });
+    // Built once: the hooks compare snapshots by identity.
+    const held = Object.fromEntries(Object.entries(streams).map(([id, s]) => [id, { text: "", marks: [], ...s }]));
+    (store as unknown as { getStream: (id: string) => unknown }).getStream = (id) => held[id];
+    const location = new LocationWatcher({ sharing: "off", geolocation: undefined, isVisible: () => true });
+    return render(<Chat store={store} location={location} api={api} token="abcdef123456" face={DEFAULT_FACE} onFace={() => {}} onEffort={() => {}} onUnpair={() => {}} bundledChanges={NO_CHANGES} />);
+  };
+  /** Each status on screen: the row it is in, and what it says. */
+  const statuses = () =>
+    [...document.querySelectorAll(".working")].map((el) => [
+      el.closest<HTMLElement>("[data-id]")?.dataset.id,
+      el.querySelector(".working-label")?.textContent,
+    ]);
+
+  it("two messages out: one status, under the last row, saying what the older turn is doing", () => {
+    const messages = [
+      msg("u1", "user", "done", "read these"),
+      msg("a1", "assistant", "running"),
+      msg("u2", "user", "done", "and one more thing"),
+      msg("a2", "assistant", "running"),
+    ];
+    chat(messages, { a1: { text: "Let me look.", label: "Writing a file…" } });
+    expect(statuses()).toEqual([["a2", "Writing a file…"]]);
+  });
+
+  it("stays while the reply types", () => {
+    chat([msg("u1", "user", "done", "hi"), msg("a1", "assistant", "running")], { a1: { text: "Hello" } });
+    expect(statuses()).toEqual([["a1", "Writing…"]]);
+  });
+
+  it("says Thinking as soon as the turn is accepted, and nothing once it is done", () => {
+    const { unmount } = chat([msg("u1", "user", "done", "hi"), msg("a1", "assistant", "running")]);
+    expect(statuses()).toEqual([["a1", "Thinking…"]]);
+    unmount();
+    chat([msg("u1", "user", "done", "hi"), msg("a1", "assistant", "done", "Hello")]);
+    expect(statuses()).toEqual([]);
+  });
+
+  it("is under the last row even when that row is not a reply in flight", () => {
+    chat([msg("a1", "assistant", "running"), msg("c", "assistant", "done", "Your briefing")], { a1: { label: "Searching…" } });
+    expect(statuses()).toEqual([["c", "Searching…"]]);
   });
 });
 

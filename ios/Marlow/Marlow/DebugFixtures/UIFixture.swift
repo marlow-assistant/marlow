@@ -4,7 +4,7 @@ import os
 import UIKit
 
 /// A paired-looking chat with no server, for screenshotting the UI in the
-/// simulator: `-uiFixture empty|idle|working|streaming|interrupted|failed|follow|approval|approvalBash|ideas|markdown` as a launch
+/// simulator: `-uiFixture empty|idle|working|queued|streaming|interrupted|failed|follow|approval|approvalBash|ideas|markdown` as a launch
 /// argument (`xcrun simctl launch <device> com.mikemason.Marlow -uiFixture
 /// working`). Debug builds only.
 ///
@@ -30,6 +30,9 @@ import UIKit
 /// finishes — for watching `ReplyFollow` chase a growing reply. The
 /// simulator can show *where* the view goes; how it feels under a thumb is
 /// still a phone question.
+///
+/// `queued` is `interrupted` plus a second message sent mid-turn, still
+/// waiting its turn: two replies in flight, one working status under both.
 ///
 /// `approval` and `approvalBash` are `working` plus one pending tool-approval
 /// request, held for ~55s from launch (or until answered), so the approval
@@ -57,7 +60,7 @@ import UIKit
 /// that has never shown it: one scripted server entry and this build's own.
 enum UIFixture {
     enum State: String {
-        case empty, idle, working, streaming, interrupted, failed, follow, approval, approvalBash, ideas, todos, markdown, whatsNew, files
+        case empty, idle, working, queued, streaming, interrupted, failed, follow, approval, approvalBash, ideas, todos, markdown, whatsNew, files
     }
 
     /// Read from the launch argument, which UserDefaults exposes in its
@@ -67,6 +70,7 @@ enum UIFixture {
     }
 
     static let turnId = "fixture-turn"
+    static let queuedTurnId = "fixture-turn-2"
 
     /// What `files` stages in the composer: a photo above two file rows, one
     /// with a name long enough to be cut.
@@ -627,6 +631,17 @@ enum UIFixture {
             createdAt: at(0.2), turnId: turnId,
             status: failed ? .error : .running, clientMsgId: userMessage.id.uuidString
         ))
+        if state == .queued {
+            let second = ChatMessage(
+                id: UUID(), role: .user, text: "Same cover as now, please.",
+                createdAt: at(0.1), turnId: nil, status: .done
+            )
+            messages.append(second)
+            messages.append(ChatMessage(
+                id: UUID(), role: .assistant, text: "", createdAt: at(0.1), turnId: queuedTurnId,
+                status: .running, clientMsgId: second.id.uuidString
+            ))
+        }
         return messages
     }
 }
@@ -673,13 +688,14 @@ private struct FixtureChatAPI: ChatAPI {
         let (activities, text): ([TurnActivity], String) = switch state {
         case .empty, .idle, .working, .failed, .follow, .approval, .approvalBash, .ideas, .todos, .markdown, .whatsNew, .files: ([search], "")
         case .streaming: ([writing], Self.streamed)
-        case .interrupted: ([writing, TurnActivity(kind: "tool_start", tool: "WebSearch", at: 3)], Self.streamed)
+        case .queued where turnId == UIFixture.queuedTurnId: ([], "")
+        case .interrupted, .queued: ([writing, TurnActivity(kind: "tool_start", tool: "WebSearch", at: 3)], Self.streamed)
         }
         return Turn(
             turnId: turnId, status: "running", source: "chat", resultText: nil,
             hadPermissionDenial: false, error: nil, createdAt: Date().timeIntervalSince1970,
             activities: activities, partialText: text,
-            partialTextMarks: state == .interrupted ? [Self.streamed.unicodeScalars.count] : []
+            partialTextMarks: [.interrupted, .queued].contains(state) ? [Self.streamed.unicodeScalars.count] : []
         )
     }
 

@@ -1,9 +1,9 @@
-// What the line under Marlow's avatar says: nothing in particular, or what the
-// turn in flight is doing right now (contract STA-1).
+// What Marlow is doing right now: nothing, or what the turn in flight is up to
+// (contract STA-1). The status at the foot of the chat says it; the header's
+// ring only shows that there is something.
 //
 // Pacing and coalescing of the labels happens elsewhere; this only picks WHICH
-// message's label the header shows. It used to sit inside that message's row,
-// which scrolled away with the row. The header does not.
+// message's label is shown.
 
 import type { ChatMessage } from "./types";
 
@@ -12,12 +12,6 @@ export type ChatPresence = { kind: "idle" } | { kind: "active"; label: string };
 export const THINKING = "Thinking…";
 export const WRITING = "Writing…";
 export const SENDING = "Sending…";
-
-/** How far back from the tail to look for a turn in flight. Placeholders are
- * appended at send time, so a live one is always among the newest rows.
- * Bounding the search keeps an idle transcript, where nothing matches, from
- * costing a full walk on every publish. */
-export const SEARCH_WINDOW = 20;
 
 /** The web keeps streaming state outside `ChatMessage`, so the caller supplies
  * it per message id. */
@@ -35,13 +29,15 @@ const IDLE: ChatPresence = { kind: "idle" };
  * and the newer sits on its default "Thinking…" label. Showing the newest would
  * say "Thinking…" while the real turn searches the web.
  *
+ * The whole transcript is searched, not its tail: a retry restarts the failed
+ * reply where it is, however far back.
+ *
  * `stalled` is left out on purpose. Its row carries its own explanation (the
  * fast poll window closed and checking continues in the background), and a
- * header still claiming "Thinking…" half an hour later would be a claim nobody
+ * status still claiming "Thinking…" half an hour later would be a claim nobody
  * is checking. */
 export function presenceOf(messages: ChatMessage[], lookups: PresenceLookups = {}): ChatPresence {
-  const tail = messages.slice(-SEARCH_WINDOW);
-  const reply = tail.find(isInFlightReply);
+  const reply = messages.find(isInFlightReply);
   if (!reply) return IDLE;
 
   if (reply.status === "sending") return { kind: "active", label: SENDING };

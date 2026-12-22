@@ -317,11 +317,18 @@
       "text": "When something is settled or changes, Marlow's nightly memory tidy now looks through all its memory files for lines that still say the old thing, and corrects them. Before, it only fixed the files it was already editing."
     },
     {
+      "id": 47,
+      "date": "2026-12-22",
+      "part": "app",
+      "category": "feature",
+      "text": "What Marlow is doing (\"Thinking…\", \"Reading a file…\") now always shows in one place, at the bottom of the chat, for as long as it's working. It no longer jumps around when you send a second message."
+    },
+    {
       "id": 48,
       "date": "2026-12-22",
       "part": "server",
       "category": "access",
-      "text": "If you've connected Fitbod to your Claude account, Marlow can now look at your strength training there without asking each time, including in scheduled jobs like the morning briefing. It can only read: it can't log or change a workout. It uses Fitbod for what you lifted and Garmin for cardio and recovery, and checks both before saying it's been a while since you worked out."
+      "text": "If you've connected Fitbod to your Claude account, Marlow can now look at your strength training there without asking each time, including in scheduled jobs like the morning briefing. It can only read: it can't log or change a workout. It uses Fitbod for what you lifted and Garmin for everything else."
     }
   ]
 }

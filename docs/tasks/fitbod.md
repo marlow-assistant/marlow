@@ -91,7 +91,9 @@ An instance run with `MARLOW_ACCOUNT_CONNECTORS=0` (only servers
    if Marlow, with these instructions, twice counts a workout double or
    nudges after a lift Garmin missed, or if the server needs Fitbod data
    without a turn.
-3. **Where the instructions live.** What a Garmin figure means, including what
+3. **Few and simple** (Mike, 2026-12-22): say which app is for what, and
+   don't give Marlow rules to compute, like matching workouts by start time.
+4. **Where the instructions live.** What a Garmin figure means, including what
    Fitbod changes about it, is in the Garmin tools' own descriptions
    (`server/garmin_mcp.py`). The identity keeps when and how to coach, plus
    the split of authority and which Fitbod tool to reach for. The Garmin server is
@@ -115,16 +117,17 @@ An instance run with `MARLOW_ACCOUNT_CONNECTORS=0` (only servers
   preview. It is about 9 KB plus 2 KB per exercise at that length, and the
   smallest answer the CLI has saved that way was 50 KB, so Fitbod's default of
   20 exercises is borderline.
-- **The review adds little without steady lifting.** Its trends need two
-  observed weeks of the same exercise in each third of the window, and a
-  handful of varied sessions gives none: every comparison came back null, and
-  most of the answer was empty weeks. `get_workout_history` with exercises
-  covered the same ten weeks in about 11 KB. What only the review has is sets
-  per muscle over weeks, and that part covers the whole window whatever
-  `exercise_limit` is, so 1 is enough. Revisit once an exercise repeats weekly.
+- **The review adds little without steady lifting.** Its trends split the
+  window's complete weeks into thirds, and need the same exercise in two
+  weeks of each. A handful of varied sessions gives none: the comparisons came
+  back null and most of the answer was empty weeks. `get_workout_history` with
+  exercises covered the same ten weeks in about 11 KB.
 
 ## Still open
 
+- **Try the review again after about six weeks of repeating the same lifts,**
+  with a small `exercise_limit`. If its trends then say something the history
+  doesn't, replace the line in the identity that skips it.
 - Whether Marlow follows the split in practice, above all the check before
   the one nudge to move.
 - Mike's own `cron/morning.md` predates this and names only Garmin.

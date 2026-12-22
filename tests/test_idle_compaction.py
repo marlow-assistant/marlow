@@ -49,7 +49,7 @@ def _ready_watcher(*, session_id: str = "s1", prefix: int = 120_000, idle_for: f
     """A watcher primed with one completed attended turn old enough and large
     enough to be eligible absent any other gate."""
     w = IdleCompactionWatcher()
-    w.note_attended_turn(session_id, {"cache_read_input_tokens": prefix}, now=now - idle_for)
+    w.note_conversation_turn(session_id, {"cache_read_input_tokens": prefix}, now=now - idle_for, attended=True)
     return w
 
 
@@ -98,16 +98,16 @@ def test_a_deep_turn_on_a_small_session_is_judged_by_its_true_size():
     # 2026-10-05: a fresh 38,406-token session made 5 model calls in one turn,
     # the summed counters read ~190K, and it was compacted for nothing.
     w = IdleCompactionWatcher()
-    w.note_attended_turn(
-        "s1", {"cache_read_input_tokens": 190_000}, context_tokens=38_406, now=9_600.0
+    w.note_conversation_turn(
+        "s1", {"cache_read_input_tokens": 190_000}, context_tokens=38_406, now=9_600.0, attended=True
     )
     assert w._eligible(WorkQueue(), now=10_000.0) == (False, "below floor")
 
 
 def test_a_large_true_size_still_compacts():
     w = IdleCompactionWatcher()
-    w.note_attended_turn(
-        "s1", {"cache_read_input_tokens": 20_000}, context_tokens=120_000, now=9_600.0
+    w.note_conversation_turn(
+        "s1", {"cache_read_input_tokens": 20_000}, context_tokens=120_000, now=9_600.0, attended=True
     )
     assert w._eligible(WorkQueue(), now=10_000.0) == (True, "s1")
 
@@ -116,10 +116,10 @@ def test_a_large_true_size_still_compacts():
 def test_no_true_size_falls_back_to_the_summed_counters(context_tokens):
     # 0 is not a measurement (the 2026-08-21 all-zero trap), so it falls back too.
     w = IdleCompactionWatcher()
-    w.note_attended_turn(
-        "s1", {"cache_read_input_tokens": 120_000}, context_tokens=context_tokens, now=9_600.0
+    w.note_conversation_turn(
+        "s1", {"cache_read_input_tokens": 120_000}, context_tokens=context_tokens, now=9_600.0, attended=True
     )
-    assert w._last_attended_prefix_tokens == 120_000
+    assert w._last_prefix_tokens == 120_000
 
 
 def test_gate_queue_paused_blocks():
@@ -143,10 +143,10 @@ def test_gate_hysteresis_not_met_blocks():
     # Establishes a baseline of 100,000 -- unusually high for a real
     # post-compaction size, but nothing stops it, and it isolates the
     # hysteresis gate from the threshold gate below.
-    w.note_attended_turn("s1", {"cache_read_input_tokens": 100_000}, now=9_000.0)
+    w.note_conversation_turn("s1", {"cache_read_input_tokens": 100_000}, now=9_000.0, attended=True)
     # Regrown past the threshold (110,000) but short of baseline + growth
     # (100,000 + 27,500 = 127,500).
-    w.note_attended_turn("s1", {"cache_read_input_tokens": 120_000}, now=9_500.0)
+    w.note_conversation_turn("s1", {"cache_read_input_tokens": 120_000}, now=9_500.0, attended=True)
     assert w.maybe_enqueue(WorkQueue(), now=9_500.0 + 400.0) is None
 
 
@@ -163,7 +163,7 @@ def test_gate_awaiting_baseline_blocks_even_when_otherwise_eligible():
 
 def test_hysteresis_baseline_established_by_next_attended_turn_then_refuses_until_growth_met():
     w = IdleCompactionWatcher()
-    w.note_attended_turn("s1", {"cache_read_input_tokens": 150_000}, now=1_000.0)
+    w.note_conversation_turn("s1", {"cache_read_input_tokens": 150_000}, now=1_000.0, attended=True)
     w.note_compaction_attempted(
         "s1", succeeded=False, usage=None, turn_id="compact-1", error="boom"
     )
@@ -177,17 +177,17 @@ def test_hysteresis_baseline_established_by_next_attended_turn_then_refuses_unti
     # The next attended turn is what establishes the baseline, at its own
     # observed prefix -- NOT the pre-compaction peak (doc: keying off the
     # peak means never compacting twice in one day).
-    w.note_attended_turn("s1", {"cache_read_input_tokens": 90_000}, now=1_500.0)
+    w.note_conversation_turn("s1", {"cache_read_input_tokens": 90_000}, now=1_500.0, attended=True)
     assert w._hysteresis["s1"].baseline == 90_000
     assert w._hysteresis["s1"].awaiting_baseline is False
 
     # Regrowth short of baseline + growth_tokens (90,000 + 27,500 = 117,500)
     # still refuses, even though it's above the raw threshold.
-    w.note_attended_turn("s1", {"cache_read_input_tokens": 115_000}, now=1_600.0)
+    w.note_conversation_turn("s1", {"cache_read_input_tokens": 115_000}, now=1_600.0, attended=True)
     assert w.maybe_enqueue(WorkQueue(), now=1_600.0 + 400.0) is None
 
     # Regrowth past baseline + growth_tokens is eligible.
-    w.note_attended_turn("s1", {"cache_read_input_tokens": 120_000}, now=1_700.0)
+    w.note_conversation_turn("s1", {"cache_read_input_tokens": 120_000}, now=1_700.0, attended=True)
 
     async def _body():
         wq = WorkQueue()
@@ -214,8 +214,8 @@ def test_success_logs_pre_compaction_tokens_then_observed_reduction(caplog):
             },
             turn_id="compact-1",
         )
-        w.note_attended_turn(
-            "s1", {"cache_read_input_tokens": 30_000}, now=1_500.0
+        w.note_conversation_turn(
+            "s1", {"cache_read_input_tokens": 30_000}, now=1_500.0, attended=True
         )
 
     assert (
@@ -242,8 +242,8 @@ def test_failure_logs_outcome_but_does_not_claim_a_reduction(caplog):
             turn_id="compact-1",
             error="dead session",
         )
-        w.note_attended_turn(
-            "s1", {"cache_read_input_tokens": 150_000}, now=1_500.0
+        w.note_conversation_turn(
+            "s1", {"cache_read_input_tokens": 150_000}, now=1_500.0, attended=True
         )
 
     assert (
@@ -445,26 +445,120 @@ def test_compaction_turn_never_notes_attended_session_or_triggers_retirement():
     asyncio.run(_body())
 
 
-# --- cron does not touch the idle clock ---------------------------------------
+# --- the clock follows the prompt cache, not the phone (2026-12-21) -----------
 
 
-def test_cron_turns_do_not_reset_the_idle_clock(monkeypatch):
+def test_a_job_that_warms_the_cache_restarts_the_clock():
+    """Any turn on the conversation renews the cache for an hour. Compacting
+    50 minutes after the last CHAT turn threw away a cache a job had just
+    warmed (16, 33 and 42 minutes old, three times in the month to 2026-12-21)."""
+    w = _ready_watcher(prefix=120_000, idle_for=400.0, now=10_000.0)
+    w.note_conversation_turn("s1", None, context_tokens=125_000, attended=False, now=9_900.0)
+    assert w._eligible(WorkQueue(), now=10_000.0) == (False, "not idle long enough")
+    assert w._eligible(WorkQueue(), now=10_200.0) == (True, "s1")
+
+
+def test_growth_from_jobs_alone_counts_towards_the_threshold():
+    """2026-12-21: the last chat turn left 99K and evening jobs took it to
+    137K, which nothing compacted because only chat turns were measured."""
+    w = _ready_watcher(prefix=99_000, idle_for=5_000.0, now=10_000.0)
+    assert w._eligible(WorkQueue(), now=10_000.0) == (False, "below threshold")
+    w.note_conversation_turn("s1", None, context_tokens=137_000, attended=False, now=10_000.0)
+    assert w._eligible(WorkQueue(), now=10_400.0) == (True, "s1")
+
+
+def test_a_job_that_moved_the_conversation_moves_the_watcher():
+    """A self-healed job lands in a new session; the old one is abandoned."""
+    w = _ready_watcher(session_id="dead", prefix=150_000, idle_for=5_000.0, now=10_000.0)
+    w.note_conversation_turn("healed", None, context_tokens=30_000, attended=False, now=10_000.0)
+    assert w._eligible(WorkQueue(), now=10_400.0) == (False, "below floor")
+
+
+@pytest.mark.parametrize("session_id, usage", [(None, None), ("s1", None), ("s1", {}), ("s2", None)])
+def test_a_job_that_measured_nothing_changes_nothing(session_id, usage):
+    """No reading is no evidence the cache was touched. Unlike a failed chat
+    turn, it says nothing about anyone being at the phone either."""
+    w = _ready_watcher(idle_for=400.0, now=10_000.0)
+    w.note_conversation_turn(session_id, usage, attended=False, now=9_990.0)
+    assert w._eligible(WorkQueue(), now=10_000.0) == (True, "s1")
+
+
+def test_nothing_is_compacted_while_any_turn_is_queued_or_running():
+    """The clock runs from the end of a turn, so a job still running at the
+    50-minute mark has warmed the cache without the clock knowing yet."""
+    async def _body():
+        wq = WorkQueue()
+        wq.start()
+        w = _ready_watcher(now=10_000.0)
+        assert w._eligible(wq, now=10_000.0) == (True, "s1")
+        turn_id = wq.enqueue("a job", source="cron", in_conversation=True)
+        assert w._eligible(wq, now=10_000.0) == (False, "a turn is queued or running")
+        wq.get_turn(turn_id).status = TurnStatus.RUNNING
+        assert w._eligible(wq, now=10_000.0) == (False, "a turn is queued or running")
+        wq.get_turn(turn_id).status = TurnStatus.DONE
+        assert w._eligible(wq, now=10_000.0) == (True, "s1")
+        await wq.stop()
+
+    asyncio.run(_body())
+
+
+def _wrote(*, one_hour: int = 0, five_min: int = 0) -> dict:
+    return {
+        "cache_creation_input_tokens": one_hour + five_min,
+        "cache_creation": {
+            "ephemeral_1h_input_tokens": one_hour,
+            "ephemeral_5m_input_tokens": five_min,
+        },
+    }
+
+
+def test_a_five_minute_cache_shortens_the_window(monkeypatch):
+    """The CLI chooses the cache lifetime and reports it on every write."""
+    monkeypatch.setattr(ic, "settings", _settings(idle_compaction_idle_seconds=3000.0))
+    w = IdleCompactionWatcher()
+    w.note_conversation_turn("s1", _wrote(five_min=900), context_tokens=120_000, now=10_000.0, attended=True)
+    assert w._eligible(WorkQueue(), now=10_240.0) == (False, "not idle long enough")
+    assert w._eligible(WorkQueue(), now=10_250.0) == (True, "s1")
+
+
+@pytest.mark.parametrize(
+    "usage",
+    [_wrote(one_hour=900), _wrote(one_hour=900, five_min=900), None, {"cache_creation": "?"}],
+)
+def test_an_hour_or_an_unreported_lifetime_uses_the_configured_window(monkeypatch, usage):
+    monkeypatch.setattr(ic, "settings", _settings(idle_compaction_idle_seconds=3000.0))
+    w = IdleCompactionWatcher()
+    w.note_conversation_turn("s1", usage, context_tokens=120_000, now=10_000.0, attended=True)
+    assert w._eligible(WorkQueue(), now=12_990.0) == (False, "not idle long enough")
+    assert w._eligible(WorkQueue(), now=13_000.0) == (True, "s1")
+
+
+def test_a_turn_that_wrote_no_cache_keeps_the_last_known_lifetime(monkeypatch):
+    monkeypatch.setattr(ic, "settings", _settings(idle_compaction_idle_seconds=3000.0))
+    w = IdleCompactionWatcher()
+    w.note_conversation_turn("s1", _wrote(five_min=900), context_tokens=120_000, now=9_000.0, attended=True)
+    w.note_conversation_turn("s1", _wrote(), context_tokens=120_000, now=10_000.0, attended=True)
+    assert w._eligible(WorkQueue(), now=10_250.0) == (True, "s1")
+
+
+def test_drain_reports_chat_and_conversation_jobs_but_not_separate_ones(monkeypatch):
     calls = []
     fresh = IdleCompactionWatcher()
-    monkeypatch.setattr(fresh, "note_attended_turn", lambda *a, **k: calls.append((a, k)))
+    monkeypatch.setattr(
+        fresh, "note_conversation_turn", lambda sid, usage, **k: calls.append(k["attended"])
+    )
     monkeypatch.setattr("server.queue.idle_compaction_watcher", fresh)
 
     async def _body():
         wq = WorkQueue()
         wq.start()
-        cron_id = wq.enqueue("cron thing", source="cron")
-        await _run_to_completion(wq, cron_id)
-        chat_id = wq.enqueue("hi", source="chat")
-        await _run_to_completion(wq, chat_id)
+        await _run_to_completion(wq, wq.enqueue("separate", source="cron"))
+        await _run_to_completion(wq, wq.enqueue("a job", source="cron", in_conversation=True))
+        await _run_to_completion(wq, wq.enqueue("hi", source="chat", in_conversation=True))
         await wq.stop()
 
     asyncio.run(_body())
-    assert len(calls) == 1, "only the chat turn should have touched the idle clock"
+    assert calls == [False, True]
 
 
 # --- raw_prompt really bypasses prepend_turn_context / the attachment line ---
@@ -577,11 +671,11 @@ def test_failed_compaction_retries_only_after_the_growth_gate_is_met_again():
     )
 
     # Next attended turn sets the baseline at the (still uncompacted) size.
-    w.note_attended_turn("s1", {"cache_read_input_tokens": 120_000}, now=10_100.0)
+    w.note_conversation_turn("s1", {"cache_read_input_tokens": 120_000}, now=10_100.0, attended=True)
     assert w._eligible(wq, now=10_500.0) == (False, "hysteresis growth not met")
 
     # Growth threshold is 27_500, so 120_000 + 27_500 is the bar.
-    w.note_attended_turn("s1", {"cache_read_input_tokens": 147_500}, now=11_000.0)
+    w.note_conversation_turn("s1", {"cache_read_input_tokens": 147_500}, now=11_000.0, attended=True)
     assert w._eligible(wq, now=11_500.0) == (True, "s1")
 
 
@@ -597,14 +691,14 @@ def test_attended_turn_without_usage_clears_the_prefix_instead_of_keeping_a_stal
     # Rollover: the phone's next message lands in a fresh session, and that
     # turn reports no usage block (InvocationResult.usage is documented as
     # possibly empty).
-    w.note_attended_turn("fresh-session", None, now=10_100.0)
+    w.note_conversation_turn("fresh-session", None, now=10_100.0, attended=True)
 
     eligible, reason = w._eligible(wq, now=10_500.0)
     assert eligible is False
     assert reason == "no prefix data recorded yet"
 
     # It recovers as soon as a turn actually measures the new session.
-    w.note_attended_turn("fresh-session", {"cache_read_input_tokens": 3_000}, now=10_600.0)
+    w.note_conversation_turn("fresh-session", {"cache_read_input_tokens": 3_000}, now=10_600.0, attended=True)
     assert w._eligible(wq, now=11_000.0) == (False, "below floor")
 
 
@@ -616,7 +710,7 @@ def test_errored_attended_turn_still_resets_the_idle_clock():
     assert w._eligible(wq, now=10_000.0)[0] is True
 
     # An ERRORed turn: no session id, no usage — but he is demonstrably active.
-    w.note_attended_turn(None, None, now=10_000.0)
+    w.note_conversation_turn(None, None, now=10_000.0, attended=True)
 
     assert w._eligible(wq, now=10_000.0) == (False, "not idle long enough")
     # ...and the session/prefix it already knew about are untouched, so once
@@ -670,7 +764,7 @@ def test_drain_reports_an_errored_attended_turn_to_the_watcher(tmp_path, monkeyp
     """The queue-side half of finding 3."""
     calls = []
     fresh = IdleCompactionWatcher()
-    monkeypatch.setattr(fresh, "note_attended_turn", lambda *a, **k: calls.append(a))
+    monkeypatch.setattr(fresh, "note_conversation_turn", lambda *a, **k: calls.append(a))
     monkeypatch.setattr("server.queue.idle_compaction_watcher", fresh)
 
     fake_bin = tmp_path / "claude"
@@ -733,7 +827,7 @@ def test_zero_usage_falls_back_to_the_last_attended_measurement(caplog):
 
     # An attended turn measures the session at its real size first — this is
     # what the enqueue line prints and what `_eligible` gates on.
-    w.note_attended_turn("s1", {"cache_read_input_tokens": 142_967}, now=1_000.0)
+    w.note_conversation_turn("s1", {"cache_read_input_tokens": 142_967}, now=1_000.0, attended=True)
 
     with caplog.at_level("INFO", logger="server.idle_compaction"):
         w.note_compaction_attempted(
@@ -746,13 +840,13 @@ def test_zero_usage_falls_back_to_the_last_attended_measurement(caplog):
             },
             turn_id="compact-1",
         )
-        w.note_attended_turn(
-            "s1", {"cache_read_input_tokens": 33_770}, now=2_000.0
+        w.note_conversation_turn(
+            "s1", {"cache_read_input_tokens": 33_770}, now=2_000.0, attended=True
         )
 
     assert (
         "idle-compaction: succeeded for session s1 (turn compact-1, "
-        "pre-compaction prefix=142967 tokens via last attended turn); "
+        "pre-compaction prefix=142967 tokens via last turn); "
         "awaiting post-compaction measurement" in caplog.messages
     )
     assert (
@@ -765,13 +859,13 @@ def test_zero_usage_falls_back_to_the_last_attended_measurement(caplog):
 def test_fallback_never_borrows_another_sessions_size(caplog):
     """The fallback is guarded on the session id, and must be.
 
-    `_last_attended_prefix_tokens` belongs to whichever session was last
+    `_last_prefix_tokens` belongs to whichever session was last
     attended. Using it for a *different* session would pair one session's size
     with another's and invent a reduction out of nothing -- the same mistake
-    note_attended_turn clears the field unconditionally to avoid.
+    note_conversation_turn clears the field unconditionally to avoid.
     """
     w = IdleCompactionWatcher()
-    w.note_attended_turn("s1", {"cache_read_input_tokens": 142_967}, now=1_000.0)
+    w.note_conversation_turn("s1", {"cache_read_input_tokens": 142_967}, now=1_000.0, attended=True)
 
     with caplog.at_level("INFO", logger="server.idle_compaction"):
         w.note_compaction_attempted(
@@ -821,7 +915,7 @@ def test_zero_usage_with_no_attended_measurement_reports_unavailable(caplog):
 # `_sum_prefix_tokens` reads size × loop depth, not size (usage-telemetry.md,
 # 2026-08-10). Everywhere else that inflation just makes the watcher compact
 # when it need not have; frozen into the baseline it suppresses compaction
-# instead, which is the expensive direction. See note_attended_turn.
+# instead, which is the expensive direction. See note_conversation_turn.
 
 
 def test_a_smaller_later_reading_lowers_the_baseline(caplog):
@@ -829,11 +923,11 @@ def test_a_smaller_later_reading_lowers_the_baseline(caplog):
     w.note_compaction_attempted("s1", succeeded=True, usage={}, turn_id="t1")
     # The first turn after the compaction is a deep one: ~4 calls against a
     # ~33K session reads as 142,028. That is 2026-08-23 06:40:38 exactly.
-    w.note_attended_turn("s1", {"cache_read_input_tokens": 142_028}, now=9_000.0)
+    w.note_conversation_turn("s1", {"cache_read_input_tokens": 142_028}, now=9_000.0, attended=True)
     assert w._hysteresis["s1"].baseline == 142_028
 
     with caplog.at_level("INFO", logger="server.idle_compaction"):
-        w.note_attended_turn("s1", {"cache_read_input_tokens": 33_014}, now=9_100.0)
+        w.note_conversation_turn("s1", {"cache_read_input_tokens": 33_014}, now=9_100.0, attended=True)
     assert w._hysteresis["s1"].baseline == 33_014
     assert any("lowering hysteresis baseline for session s1" in m for m in caplog.messages)
 
@@ -843,8 +937,8 @@ def test_a_larger_later_reading_does_not_raise_the_baseline():
     compaction can make the session."""
     w = _ready_watcher(session_id="s1", prefix=133_806)
     w.note_compaction_attempted("s1", succeeded=True, usage={}, turn_id="t1")
-    w.note_attended_turn("s1", {"cache_read_input_tokens": 33_014}, now=9_000.0)
-    w.note_attended_turn("s1", {"cache_read_input_tokens": 90_000}, now=9_100.0)
+    w.note_conversation_turn("s1", {"cache_read_input_tokens": 33_014}, now=9_000.0, attended=True)
+    w.note_conversation_turn("s1", {"cache_read_input_tokens": 90_000}, now=9_100.0, attended=True)
     assert w._hysteresis["s1"].baseline == 33_014
 
 
@@ -854,12 +948,12 @@ def test_an_inflated_first_reading_no_longer_suppresses_the_next_compaction():
     session sails past the threshold and Mike pays the cold start."""
     w = _ready_watcher(session_id="s1", prefix=133_806, idle_for=400.0, now=10_000.0)
     w.note_compaction_attempted("s1", succeeded=True, usage={}, turn_id="t1")
-    w.note_attended_turn("s1", {"cache_read_input_tokens": 142_028}, now=9_000.0)
+    w.note_conversation_turn("s1", {"cache_read_input_tokens": 142_028}, now=9_000.0, attended=True)
 
     # A quiet, single-call turn reveals the session's real size, and then it
     # grows past the threshold in the ordinary way.
-    w.note_attended_turn("s1", {"cache_read_input_tokens": 33_014}, now=9_100.0)
-    w.note_attended_turn("s1", {"cache_read_input_tokens": 120_000}, now=9_600.0)
+    w.note_conversation_turn("s1", {"cache_read_input_tokens": 33_014}, now=9_100.0, attended=True)
+    w.note_conversation_turn("s1", {"cache_read_input_tokens": 120_000}, now=9_600.0, attended=True)
     assert w._eligible(WorkQueue(), now=10_000.0) == (True, "s1")
 
 
@@ -869,7 +963,7 @@ def test_the_minimum_does_not_survive_the_next_compaction():
     hours earlier."""
     w = _ready_watcher(session_id="s1", prefix=133_806)
     w.note_compaction_attempted("s1", succeeded=True, usage={}, turn_id="t1")
-    w.note_attended_turn("s1", {"cache_read_input_tokens": 33_014}, now=9_000.0)
+    w.note_conversation_turn("s1", {"cache_read_input_tokens": 33_014}, now=9_000.0, attended=True)
     assert w._hysteresis["s1"].baseline == 33_014
 
     w.note_compaction_attempted("s1", succeeded=True, usage={}, turn_id="t2")
@@ -889,13 +983,13 @@ def test_a_zero_reading_never_becomes_a_baseline():
     # ...as the FIRST reading after a compaction: stay awaiting, don't guess.
     w = _ready_watcher(session_id="s1", prefix=133_806)
     w.note_compaction_attempted("s1", succeeded=True, usage={}, turn_id="t1")
-    w.note_attended_turn("s1", zeroed, now=9_000.0)
+    w.note_conversation_turn("s1", zeroed, now=9_000.0, attended=True)
     assert w._hysteresis["s1"].baseline is None
     assert w._hysteresis["s1"].awaiting_baseline is True, "an unusable reading means 'I don't know'"
 
     # ...and as a later reading, where it would otherwise lower an established
     # baseline all the way to zero.
-    w.note_attended_turn("s1", {"cache_read_input_tokens": 33_014}, now=9_100.0)
+    w.note_conversation_turn("s1", {"cache_read_input_tokens": 33_014}, now=9_100.0, attended=True)
     assert w._hysteresis["s1"].baseline == 33_014
-    w.note_attended_turn("s1", zeroed, now=9_200.0)
+    w.note_conversation_turn("s1", zeroed, now=9_200.0, attended=True)
     assert w._hysteresis["s1"].baseline == 33_014

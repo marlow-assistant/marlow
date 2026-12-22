@@ -57,12 +57,6 @@ permission hook is per-call, not per-conversation, either way.
   reminder (`schedules.json` `notify`) never goes through the model, so if Mike
   answers one, Marlow has not seen it. None exist on the box today. Fix if it
   bites: queue the text and prepend it to the next conversation turn.
-- **Idle compaction still keys off the last *phone* turn** — its session and
-  its size (`idle_compaction.note_attended_turn`), not the conversation. A job's
-  growth is seen at the next phone turn, and if a job self-heals the
-  conversation into a new session, the watcher can compact the abandoned one.
-  The fix is feeding session+size from every conversation turn while keeping
-  the idle clock phone-only — subtle in that module, so parked until it shows.
 - **Two dead-session edges** (review 2026-09-25, both rare): a self-healed turn
   that still ends ERROR leaves the conversation on the dead id, so the next
   turn pays one extra failed invocation; and `consolidate` binds its session at

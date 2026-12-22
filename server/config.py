@@ -211,11 +211,10 @@ class Settings:
     idle_compaction_idle_seconds: float = field(
         default_factory=lambda: float(os.environ.get("MARLOW_IDLE_COMPACTION_IDLE_SECONDS", "3000"))
     )
-    # ~55% of a 200K context window. A Claude Code team member is
-    # cited in the doc recommending 50-60%: compacting early leaves the model
-    # room to write a *thorough* summary, so earlier is better fidelity, not
-    # just lower cost. The ~95% default most tools ship is called out as far
-    # too late.
+    # What a cold return may cost, not a share of the context window (a turn
+    # ran at 222K, so the window is well above this). A month replayed at 130K
+    # and 150K cost ~8% and ~12% more usage (docs/tasks/idle-compaction.md,
+    # "Read 2026-12-21").
     idle_compaction_threshold_tokens: int = field(
         default_factory=lambda: int(os.environ.get("MARLOW_IDLE_COMPACTION_THRESHOLD_TOKENS", "110000"))
     )

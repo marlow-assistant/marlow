@@ -326,13 +326,13 @@ def _gate_reading_after_a_chat_turn(monkeypatch, *, usage, context_tokens):
             assert asyncio.get_event_loop().time() < deadline
             await asyncio.sleep(0.02)
         # The attended bookkeeping runs after the status is stamped.
-        while watcher._last_attended_session_id != "s-gate":
+        while watcher._last_session_id != "s-gate":
             assert asyncio.get_event_loop().time() < deadline
             await asyncio.sleep(0.02)
         await wq.stop()
 
     asyncio.run(_body())
-    return watcher._last_attended_prefix_tokens
+    return watcher._last_prefix_tokens
 
 
 _SUMMED = {"input_tokens": 10, "cache_read_input_tokens": 300_000, "cache_creation_input_tokens": 0}

@@ -87,7 +87,7 @@ weeks old or its picks have moved, redo the review as that file describes.
   clients, merged 2026-10-23; seen on Mike's iPhone, Android not yet. Next
   id is the highest in `changes.json` plus one. Its policy (what gets
   an entry) is now a working rule in `CLAUDE.md`.
-- **`ios-image-input.md`** (2026-10-23): camera shipped on both clients. Multi-image messages (up to 6, Mike's picks) shipped on both clients 2026-10-24, device-checked on the iPhone and the Android emulator's PWA. Follow-ups specced, not started: `image-viewer.md`, `message-retention-setting.md`. `share-and-files.md` (any file, and Share to Marlow) shipped on both clients 2026-11-14.
+- **`ios-image-input.md`** (2026-10-23): camera shipped on both clients. Multi-image messages (up to 6, Mike's picks) shipped on both clients 2026-10-24, device-checked on the iPhone and the Android emulator's PWA. Tapping a photo for full screen (`image-viewer.md`) shipped on both clients 2026-11-15. Follow-up specced, not started: `message-retention-setting.md`. `share-and-files.md` (any file, and Share to Marlow) shipped on both clients 2026-11-14.
 - **`bare-default-risk.md`** (2026-10-19): watching, nothing to build. The
   docs say `--bare` will become the default for `-p`. It skips OAuth,
   connectors, hooks and CLAUDE.md, and there's no opt-out yet. Read the CLI
@@ -95,7 +95,7 @@ weeks old or its picks have moved, redo the review as that file describes.
 - **Durability lane** (good filler when blocked):
   - The `deploy/README.md` §7 watchdog is not installed.
   - Nothing alerts on a failed timer run (`failure-alert-channel.md`). The
-    TLS renew timer works (renewed 2026-09-27, cert good to 2026-12-19) but
+    TLS renew timer works (renewed 2026-11-22, cert good to 2027-02-20) but
     nothing would say if it stopped.
 - **`ios-chat-ux-gaps.md`**: the open iOS gaps. Its item numbers are cited
   from Swift comments, so never renumber them or reuse a number.
@@ -110,7 +110,7 @@ weeks old or its picks have moved, redo the review as that file describes.
   (the `marlow-server@` instance on :8444), on a second user's own Pro
   login: the second instance and the iOS paired host. Both
   instances run main; `update.sh` updates one at a time (`MARLOW_USER=` for
-  the second). Still open: a push to that phone hasn't been observed.
+  the second). Pushes reach that phone (2026-12-10).
 - **`default-infrastructure.md`** (2026-10-21): the tidy-up, overnight ideas
   and check-ins become harness jobs, timed by "Your day" and "Check-ins" in
   Settings. Their output shows on Activity. Steps 1–3 shipped on both
@@ -218,10 +218,10 @@ Their task docs hold the detail.
   - `sudo` there needs a real terminal.
   - This Mac has no working `tailscale` CLI, so set
     `MARLOW_PUBLIC_BIND_HOST` explicitly.
-- **Builds** (last recorded 2026-11-06, not re-checked): Mike's instance and
-  phone ran the Settings branch, since squash-merged, so both still need
-  moving to `main`. The second instance and phone had manual to-do order but
-  not Settings. The Android user's box was at the 2026-10-28 repo switch.
+- **Builds** (2026-12-22): Mike's instance and phone run trial builds of
+  unmerged branches most weeks, so check. Taylor's instance and phone were on
+  `main` on 2026-12-19, before Garmin. The Android user's box was last known at
+  the 2026-10-28 repo switch.
   Claude installs Debug builds with
   `xcodebuild` + `devicectl` (a phone on Wi-Fi only: build for
   `generic/platform=iOS`, install with `devicectl`).
@@ -281,15 +281,17 @@ Their task docs hold the detail.
   `scripts/probe-connectors.sh` rather than taking its word.
 - **Don't re-derive sizing by argument.** Re-run the measuring script
   instead (`tool-approval-ux.md`: `scripts/replay-bash-vetting.py`).
-- **A turn can start without the claude.ai connectors,** on 1–3 turns most
-  days. The tools usually come back within seconds, mid-turn, but eight
-  `email-flash` runs since Oct 2 ran blind and replied `[silent]`. The sign
+- **A chat turn can start without the claude.ai connectors,** rarely. The
+  tools usually come back within seconds, mid-turn. Cron turns did it too
+  until 2026-10-18: eight `email-flash` runs ran blind and replied
+  `[silent]`. The sign
   is a `deferred_tools_delta` whose `removedNames` lists
   `mcp__claude_ai_Gmail__*`, or, caught live 2026-10-17, a stream `init`
   event with every claude.ai server `pending`. Cron turns now wait for MCP
   (`MCP_CONNECTION_NONBLOCKING=false`), and every turn logs
-  `mcp_not_connected` to the activity log. The task, measuring whether that
-  closes it, is `docs/tasks/connector-drops.md`.
+  `mcp_not_connected` to the activity log. No cron turn since has started
+  without Gmail or Calendar; 4 of 680 chat turns have, which is accepted
+  (closed 2026-12-22, `docs/tasks/connector-drops.md`).
 - **A slow connector taxes every turn, even when it's denied.** Trello added
   about 30 s to CLI startup until Mike disconnected it (2026-10-21). He wants
   connectors like it back without that lag. The backlog task is

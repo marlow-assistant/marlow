@@ -18,6 +18,12 @@ one-line entry and its box wishlist entry gets a `→` pointer.
 Tags: *not started*, *specced* (ready for an implementor), *in progress*,
 *parked* (needs a trigger or Mike's call), *watching* (nothing to build yet).
 
+## Next
+
+- **Redo the ranking** (`backlog-analysis.md`), last done 2026-11-12, once the
+  two PRs open on 2026-12-22 have merged. Do it soon: Claude usage is doubled
+  until 2027-01-03, so there's room to get through a lot (Mike, 2026-12-22).
+
 ## Features
 
 - **Friends alpha** (`friends-alpha.md`): the polish pass, then invite the
@@ -26,10 +32,6 @@ Tags: *not started*, *specced* (ready for an implementor), *in progress*,
   accounts, Google calendars, and read-only WhatsApp and Messenger. Mail,
   chats and calendar tools are on main; go-live runbook in
   `marlow-for-l-golive.md`. *in progress*
-- **Voice notes from chats as text** (`voice-note-transcription.md`): fetch
-  WhatsApp voice notes over Beeper's API, transcribe them on the box, show
-  them in check-ins. Built on a branch; needs the probe and a box test.
-  *in progress*
 - **Native iOS for L, then TestFlight** (`ios-testflight.md`): a cable
   build now with the web app as a fallback; TestFlight with Taylor first,
   then L. *not started*
@@ -43,7 +45,6 @@ Tags: *not started*, *specced* (ready for an implementor), *in progress*,
   reset also forgets last night's messages. Research how other assistants
   handle it, then choose; leaning to carrying 48 hours of messages over.
   *not started*
-- **Image viewer** (`image-viewer.md`): full-screen image view. *specced*
 - **Message retention setting** (`message-retention-setting.md`). *specced*
 - **Drive in the approval card** (`tool-approval-ux.md` pieces 2–3): show
   the document's title, then standing per-doc read approval. *not started*;
@@ -80,6 +81,10 @@ Tags: *not started*, *specced* (ready for an implementor), *in progress*,
   item 1). *not started*
 - **Unsent draft survives a kill; long replies read from the top; What's New
   fade** (`ios-chat-ux-gaps.md` #20, #22, #21), both clients. *not started*
+- **Stop merging queued messages, and answer at the bottom**
+  (`simplify-queued-sends.md`): remove the server's turn merging, which has
+  never fired, then put every reply below the latest message on both
+  clients. *not started*; the second half needs Mike's pick of approach.
 - **Android back closes the top layer** (`android-back-gesture.md`), web
   only. *not started*
 - **Re-pairing to a new box keeps the old conversation**
@@ -104,6 +109,8 @@ Built and merged; only a phone (or a box that turns the feature on) can close
 these. Each task doc lists exactly what is unseen.
 
 - Read aloud on either phone (`read-aloud.md`).
+- Voice notes on L's instance (`voice-note-transcription.md`): a check-in
+  picking one up unasked, and a note over ~10 minutes.
 - Android: voice mode on the Pixel (`voice-mode-android.md`), push through
   Doze and the soft keyboard (`portable-web-client.md`), the location prompt
   (`message-location.md`), faces (`marlow-faces.md`), What's New
@@ -118,13 +125,14 @@ these. Each task doc lists exactly what is unseen.
   re-login from the reauth banner first (button, browser, paste), then
   keys, app passwords and Google sign-ins from Settings. The CLI probe
   passed (no pty needed). *specced*
-- **Connector drops at turn start** (`connector-drops.md`). *watching*
 - **Egress enforcement and unattended WebFetch** (`egress-and-webfetch.md`).
   *parked* on Mike's NemoClaw re-check.
 - **Alert on a failed timer run** (`failure-alert-channel.md`). *parked*
 - **The `deploy/README.md` §7 watchdog** isn't installed. No task doc.
 - **`--bare` becoming the `-p` default** (`bare-default-risk.md`). *watching*
 - **Confine promoted cron scripts** (`cron-script-confinement.md`). *not started*
+- **Retire `inject_all`** (`memory-index-split.md`): the old memory mode, kept
+  as a rollback for two weeks in August. *not started*, small.
 - **Turn retention numbers** (`turn-retention.md`): undecided, Mike's call.
 - **Probe suite / doctor mode** (`probe-suite-doctor-mode.md`). *parked*
   until a second occasion to run it.

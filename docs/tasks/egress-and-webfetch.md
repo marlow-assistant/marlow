@@ -3,8 +3,8 @@
 **Status: reasoning recorded (2026-10-16). Nothing built.** Egress
 enforcement stays deferred (START.md known gap #2) until Mike re-checks
 NemoClaw/OpenShell, which he can do from home, no sooner than about
-2026-10-30. Taylor's instance comes first. The one piece on her go-live path
-is the unattended WebFetch rule below (`marlow-for-taylor.md`, "Order").
+2026-10-30. The unattended WebFetch rule below is future work too, not a gate
+for another instance (Mike, 2026-10-17); Taylor's went live without it.
 
 ## An egress filter is not a web allowlist
 

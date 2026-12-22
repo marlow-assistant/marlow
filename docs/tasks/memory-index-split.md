@@ -4,7 +4,8 @@
 verified in telemetry 2026-08-10.** `MARLOW_MEMORY_MODE=index_only`
 is set via the systemd unit's `Environment=` line; `config.py`'s own default
 stays `inject_all` on purpose, for the test baseline and every other install.
-**One thing left, scheduled below: retire `inject_all` entirely.**
+**One thing left: retire `inject_all` entirely (below).** Its two-week wait
+ended in August, and the code is still there (checked 2026-12-22).
 
 **Measured effect on the box:** `identity_chars` 65,023 → 7,833 (88% cut).
 **The cache half of this was revised down 2026-08-12** — the "~52K → ~5K on a

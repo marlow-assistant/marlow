@@ -3,8 +3,9 @@
 **Status: TIME-TO-FIRST-WORD READ 2026-10-09; fix merged the same day
 and live.** Waiting on lookups dominates; CLI startup does
 not (table under "Read 2026-10-09"). The fix is an identity rule: write a
-useful opening before the first tool call, only when there is one. Next:
-re-read `first_text_seconds` on tool turns after a week.
+useful opening before the first tool call, only when there is one. Re-read
+2026-11-04: tool turns still take 12.4 s (median) to the first word, about 31 s
+at p90; turns without tools about 5 s. Watching.
 
 ## The symptom
 

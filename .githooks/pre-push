@@ -111,7 +111,7 @@ docs_only_push() {
 # The web client's unit tests (Vitest, in web/) run only when the push changes
 # something under web/: the server suite stays the ~20s it is for a server
 # change. Playwright does not run here (it needs a browser and the dev server);
-# it is run by hand before review.
+# CI runs it on a PR that touches web/ (.github/workflows/web-e2e.yml).
 #
 # Same doctrine as docs_only_push, mirrored: this returns "no" (1) only when
 # the file list was read successfully and nothing in it is under web/. Every

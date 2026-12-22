@@ -172,6 +172,31 @@ Five days on the true-size gate (2026-10-05 to 10-09), from `usage.jsonl` `conte
 
 **Manual compact / "start fresh, keep memory" (Mike's wishlist, 2026-09-30): parked, Mike agreed 2026-10-09.** The nightly reset is "start fresh, keep memory", run daily, and idle compaction holds the rest of the day under ~120K. The day that prompted the request ran on the old inflated gate. **What would reopen it:** Marlow visibly forgetting something after a compaction, most likely detail from the morning brief asked about after that day's compaction. If usage ever gets tight, the lever is the ~50K the morning job leaves in the conversation, which is by design (so Mike can reply to the brief), not a bug.
 
+## Read 2026-12-21 — the 110K threshold stays
+
+Mike asked whether to loosen it after the move to Sonnet 5.6. **Decision: leave it.** Mike's instance, 2026-11-21 to 12-21, from `usage.jsonl` and the watcher's log:
+
+- **17 compactions in 31 days**, from 111-152K (one at 219K) down to about 38-62K on the next turn.
+- **In 8 of the 17, no chat turn followed before the nightly reset**, so a higher threshold could only have helped chat on the other 9.
+- **The cost is cold returns.** 163 turns came more than 62 minutes after the previous one, and the median one re-wrote its whole context. Under 58 minutes the median was 2-6%.
+
+The month replayed with other thresholds:
+
+| threshold | compactions | estimated extra usage |
+|---|---|---|
+| 110K | 17 | none |
+| 130K | 8 | ~8% |
+| 150K | 5 | ~12% |
+| never | 0 | ~17% |
+
+Rough: API prices for Sonnet, and an assumed 4K-token summary per compaction, because `/compact` turns log zero usage. The replay script was not kept.
+
+- **The one-hour cache still holds on CLI 2.1.354**, on one turn: a 56-minute gap re-wrote 1%.
+- **The "~55% of a 200K window" reasoning behind 110K is out of date.** A turn ran at 222K, so the window is larger. The threshold now rests on the cost of cold returns, not on window size.
+- **Scheduled jobs are about 75% of estimated usage, chat 25%.** They are the bigger lever if usage gets tight.
+
+**What would reopen it:** Marlow forgetting something from earlier the same day, which these logs can't show. Then try `MARLOW_IDLE_COMPACTION_THRESHOLD_TOKENS=150000`.
+
 ## Reference
 
 `docs/marlow-v2-gate1-results.md` §8b (the cache sweep); `docs/tasks/usage-telemetry.md`; `docs/tasks/nightly-consolidation.md` piece 1; `server/queue.py` (the single queue, the auth pause).

@@ -63,9 +63,7 @@ weeks old or its picks have moved, redo the review as that file describes.
   open, on a real Android phone: push through Doze, the soft keyboard, and
   flinging during a stream.
 - **`usage-visibility.md`**: shipped on both clients. Still open: the ≥90% yellow row (never seen on screen on
-  either), and the Android user finding the panel. A fresh conversation
-  starts at ~38K, and the morning cron jobs ran in the chat session, so idle
-  compaction's 110K may still want re-checking against real curves.
+  either), and the Android user finding the panel.
 - **`tool-approval-ux.md`**: the approval card and "Allow similar for this
   reply" shipped on both clients. Still open:
   device checks not yet seen, and pieces 2–3 (Drive).

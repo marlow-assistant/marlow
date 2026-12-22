@@ -44,6 +44,16 @@ frontmatter with a one-line `description:`. If today moved a plan, find every
 other place in the file that still describes the old version of those days and
 delete it — no "superseded" notes; git keeps the history.
 
+**Then correct it everywhere else.** For each thing that was settled, fixed,
+cancelled or changed today, search all of `memory/` for it with the Grep tool
+(not shell `grep`, which can only take named files), trying the other words a
+file might use for it. Read what you find in context. Where a line still says
+the old thing (a problem that is fixed, a question that is answered, a plan
+that is off), rewrite or delete it, and fix that file's `description:` if it
+says so too. Leave history sections as they are, and dated records such as a
+saved report or a log: they say what was true on their day. If you can't tell
+whether a line is about the same thing, leave it and name it in your reply.
+
 Not worth writing: a diary of what was said, anything already in memory,
 anything you'd only need for the rest of tonight.
 

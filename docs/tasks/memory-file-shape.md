@@ -1,7 +1,9 @@
 # Task — memory file shape: rewrite, don't stratify
 
 **Status: rules SHIPPED 2026-09-04** to `identity/CLAUDE.md` (template) and the
-live `~/marlow-identity/CLAUDE.md` on the box, same change. **One item parked
+live `~/marlow-identity/CLAUDE.md` on the box, same change. **The nightly tidy
+corrects stale lines across all of `memory/` since 2026-12-22** ("Stale lines in
+the files nobody touched", below); not yet seen doing it on a box. **One item parked
 with a decision rule** ("Active documents in `memory/`", below). A lint is
 sketched and deliberately not built.
 
@@ -104,6 +106,35 @@ exists across nine edits, because no single turn sees it. Pruning needs a
 scheduled moment, and consolidate already is one — nightly, resumed onto the day's
 session, already scoped to `memory/`. This is the same asymmetry argument as
 below, applied: the disposition can't be relied on, so it becomes a job.
+
+## Stale lines in the files nobody touched (2026-12-22)
+
+Mike still sees Marlow raise things that are closed, because some file says "X
+is a problem" after X was fixed. The rules above work inside one file: the
+consolidate prompt looked for the old version only in the file it was editing,
+and the shape check covers only files edited that day. A fix recorded in one
+file left the same problem standing in another. That is the likely cause, read
+off the prompt; no single case was traced.
+
+The prompt now has a step after the day's facts are filed: for each thing
+settled or changed today, search all of `memory/` and correct what still says
+the old thing.
+
+- **Driven by today's changes, not a nightly audit.** The search is cheap and
+  bounded, and the turn already knows what changed.
+- **It names the Grep tool** because `bash_policy.py` refuses a recursive shell
+  `grep`, and nobody is awake to approve one.
+- **Dated records stay as written.** A saved report or a log says what was true
+  on its day, so the prompt leaves those alone, along with history sections.
+- **It does not clean up older stale lines.** Those need one full pass, which
+  the user can ask for in chat.
+- **Published work points the same way.** STALE (arXiv 2605.06527) found models
+  spot an outdated memory when asked directly, and mostly miss it when the
+  question assumes the old fact. Most of its gain came from retiring old facts
+  as the new one is stored, together with blocking them at read time.
+
+**To check:** the job's Activity reply after a day when something was settled.
+It should name the other files it corrected.
 
 ## Parked — active documents in `memory/`
 

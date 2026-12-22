@@ -54,7 +54,7 @@ Tags: *not started*, *specced* (ready for an implementor), *in progress*,
   user"). Shipped on Mike's. *next*
 - **Fitbod alongside Garmin** (`fitbod.md`): strength training from
   Fitbod's own read-only connector, beside Garmin's recovery and cardio.
-  *waiting* until Garmin has run a while.
+  Built; *next* is a trial on Mike's box.
 - **Apple Health sync** (`apple-health-sync.md`): the same baseline from
   the phone, for users without a Garmin. *on hold*
 - **To-dos backed by Trello** (`todos-and-reminders.md` part 3). Direction

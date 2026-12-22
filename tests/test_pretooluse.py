@@ -265,6 +265,7 @@ def test_vetted_command_is_allowed_without_reaching_the_server():
     ("WebFetch", {"url": "https://example.com/x", "prompt": "summarise"}),
     ("ToolSearch", {"query": "select:WebSearch"}),
     ("mcp__claude_ai_Google_Calendar__list_events", {"calendar_id": "primary"}),
+    ("mcp__claude_ai_Fitbod_workouts__get_training_review", {"weeks": 10, "exercise_limit": 5}),
 ])
 def test_pathless_tools_are_allowed_without_reaching_the_server(tool_name, tool_input):
     """The third fast path, proven the same way as the Bash one: a dead socket

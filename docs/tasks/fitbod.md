@@ -1,9 +1,10 @@
 # Fitbod alongside Garmin: strength training from Fitbod's own connector
 
-**Status: waiting (2026-12-20).** Mike wants Garmin to run for a good
-while first (`garmin-sync.md`). Nothing is built. This doc records what
-Fitbod's connector offers and what is undecided, so the work can start
-from it.
+**Status: built 2026-12-22, not yet on a box.** The connector is live on
+Mike's account and Marlow has used it. The ten tools are a standing grant,
+the split between the two sources is in the Garmin tool descriptions and the
+identity's Fitness section. Next: Mike tries it on his box. No client change
+was needed.
 
 ## Why
 
@@ -74,41 +75,45 @@ claude.ai account. Taylor's instance gets it only if Taylor does both.
 An instance run with `MARLOW_ACCOUNT_CONNECTORS=0` (only servers
 `invoke.py` names) never sees it.
 
-## To decide
+## Decided (2026-12-22)
 
-1. **Standing grants for scheduled turns.** A scheduled turn (the morning
-   brief, a weekly training review) can't prompt: a tool without a
-   standing grant is a deny there. The connector is read-only, so a grant
-   is lower risk than Gmail's, but follow the Gmail and Calendar pattern in
-   `deploy/marlow-settings.json`: list the tools one by one, with a
-   comment, rather than grant the server whole, so a write tool added
-   later doesn't arrive pre-approved. Find the real prefix first (likely
-   `mcp__claude_ai_Fitbod…`) on the box. `/security-review` applies.
-2. **The overlap between sources.** Garmin and Fitbod both sync to and
-   from Apple Health, so each sees workouts the other recorded. A strength
-   session started on the watch, for its heart rate, shows up in Garmin
-   (with the watch's poor guess at the exercises) and in Fitbod (with the
-   real sets). A Fitbod session imported into Garmin has no activity file,
-   so no recovery time. Mike (2026-12-20) doubts Marlow is the thing to
-   untangle this. The minimum: the identity says each source is the
-   authority for its own kind (Fitbod for what was lifted, Garmin for
-   heart rate, cardio and recovery), and a session at the same time in
-   both is one session. Whether the box should match them up waits until
-   the data shows how often it matters.
-3. **What the identity says.** A few lines in Fitness: which tool for
-   which question, the unit and calendar traps above, nulls and locked
-   scores, and the split of authority. Written once the connector is live
-   and real answers have been seen, not from the schemas alone.
-4. **Where it shows up.** Training reviews certainly; the morning brief
-   only when something stands out, as with Garmin. "Days since a workout"
-   should count Fitbod sessions that never reached Garmin.
+1. **All ten tools are a standing grant,** listed one by one under the real
+   prefix, `mcp__claude_ai_Fitbod_workouts__`, in
+   `deploy/marlow-settings.json` and `boundaries.VETTED_PATHLESS_TOOLS`. They
+   asked once per tool per turn, and a scheduled turn could not use them.
+   `tests/test_marlow_settings.py` pins the exact ten, so a tool Fitbod adds
+   later asks first.
+2. **Instructions, not a wrapper.** An MCP server of ours over both sources
+   could match workouts and count days since the last one in code. But the
+   connector belongs to the Claude account, so only the CLI can call it: a
+   wrapper needs its own Fitbod sign-in, stored tokens, renewal and per-user
+   setup, and nobody has checked that Fitbod accepts such a client. Build it
+   if Marlow, with these instructions, twice counts a workout double or
+   nudges after a lift Garmin missed, or if the server needs Fitbod data
+   without a turn.
+3. **Where the instructions live.** What a Garmin figure means, including what
+   Fitbod changes about it, is in the Garmin tools' own descriptions
+   (`server/garmin_mcp.py`). The identity keeps when and how to coach, plus
+   the split of authority and the review's page size. The Garmin server is
+   `alwaysLoad`, so a description costs its words on every turn just as
+   `CLAUDE.md` does. The saving is saying each thing once, and only on boxes
+   with a Garmin key.
 
-## Done means
+## Seen on the box (2026-12-22)
 
-- The connector live on Mike's account, its real tool prefix known.
-- Standing grants (if decided) in `deploy/marlow-settings.json` and
-  `boundaries.VETTED_PATHLESS_TOOLS`, with the review run.
-- Identity lines in the same PR, and a `changes.json` entry (Marlow can
-  reach a new source).
-- No client change expected: the connector is managed on claude.ai. If one
-  turns out to be needed, both clients.
+- **The overlap runs both ways, unevenly.** A walk recorded on the watch was
+  in Fitbod too, with the same start to the second. A strength session logged
+  only in Fitbod was not in Garmin an hour later, so `days_since_workout`
+  alone would miss it.
+- **Fitbod's workout times are UTC;** `garmin_activities` starts are local.
+- **A big review can't be read.** 30 exercises over 10 weeks came to 70 KB. The
+  CLI saved it to a file outside the folders Marlow may read and showed a 2 KB
+  preview. It is about 9 KB plus 2 KB per exercise at that length, and the
+  smallest answer the CLI has saved that way was 50 KB, so 10 exercises fit
+  and Fitbod's default of 20 is borderline.
+
+## Still open
+
+- Whether Marlow follows the split in practice, above all the check before
+  the one nudge to move.
+- Mike's own `cron/morning.md` predates this and names only Garmin.

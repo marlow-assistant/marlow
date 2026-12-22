@@ -47,7 +47,9 @@ TOOLS: list[dict] = [
         "Garmin's training load summed over the last 7 and 28 days (7 days well above the 28-day "
         "weekly average is a fast build-up; no average until 28 days of workouts are stored), "
         "`recovery` (the watch's whole-body recovery time from the latest workout that has one, and "
-        "left_h, the hours still to go, 0 when recovered) and days_since_workout (any kind). "
+        "left_h, the hours still to go, 0 when recovered) and days_since_workout (any kind, but only "
+        "workouts Garmin has: one logged in Fitbod without the watch is missing, so where Fitbod is "
+        "connected check its latest workout before relying on this). "
         "Default: the last 7 days. At most 92 days back in "
         "detail; older is in garmin_months. " + _FRESHNESS,
         {
@@ -65,7 +67,8 @@ TOOLS: list[dict] = [
         "mile and 5 km within the workout, whether it set a record, per-lap splits for runs, and "
         "recovery_h, the watch's recovery time counted from when the workout ended. A workout logged "
         "in another app can show up here too, through Apple Health, sometimes beside the watch's own "
-        "record of it. "
+        "record of it. Fitbod, where connected, holds copies of workouts from here too: the same start in "
+        "both is one workout (`start` here is local time, Fitbod's is UTC). "
         "Default: the last 14 days. " + _FRESHNESS,
         {
             "from": {"type": "string", "description": "first date, YYYY-MM-DD"},

@@ -18,6 +18,12 @@ one-line entry and its box wishlist entry gets a `→` pointer.
 Tags: *not started*, *specced* (ready for an implementor), *in progress*,
 *parked* (needs a trigger or Mike's call), *watching* (nothing to build yet).
 
+## Next
+
+- **Redo the ranking** (`backlog-analysis.md`), last done 2026-11-12, once the
+  two PRs open on 2026-12-22 have merged. Do it soon: Claude usage is doubled
+  until 2027-01-03, so there's room to get through a lot (Mike, 2026-12-22).
+
 ## Features
 
 - **Friends alpha** (`friends-alpha.md`): the polish pass, then invite the

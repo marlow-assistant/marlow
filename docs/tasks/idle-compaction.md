@@ -1,6 +1,6 @@
 # Task — idle-triggered compaction
 
-**Status: SHIPPED. Merged 2026-08-18, deployed 2026-08-19.** `server/idle_compaction.py` (`IdleCompactionWatcher`, modeled on `auth_monitor.AuthWatcher`) polls every 30s and enqueues a raw `/compact` turn against the conversation's session when three gates pass (below). Later changes: the hysteresis baseline became the minimum reading since the last compaction (2026-08-23); the gate moved onto the true context size (2026-10-05); the idle window went from ~290s to 3000s (2026-10-18); the clock and the size follow every conversation turn, jobs included, and the window follows the cache lifetime the CLI reports (2026-12-21, no compaction under this rule seen on a box yet). A manual "compact now" is parked (2026-10-09).
+**Status: SHIPPED. Merged 2026-08-18, deployed 2026-08-19.** `server/idle_compaction.py` (`IdleCompactionWatcher`, modeled on `auth_monitor.AuthWatcher`) polls every 30s and enqueues a raw `/compact` turn against the conversation's session when three gates pass (below). Later changes: the hysteresis baseline became the minimum reading since the last compaction (2026-08-23); the gate moved onto the true context size (2026-10-05); the idle window went from ~290s to 3000s (2026-10-18); the clock and the size follow every conversation turn, jobs included, and the window follows the cache lifetime the CLI reports (2026-12-21, first seen working on Mike's box 2026-12-22). A shorter wait for a very large context is recorded and not built ("Idea, 2026-12-22", below). A manual "compact now" is parked (2026-10-09).
 
 Compressed 2026-10-26: the build plan, specs and test lists are cut; git history has the full version.
 
@@ -82,7 +82,7 @@ Until 2026-10-05 the gate used `invoke.py`'s summed `cache_read`/`cache_creation
 
 Earlier revisions floated `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` (and `CLAUDE_CODE_AUTO_COMPACT_WINDOW`) as a cheap safety net, possibly retiring the task. **Mike's call: no. Do not chase it, and do not re-probe it.** Auto-compaction fires when context crosses a threshold, which happens **during a turn, while Mike is waiting for a reply**; he pays it as added latency, at an unpredictable moment. The idle trigger does identical work when nobody is waiting. Same compaction, same token cost; the difference is entirely *who absorbs the wait*. This is the objection that ruled out threshold-triggered compaction on 2026-08-15; the env var is that idea wearing a different hat. (The CLI's own auto-compaction is still live; we declined to override its threshold, not to disable it.)
 
-**OPEN, never settled:** the live session showed zero compaction markers in 95 turns, which means either the context never crossed the CLI's threshold or headless `-p` sessions do not auto-compact at all. The 24K probe could not test it.
+**Settled 2026-12-22: headless `-p` sessions do auto-compact.** The session file has a `compact_boundary` with `trigger: auto` at 367,528 tokens, on Sonnet 5.6 and CLI 2.1.354. That is the CLI's default for a 1M model (a 400K window that compacts near 367K, per its docs); nothing on the box sets it. It ran inside a chat turn and took 27 of that turn's 65 seconds.
 
 ## Corrected after `/code-review medium`, 2026-08-18 — the watcher only learned from successes
 
@@ -198,6 +198,39 @@ Rough: API prices for Sonnet, and an assumed 4K-token summary per compaction, be
 - **Scheduled jobs are about 75% of estimated usage, chat 25%.** They are the bigger lever if usage gets tight.
 
 **What would reopen it:** Marlow forgetting something from earlier the same day, which these logs can't show. Then try `MARLOW_IDLE_COMPACTION_THRESHOLD_TOKENS=150000`.
+
+## Read 2026-12-22 — first day on the new rule
+
+- **It worked, once.** `/compact` ran 50 minutes after the last turn, at 110,932 tokens, with a reported cache lifetime of 60 minutes. The next turn, a job, came 62 minutes after the last one, so the cache would have expired anyway: it wrote 55K tokens instead of 111K or more.
+- **It was not a typical day.** Mike had Marlow review every memory file and was stress testing it. Context went from 98K at 06:03 to 367K by 08:00, and the CLI compacted it at 08:43, in a chat turn, 43 minutes after the turn before.
+
+### Idea, 2026-12-22 — wait less when the context is very large
+
+**Not built; watching.** Mike's idea: as the context nears 300K, accept a shorter idle time before compacting, because that probably avoids an auto-compact. An auto-compact is not a disaster, but it slows down a turn he is waiting for.
+
+- **The cost supports it too.** Compacting a warm context costs about the same at any size, but the saving on every later step grows with the context. Rough break-even: 25 steps at 110K, 8 at 234K, 5 at 367K.
+- **The catch:** a short break in the middle of something could lose detail he is about to need.
+- **Starting guess:** about 15 minutes once the context is over 250K. Replay a month of `usage.jsonl` before picking numbers. It belongs in `_idle_window`.
+- **Rejected:** turning auto-compact off (nothing then stops a turn from filling the window) and raising its limit (the pause comes later, and every step before it costs more).
+- **What would trigger it:** context passing 250K, or an auto-compact, on an ordinary day. A typical daily peak was 132K over the month before. To look: `compact_boundary` lines with `trigger: auto` in the session files.
+
+### What a new conversation costs before anyone speaks
+
+**About 39K tokens** on the first call (39,338 on 2026-12-22; 36-44K over the week before). That is the floor compaction works against. What the harness adds as text, in characters, because the logs don't split tokens:
+
+| part | characters |
+|---|---|
+| `CLAUDE.md` | 20.6K |
+| The CLI's list of skills | 18.8K |
+| `SOUL.md`, `USER.md` and the memory index | 13.4K |
+| Names of 75 tools loaded on demand | 9.3K |
+| The CLI's own system prompt | about 8K |
+| Connector instructions | 4.8K |
+| `PREFERENCES.md` | 4.3K |
+
+The definitions of the tools that are always loaded come on top; the session file doesn't show their size.
+
+**The skills list is the obvious cut.** It describes 30 skills, mostly for coding and office files, at a guess 5-6K tokens, and Marlow used none of them in the 33 session files since 2026-11-22. Dropping `Skill` from `VETTED_BUILTIN_TOOLS` might remove the list; that needs a probe in a clean shell. It is a small saving while the cache is warm and a full one on every cold start.
 
 ## Reference
 

@@ -26,10 +26,6 @@ Tags: *not started*, *specced* (ready for an implementor), *in progress*,
   accounts, Google calendars, and read-only WhatsApp and Messenger. Mail,
   chats and calendar tools are on main; go-live runbook in
   `marlow-for-l-golive.md`. *in progress*
-- **Voice notes from chats as text** (`voice-note-transcription.md`): fetch
-  WhatsApp voice notes over Beeper's API, transcribe them on the box, show
-  them in check-ins. Built on a branch; needs the probe and a box test.
-  *in progress*
 - **Native iOS for L, then TestFlight** (`ios-testflight.md`): a cable
   build now with the web app as a fallback; TestFlight with Taylor first,
   then L. *not started*
@@ -43,7 +39,6 @@ Tags: *not started*, *specced* (ready for an implementor), *in progress*,
   reset also forgets last night's messages. Research how other assistants
   handle it, then choose; leaning to carrying 48 hours of messages over.
   *not started*
-- **Image viewer** (`image-viewer.md`): full-screen image view. *specced*
 - **Message retention setting** (`message-retention-setting.md`). *specced*
 - **Drive in the approval card** (`tool-approval-ux.md` pieces 2–3): show
   the document's title, then standing per-doc read approval. *not started*;
@@ -108,6 +103,8 @@ Built and merged; only a phone (or a box that turns the feature on) can close
 these. Each task doc lists exactly what is unseen.
 
 - Read aloud on either phone (`read-aloud.md`).
+- Voice notes on L's instance (`voice-note-transcription.md`): a check-in
+  picking one up unasked, and a note over ~10 minutes.
 - Android: voice mode on the Pixel (`voice-mode-android.md`), push through
   Doze and the soft keyboard (`portable-web-client.md`), the location prompt
   (`message-location.md`), faces (`marlow-faces.md`), What's New

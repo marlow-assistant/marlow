@@ -1,17 +1,18 @@
 # Voice notes from chats, as text
 
-**Status:** built on a branch 2026-12-17, proactive in check-ins (Mike's
-pick); on L's instance 2026-12-17 a real note read through `chats_read`
-(1 piece, 1.3 s). The check-in path (`chats_list`, unasked) is not yet
-seen on the box. *in progress*
+**Status:** merged 2026-12-17, proactive in check-ins (Mike's pick). Seen on
+L's instance the same day: a real note read through `chats_read` (1 piece,
+1.3 s). Still open, nothing to build: the check-in path (`chats_list`,
+unasked) and a long note have not been seen on the box ("To check on the
+box", below).
 
 ## Why
 
 L receives long WhatsApp voice notes and doesn't get round to listening.
-Text messages she reads from the notification preview. Today `chats_read`
-shows a voice note as `[voice]` (`messaging._describe`), so Marlow can say
-one arrived but not what it says. The box already transcribes dictation
-(`server/transcribe.py`); the missing piece is getting the audio.
+Text messages she reads from the notification preview. Before this,
+`chats_read` showed a voice note as `[voice]`, so Marlow could say one
+arrived but not what it said. The box already transcribed dictation
+(`server/transcribe.py`); the missing piece was getting the audio.
 
 ## The fetch: verified and unverified
 
@@ -111,7 +112,7 @@ matters there, and voice notes should get the same treatment. So
 - **Cost.** Every unread voice note from anyone is transcribed, whether
   she cares or not: ten 2-minute notes is ~85 s of one core, once.
 
-## Built (2026-12-17, branch, not on a box)
+## Built (2026-12-17)
 
 - `transcribe.Transcriber.note`: decode whole (cap 15 minutes), cut at
   quiet moments into ≤ 25 s pieces (`cut_points`), each piece its own job

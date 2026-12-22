@@ -60,7 +60,7 @@ than a couple of weeks, or the work it ranks has moved, redo it.
    on the schedules store, as the safe first step. Acting on Marlow's own
    judgment needs a guardrails design before anything is built.
 8. **Share and files, and the image viewer** (`share-and-files.md`,
-   `image-viewer.md`). Already specced for implementor agents.
+   `image-viewer.md`), *shipped 2026-11-14 and 2026-11-15*.
 
 ### Measure before building
 

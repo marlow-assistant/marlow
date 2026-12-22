@@ -39,6 +39,10 @@ Tags: *not started*, *specced* (ready for an implementor), *in progress*,
   Skipped while L's onboarding is supervised (say "skip that" at the
   connectors step). *parked* until an unsupervised user runs without
   connectors.
+- **What a new day remembers** (`conversation-carryover.md`): the nightly
+  reset also forgets last night's messages. Research how other assistants
+  handle it, then choose; leaning to carrying 48 hours of messages over.
+  *not started*
 - **Image viewer** (`image-viewer.md`): full-screen image view. *specced*
 - **Message retention setting** (`message-retention-setting.md`). *specced*
 - **Drive in the approval card** (`tool-approval-ux.md` pieces 2–3): show

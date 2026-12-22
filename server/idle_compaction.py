@@ -1,9 +1,14 @@
 """Idle-triggered `/compact` watcher (docs/tasks/idle-compaction.md).
 
-Mike's shape: context climbs above a threshold, then he goes quiet, then a
-few minutes later the harness compacts — so the compaction cost (tens of
-seconds, a full-context read) is paid when nobody is waiting for a reply,
-instead of mid-turn the way the CLI's own auto-compaction would pay it.
+Mike's shape: context climbs above a threshold, then the conversation goes
+quiet, and just before its prompt cache expires the harness compacts — so the
+compaction cost (tens of seconds, a full-context read) is paid when nobody is
+waiting for a reply, instead of mid-turn the way the CLI's own auto-compaction
+would pay it.
+
+The clock and the size follow the CONVERSATION, not the phone (Mike,
+2026-12-21: "compaction should know, for sure, how hot the cache is"). Every
+turn on it, scheduled jobs included, renews the cache and grows the context.
 
 Structural template is `server/auth_monitor.py`'s `AuthWatcher`: a background
 asyncio task, exception-safe poll loop, injectable `now` for testability. The
@@ -22,7 +27,7 @@ disk persistence because its facts have to survive an overnight restart
 between the day's last message and the 01:00 consolidate cron. Idle-
 compaction's state (the running prefix estimate, the hysteresis baseline) has
 no equivalent hours-long gap to survive — a restart mid-day just means the
-watcher re-learns the current prefix from the next attended turn, which is
+watcher re-learns the current prefix from the next conversation turn, which is
 cheap and not a correctness problem the way a skipped rollover was.
 """
 from __future__ import annotations
@@ -54,6 +59,15 @@ SOURCE = "compaction"
 # the same problem.
 COMPACT_PROMPT = "/compact"
 
+# The two cache lifetimes the API offers, as the CLI names them in
+# `usage.cache_creation`, with their length in seconds. The CLI picks: one hour
+# for a subscription login on every version seen so far.
+_CACHE_LIFETIMES = (("ephemeral_1h_input_tokens", 3600.0), ("ephemeral_5m_input_tokens", 300.0))
+
+# Compact with this share of the cache's life used up. 5/6 of an hour is the
+# 50-minute default of `idle_compaction_idle_seconds`.
+_LIFETIME_SHARE = 5 / 6
+
 # usage keys invoke.py's docstring warns never to assume are present — this
 # is the "sum defensively" reading of that warning.
 _PREFIX_USAGE_KEYS = ("cache_read_input_tokens", "cache_creation_input_tokens", "input_tokens")
@@ -84,7 +98,7 @@ def _prefix_reading(usage: dict | None, context_tokens: int | None) -> int | Non
     else the summed counters.
 
     Until 2026-10-05 the gates ran on the summed counters alone, which read
-    size x loop depth (see note_attended_turn), and that upward bias was kept
+    size x loop depth (see note_conversation_turn), and that upward bias was kept
     on purpose: with no true number available, it was the only way to be sure
     a large session was never read as small ("Read 2026-08-23" in
     docs/tasks/idle-compaction.md). Once invoke.py measured the true size
@@ -104,6 +118,22 @@ def _prefix_reading(usage: dict | None, context_tokens: int | None) -> int | Non
     return _sum_prefix_tokens(usage)
 
 
+def _cache_lifetime(usage: dict | None) -> float | None:
+    """How long the cache this turn wrote will live, or None when the turn
+    wrote none or didn't say. The longest wins when both appear: the
+    conversation is the bulk of what is cached, and a short-lived extra block
+    must not make the whole of it look nearly cold.
+    """
+    written = usage.get("cache_creation") if isinstance(usage, dict) else None
+    if not isinstance(written, dict):
+        return None
+    for key, seconds in _CACHE_LIFETIMES:
+        value = written.get(key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0:
+            return seconds
+    return None
+
+
 @dataclass
 class _SessionHysteresis:
     # The prefix size established as "as small as compaction can make this
@@ -111,18 +141,18 @@ class _SessionHysteresis:
     # happened and a baseline has been established.
     baseline: int | None = None
     # True from the moment a compaction of this session completes until the
-    # next attended turn completes. The compaction call's own `usage` reflects
-    # the PRE-compaction read (the probe confirmed this), so the true
-    # post-compaction prefix is unknowable until an attended turn actually
+    # next conversation turn completes. The compaction call's own `usage`
+    # reflects the PRE-compaction read (the probe confirmed this), so the true
+    # post-compaction prefix is unknowable until a turn actually
     # runs against the compacted session and reports what it saw. While this
     # is True, no further compaction of this session is eligible — firing
     # again before the baseline is known would be compacting a session whose
     # current size is unmeasured, exactly the "repeated cost, no benefit"
     # failure hysteresis exists to prevent.
     awaiting_baseline: bool = False
-    # The pre-compaction size, retained until the next attended turn reports
+    # The pre-compaction size, retained until the next conversation turn reports
     # the post-compaction prefix so the operator can see the observed
-    # reduction. Sourced from the last attended turn when the compaction
+    # reduction. Sourced from the last conversation turn when the compaction
     # call's own counters are absent or zero, which 2026-08-21 showed is the
     # normal case, not the exceptional one — see note_compaction_attempted.
     # None for a failed attempt, or when neither source has a usable number;
@@ -131,8 +161,8 @@ class _SessionHysteresis:
 
 
 class IdleCompactionWatcher:
-    """Owns the running idea of "how big is the phone's session, and when did
-    it last hear from Mike" and turns that into an occasional `/compact`
+    """Owns the running idea of "how big is the conversation, and how long until
+    its prompt cache goes cold" and turns that into an occasional `/compact`
     enqueue.
 
     `work_queue` is passed into every method rather than imported at module
@@ -148,13 +178,18 @@ class IdleCompactionWatcher:
 
     def __init__(self) -> None:
         self._task: asyncio.Task | None = None
-        # Updated only by note_attended_turn_done, i.e. only by a completed
-        # chat turn (active_turn.CHAT_SOURCES). A cron turn must not touch any of this three
-        # — resetting the idle clock off cron activity would suppress
-        # compaction exactly when the overnight gap made it cheapest (doc).
-        self._last_attended_turn_at: float | None = None
-        self._last_attended_session_id: str | None = None
-        self._last_attended_prefix_tokens: int | None = None
+        # Updated only by note_conversation_turn. Until 2026-12-21 only chat
+        # turns counted, from the days of a 5-minute window, when a job
+        # resetting the clock would have suppressed compaction. With the window
+        # set just inside the cache's hour, a job restarting it only moves
+        # compaction to the new expiry, and ignoring jobs did harm both ways:
+        # it discarded a cache a job had just warmed, and it never saw the
+        # context jobs added (docs/tasks/idle-compaction.md, "Read 2026-12-21").
+        self._last_turn_at: float | None = None
+        self._last_session_id: str | None = None
+        self._last_prefix_tokens: int | None = None
+        # From the last turn that wrote any cache and said for how long.
+        self._cache_lifetime_seconds: float | None = None
         self._hysteresis: dict[str, _SessionHysteresis] = {}
 
     def start(self) -> None:
@@ -214,18 +249,22 @@ class IdleCompactionWatcher:
     # move it toward "I don't know" (which declines to compact), never leave
     # it on a stale belief that says compact.
 
-    def note_attended_turn(
+    def note_conversation_turn(
         self,
         session_id: str | None,
         usage: dict | None,
         *,
         context_tokens: int | None = None,
+        attended: bool,
         now: float | None = None,
     ) -> None:
-        """Called for EVERY terminal attended (`active_turn.CHAT_SOURCES`) turn — DONE
-        or ERROR, session id or not.
+        """Called for every terminal turn on the conversation: a chat turn
+        (`attended`, `active_turn.CHAT_SOURCES`) whether DONE or ERROR, session
+        id or not, and a scheduled job that completed in the conversation.
 
-        The idle clock is reset unconditionally, before any of the early
+        A job that reports no size is ignored whole: there is no evidence it
+        reached the cache, and it says nothing about Mike being around. For a
+        chat turn, the idle clock is reset unconditionally, before any of the early
         returns below. It answers "is Mike at his phone", and a turn that
         errored answers that just as well as one that succeeded: he is right
         there, most likely about to retry. Gating the reset on success meant a
@@ -241,13 +280,16 @@ class IdleCompactionWatcher:
         stream carried no usable assistant usage — see `_prefix_reading`.
         """
         now = now if now is not None else time.monotonic()
-        self._last_attended_turn_at = now
+        prefix = _prefix_reading(usage, context_tokens)
+        if not attended and not (session_id and prefix):
+            return
+        self._last_turn_at = now
+        self._cache_lifetime_seconds = _cache_lifetime(usage) or self._cache_lifetime_seconds
 
         if not session_id:
             return
-        prefix = _prefix_reading(usage, context_tokens)
 
-        self._last_attended_session_id = session_id
+        self._last_session_id = session_id
         # Unconditional, INCLUDING when prefix is None. The session id and the
         # prefix are one fact together — "session S is this big" — so updating
         # the id while keeping the previous session's number silently pairs a
@@ -256,7 +298,7 @@ class IdleCompactionWatcher:
         # reclaims nothing (finding 2; the probe recorded exactly this waste as
         # preTokens: 657). Clearing to None costs one skipped cycle, because
         # `_eligible` declines on "no prefix data recorded yet".
-        self._last_attended_prefix_tokens = prefix
+        self._last_prefix_tokens = prefix
 
         hyst = self._hysteresis.setdefault(session_id, _SessionHysteresis())
         # ZERO IS NOT A MEASUREMENT, and everything below deals in baselines,
@@ -331,7 +373,7 @@ class IdleCompactionWatcher:
             hyst.baseline = baseline_prefix
         # Leaving `awaiting_baseline` set when the reading was unusable is the
         # module's standing rule that an outcome it cannot interpret must move
-        # it toward "I don't know" — the next attended turn measures it instead.
+        # it toward "I don't know" — the next turn measures it instead.
         if hyst.awaiting_baseline and baseline_prefix is not None:
             hyst.baseline = baseline_prefix
             hyst.awaiting_baseline = False
@@ -382,7 +424,7 @@ class IdleCompactionWatcher:
         size — the probe found it reflects the pre-compaction read, and
         2026-08-21 found it can be all zeros instead. Either way there is
         nothing usable to record as the new size, so mark the session as
-        awaiting a baseline and let the next attended turn measure it. The
+        awaiting a baseline and let the next conversation turn measure it. The
         block below picks the best available *pre*-compaction number so the
         reduction can be reported once that baseline lands.
 
@@ -398,7 +440,7 @@ class IdleCompactionWatcher:
         morning, each one billed.
 
         Marking on failure turns that into a bounded retry with a natural
-        backoff: nothing happens until the next attended turn sets a baseline,
+        backoff: nothing happens until the next conversation turn sets a baseline,
         and then the growth gate requires the session to grow by
         `idle_compaction_growth_tokens` before trying again. A genuinely
         transient failure costs a delayed compaction; a permanent one costs
@@ -415,25 +457,25 @@ class IdleCompactionWatcher:
         # PRE-compaction read (the probe finding this design rests on). In
         # production on 2026-08-21 it did not: the prefix keys came back
         # present and all ZERO, so _sum_prefix_tokens returned 0 rather than
-        # None, and the reduction log in note_attended_turn — which guards on
+        # None, and the reduction log in note_conversation_turn — which guards on
         # `> 0` — fell through and printed nothing. The compaction itself had
         # worked (142967 -> 33770 tokens, 76%); only the evidence for it was
         # lost, which is the entire point of this instrumentation.
         #
-        # `_last_attended_prefix_tokens` is the better source regardless: it
-        # was measured by a real attended turn, it is what `_eligible` gated
+        # `_last_prefix_tokens` is the better source regardless: it
+        # was measured by a real turn, it is what `_eligible` gated
         # on, and it is the number the enqueue line already printed. Guard it
         # on the session id — pairing one session's size with another's is the
-        # exact mistake note_attended_turn's unconditional-clear comment
+        # exact mistake note_conversation_turn's unconditional-clear comment
         # exists to prevent, and it would fabricate a reduction here.
         if (
             succeeded
             and not pre_compaction_tokens
-            and session_id == self._last_attended_session_id
-            and self._last_attended_prefix_tokens
+            and session_id == self._last_session_id
+            and self._last_prefix_tokens
         ):
-            pre_compaction_tokens = self._last_attended_prefix_tokens
-            measured_from = "last attended turn"
+            pre_compaction_tokens = self._last_prefix_tokens
+            measured_from = "last turn"
         # Normalize a surviving 0 to None: "prefix unavailable" is true, while
         # "prefix=0 tokens" reads as a measurement and is the line that sent
         # Mike looking for a reduction that was never going to print.
@@ -468,6 +510,14 @@ class IdleCompactionWatcher:
 
     # --- gating ---------------------------------------------------------------
 
+    def _idle_window(self) -> float:
+        """Seconds of quiet before compacting: the setting, or less when the
+        CLI last reported a cache too short-lived for it."""
+        window = settings.idle_compaction_idle_seconds
+        if self._cache_lifetime_seconds is None:
+            return window
+        return min(window, self._cache_lifetime_seconds * _LIFETIME_SHARE)
+
     def _eligible(self, work_queue, *, now: float) -> tuple[bool, str]:
         """Returns (eligible, session_id_or_reason): on True the second
         element is the session id to compact; on False it's a short reason
@@ -477,9 +527,9 @@ class IdleCompactionWatcher:
         if not settings.idle_compaction_enabled:
             return False, "disabled"
 
-        session_id = self._last_attended_session_id
+        session_id = self._last_session_id
         if session_id is None:
-            return False, "no attended session"
+            return False, "no conversation session"
 
         # Never fire while the queue is paused for reauth_needed — a
         # compaction enqueued during an auth pause would sit at the head of
@@ -491,13 +541,19 @@ class IdleCompactionWatcher:
         if work_queue.is_session_retired(session_id):
             return False, "session retired"
 
-        if self._last_attended_turn_at is None:
-            return False, "no attended turn recorded yet"
-        idle_for = now - self._last_attended_turn_at
-        if idle_for < settings.idle_compaction_idle_seconds:
+        if self._last_turn_at is None:
+            return False, "no turn recorded yet"
+        idle_for = now - self._last_turn_at
+        if idle_for < self._idle_window():
             return False, "not idle long enough"
+        # The clock runs from the END of a turn, so one still running or about
+        # to run is about to restart it. Also what stops a second compaction
+        # piling onto one already outstanding: the gates are re-evaluated every
+        # poll, and a compaction can run for tens of seconds.
+        if work_queue.has_unfinished_turn():
+            return False, "a turn is queued or running"
 
-        prefix = self._last_attended_prefix_tokens
+        prefix = self._last_prefix_tokens
         if prefix is None:
             return False, "no prefix data recorded yet"
         if prefix < settings.idle_compaction_floor_tokens:
@@ -523,12 +579,6 @@ class IdleCompactionWatcher:
             return None
         session_id = info
 
-        # Don't pile a second compaction on top of one already outstanding —
-        # the eligibility gates above are re-evaluated every poll interval,
-        # and a compaction call can run for tens of seconds.
-        if work_queue.has_pending_turn(SOURCE):
-            return None
-
         turn_id = work_queue.enqueue(
             COMPACT_PROMPT,
             session_id=session_id,
@@ -544,10 +594,13 @@ class IdleCompactionWatcher:
             raw_prompt=True,
         )
         logger.info(
-            "idle-compaction: enqueued /compact for session %s (turn %s, prefix >= %d tokens)",
+            "idle-compaction: enqueued /compact for session %s (turn %s, prefix >= %d tokens, "
+            "%.0f min after the last turn, reported cache lifetime %s)",
             session_id,
             turn_id,
-            self._last_attended_prefix_tokens or 0,
+            self._last_prefix_tokens or 0,
+            (now - self._last_turn_at) / 60 if self._last_turn_at is not None else 0,
+            f"{self._cache_lifetime_seconds / 60:.0f} min" if self._cache_lifetime_seconds else "unknown",
         )
         return turn_id
 

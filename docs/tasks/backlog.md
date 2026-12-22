@@ -139,6 +139,12 @@ these. Each task doc lists exactly what is unseen.
 - **Check-ins that ride a warm cache** (`checkin-warm-cache.md`): run just
   before the prompt cache expires instead of at a fixed time, for about 5-8%
   of usage. *parked* until usage nears a plan limit.
+- **Compacting sooner when the context is very large** (`idle-compaction.md`,
+  "Idea, 2026-12-22"): *watching* for context over 250K, or an auto-compact, on
+  an ordinary day.
+- **Make a new conversation start smaller** (`startup-context.md`): about 39K
+  tokens before anyone speaks. First try dropping the CLI's list of 30 skills
+  Marlow never uses. *not started*, needs a short probe.
 - **Usage telemetry phase 2**, a standing reader (`usage-telemetry.md`).
   *parked*
 - **Nightly consolidation piece 3** (`nightly-consolidation.md`; read

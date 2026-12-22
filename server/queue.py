@@ -748,13 +748,13 @@ class WorkQueue:
         for cid in stale:
             del self._client_msg_index[cid]
 
-    def has_pending_turn(self, source: str) -> bool:
-        """True if a turn of this source is still queued or currently
-        running (and not cancelled). Used by the idle-compaction watcher so
-        its poll doesn't pile a second compaction on top of one already
-        outstanding."""
+    def has_unfinished_turn(self) -> bool:
+        """True if any turn is still queued or currently running (and not
+        cancelled). Used by the idle-compaction watcher, which must neither
+        compact a conversation a turn is about to use nor pile a second
+        compaction on one already outstanding."""
         return any(
-            t.source == source and not t.cancelled and t.status in (TurnStatus.PENDING, TurnStatus.RUNNING)
+            not t.cancelled and t.status in (TurnStatus.PENDING, TurnStatus.RUNNING)
             for t in self._turns.values()
         )
 
@@ -1256,12 +1256,19 @@ class WorkQueue:
             # A CANCELLED compaction never reaches here: the cancel check at
             # the top of the loop `continue`s before invoking. That is correct
             # — it never ran, so it must not count as an attempt.
+            #
+            # A scheduled job counts too when it completed in the conversation:
+            # it renewed the cache and grew the context like any chat turn. The
+            # same test `note_conversation` uses above. Consolidate is not one;
+            # it retires the session it read.
             result_session_id = turn.result.session_id if turn.result else None
-            if turn.source in active_turn.CHAT_SOURCES:
-                idle_compaction_watcher.note_attended_turn(
+            attended = turn.source in active_turn.CHAT_SOURCES
+            if attended or (turn.in_conversation and turn.status == TurnStatus.DONE):
+                idle_compaction_watcher.note_conversation_turn(
                     result_session_id,
                     turn.result.usage if turn.result else None,
                     context_tokens=turn.result.context_tokens if turn.result else None,
+                    attended=attended,
                 )
             elif turn.source == COMPACTION_SOURCE:
                 # `or turn.session_id` so a failure with no parsed result still

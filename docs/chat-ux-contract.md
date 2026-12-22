@@ -273,8 +273,8 @@ republishing the whole transcript for labels nothing could display, for up to an
 hour.
 
 **STR-8. A bubble exists only once there is something to say.** A placeholder with
-no streamed characters shows only its status line. A turn finishing with no text (a
-tools-only turn) gets no bubble, not an empty pill. A failed turn's reason sits
+no streamed characters shows no bubble, only the working status if it is the last
+row. A turn finishing with no text (a tools-only turn) gets no bubble, not an empty pill. A failed turn's reason sits
 beneath, not in a bubble. A user message always has a bubble. [test]
 *Why:* the working indicator, stalled note and error are the app talking, not
 Marlow, and a bubble round a spinner is the typing bubble Mike did not want
@@ -318,13 +318,11 @@ shorten the poll to fix laggy labels; the dwell is the knob.
 semi-trusted text; the name selects a label and never becomes one. An unknown `kind`
 is "Thinking…".
 
-**STR-11. Typing hides the generic labels, not tool labels.** Once a placeholder has
-streamed text, an in-row indicator whose label is "Thinking…", "Writing…" or absent
-is hidden. A tool label stays. [test]
-*Why:* Mike, 2026-09-02: "if the client is rendering typewriter text, there's little
-point showing a status". A tool label is the exception because in an interleaved turn
-the text stops while the model goes back to a tool, and that label is then the only
-thing explaining why (`TurnActivity.describesUnseenWork`).
+**STR-11. The status stays while the reply types.** A turn in flight always has one,
+"Writing…" once text is streaming. [test]
+*Why:* Mike, 2026-12-22: "let's always have a status". This reverses the 2026-09-02
+rule that hid "Thinking…" and "Writing…" once text streamed, from when each reply
+drew its own line and the header said the same thing at the top.
 
 **STR-12. The streaming bubble re-renders alone, and its markdown is parsed
 uncached.** Memoise settled text only. [device]
@@ -338,18 +336,24 @@ the list.
 
 Four surfaces, in four places. They must not be merged into one slab.
 
-**STA-1. The presence header** shows what the oldest in-flight reply is doing. Look
-only at the last 20 messages (`searchWindow`). Among assistant messages that are
-`sending` or `running`, the **oldest** wins: `sending` reads "Sending…"; `running`
-reads its activity label, default "Thinking…", which becomes "Writing…" once text is
-streaming. `stalled`, `done` and `error` are excluded. With none it reads "Marlow".
-The avatar's ring is on whenever it is not idle. [unit]
+**STA-1. One working status, at the foot of the conversation**, says what the oldest
+in-flight reply is doing. It is drawn inside the last row, whatever that row is, and
+never once per reply. Search the whole transcript, since a retry restarts a reply where
+it is (SND-6). Among assistant messages that are `sending` or `running`, the **oldest**
+wins: `sending` reads "Sending…"; `running` reads its activity label, default
+"Thinking…", which becomes "Writing…" once text is streaming. `stalled`, `done` and
+`error` are excluded.
+With none there is no status. The header's pill always reads "Marlow"; the avatar's
+ring is on whenever there is a status. [test]
 *Why:* the server runs one turn at a time, so with two queued the older is the one
 working; the newest would say "Thinking…" while the real turn searches the web.
-`stalled` is excluded because its row explains itself, and a header claiming
-"Thinking…" half an hour later is a claim nobody is checking. The header does not
-scroll, so the words are visible from anywhere; the in-row indicator only marks
-where the answer will land.
+Drawn per reply, the older one's tool label came and went above a second message sent
+mid-turn while the newer one's "Thinking…" sat below it, so the status jumped up and
+down (Mike, 2026-12-22). It is inside the last row, not after it, because the
+follow-scroll and `scrollTo` target rows. `stalled` is excluded because its row
+explains itself, and "Thinking…" half an hour later is a claim nobody is checking. The
+header said the words until 2026-12-22; it does not scroll, so the ring still shows
+from anywhere that Marlow is working.
 
 **STA-2. The status strip shows four persistent states in this precedence.**
 Highest first; tests assert the order. [test]

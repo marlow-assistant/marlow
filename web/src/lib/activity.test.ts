@@ -3,12 +3,10 @@ import {
   ACTIVITY_DWELL_MS,
   activityLabel,
   createActivityPlaybackState,
-  describesUnseenWork,
   ingestActivities,
   nextActivityAt,
   nextLabel,
   playActivity,
-  runningLabel,
   type ActivityPlaybackState,
 } from "./activity";
 import type { TurnActivity } from "./types";
@@ -65,31 +63,6 @@ describe("activity labels (STR-10)", () => {
 
   it("tool start without a name uses the generic tool label", () => {
     expect(activityLabel(act("tool_start", null))).toBe("Using a tool…");
-  });
-});
-
-describe("describesUnseenWork / typing hides generic labels (STR-11)", () => {
-  it("generic labels and absent are unseen work; tool labels are not", () => {
-    expect(describesUnseenWork("Thinking…")).toBe(true);
-    expect(describesUnseenWork("Writing…")).toBe(true);
-    expect(describesUnseenWork(null)).toBe(true);
-    expect(describesUnseenWork(undefined)).toBe(true);
-    expect(describesUnseenWork("Reading a file…")).toBe(false);
-    expect(describesUnseenWork("Using a tool…")).toBe(false);
-    expect(describesUnseenWork("Checking your calendar…")).toBe(false);
-  });
-
-  it("once text has streamed, generic or absent hides and a tool label stays", () => {
-    expect(runningLabel("Thinking…", true)).toBeNull();
-    expect(runningLabel("Writing…", true)).toBeNull();
-    expect(runningLabel(null, true)).toBeNull();
-    expect(runningLabel("Searching the web…", true)).toBe("Searching the web…");
-  });
-
-  it("before any text, absent falls back to Thinking and labels show", () => {
-    expect(runningLabel(null, false)).toBe("Thinking…");
-    expect(runningLabel("Writing…", false)).toBe("Writing…");
-    expect(runningLabel("Running a command…", false)).toBe("Running a command…");
   });
 });
 

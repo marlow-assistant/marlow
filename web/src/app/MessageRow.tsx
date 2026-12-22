@@ -1,5 +1,4 @@
 import { memo, useState } from "react";
-import { describesUnseenWork, THINKING, WRITING } from "../lib/activity";
 import type { ChatStore } from "../lib/chatStore";
 import { segments } from "../lib/partialText";
 import { fileKind, formatSize, truncateMiddle } from "../lib/fileInfo";
@@ -21,6 +20,9 @@ export interface RowProps {
   /** SND-8: this error placeholder is shown under its user bubble instead. */
   pairedAway?: boolean;
   isNew: boolean;
+  /** Set on the last row only, while a turn is in flight. Inside the row, so
+   * the follow-scroll keeps it in view with the reply. */
+  working?: string;
   onImageLoad: () => void;
 }
 
@@ -43,6 +45,7 @@ export const MessageRow = memo(function MessageRow(props: RowProps) {
         </div>
       )}
       {message.role === "user" ? <UserBubble {...props} /> : <AssistantRow {...props} />}
+      {props.working !== undefined && <WorkingStatus label={props.working} />}
     </div>
   );
 });
@@ -234,19 +237,14 @@ function DoneReply({ message }: { message: ChatMessage }) {
   );
 }
 
-/** The placeholder while a turn is in flight. The only part of the list that
- * re-renders per typewriter tick (STR-12): it subscribes to its own stream,
- * and its markdown is parsed uncached. */
+/** The placeholder while a turn is in flight: the reply so far, nothing until
+ * there is some. The only part of the list that re-renders per typewriter tick
+ * (STR-12): it subscribes to its own stream, and its markdown is parsed
+ * uncached. What the turn is doing is not said here (`WorkingStatus`). */
 function InFlight({ message, store }: { message: ChatMessage; store: ChatStore }) {
   const stream = useStream(store, message.id);
   const text = stream?.text ?? "";
   const pieces = text ? segments(text, stream?.marks ?? []) : [];
-  const label = message.status === "sending" ? "Sending…" : (stream?.label ?? (text ? WRITING : THINKING));
-  // STR-11: once text streams, the generic labels hide; a tool label stays,
-  // because it is then the only thing explaining why the text stopped.
-  // (The condition was inverted: it showed "Thinking…"/"Writing…" over streamed text
-  // and hid a tool label there. Found by the STR-11 e2e test.)
-  const showIndicator = !text || !describesUnseenWork(stream?.label);
   return (
     <>
       {pieces.map((piece, i) => (
@@ -257,17 +255,24 @@ function InFlight({ message, store }: { message: ChatMessage; store: ChatStore }
           </div>
         </div>
       ))}
-      {showIndicator && (
-        <div className="working" aria-live="polite">
-          <span className="working-dots" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-          </span>
-          <span className="working-label">{label}</span>
-        </div>
-      )}
     </>
+  );
+}
+
+/** What Marlow is doing, at the foot of the conversation (STA-1). One for the
+ * whole chat, not one per reply: with a second message sent mid-turn, each
+ * placeholder drew its own, and the older one's tool label came and went above
+ * the second message while the newer one sat below it (Mike, 2026-12-22). */
+function WorkingStatus({ label }: { label: string }) {
+  return (
+    <div className="working" aria-live="polite">
+      <span className="working-dots" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </span>
+      <span className="working-label">{label}</span>
+    </div>
   );
 }
 

@@ -49,6 +49,7 @@ jobs:
           cache-dependency-path: server/requirements.txt
       - uses: actions/setup-node@v4
         with:
+          # What install.sh puts on a box, which builds this client itself.
           node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json

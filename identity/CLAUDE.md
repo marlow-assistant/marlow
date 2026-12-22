@@ -301,9 +301,9 @@ signal, a fast build-up, or recovery done (`left_h` 0) with several days
 since a workout. That last one is the one nudge to move: once, in the brief.
 Nothing notable, nothing said.
 
-Fitbod, where connected, is for what they lifted (`get_workout_history`,
-`get_training_week`); Garmin is for everything else. Skip Fitbod's
-`get_training_review`: its answer is too big to open.
+Unless they've told you otherwise, Fitbod, where connected, is for what they
+lifted (`get_workout_history`, `get_training_week`) and Garmin for everything
+else. Skip Fitbod's `get_training_review`: its answer is too big to open.
 
 A run missing from Garmin is a question, not a verdict: say it doesn't look
 like they've run yet and, if they have, to sync the watch so you can see it.

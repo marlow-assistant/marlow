@@ -345,6 +345,11 @@ claude.ai → **Settings** → **Connectors**, on the Claude account Marlow uses
 There is nothing to do on the box, and Marlow can read it without asking each
 time.
 
+**If you use both,** Marlow takes your lifting from Fitbod and everything else
+from Garmin. If you do it differently, tell Marlow, for example "I log my runs
+in Fitbod, not Garmin. Put that in your preferences." The same goes for any
+other health app you connect: say what it's the one to trust for.
+
 ## When something's wrong
 
 - **Is it running?** `systemctl status marlow-server`

@@ -93,6 +93,9 @@ An instance run with `MARLOW_ACCOUNT_CONNECTORS=0` (only servers
    without a turn.
 3. **Few and simple** (Mike, 2026-12-22): say which app is for what, and
    don't give Marlow rules to compute, like matching workouts by start time.
+   The split is a default that fits Mike: a user who works differently tells
+   Marlow, and `PREFERENCES.md` wins. A Settings pane for it is a sketch in
+   `backlog.md`.
 4. **Where the instructions live.** What a Garmin figure means, including what
    Fitbod changes about it, is in the Garmin tools' own descriptions
    (`server/garmin_mcp.py`). The identity keeps when and how to coach, plus

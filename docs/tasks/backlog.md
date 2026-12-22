@@ -171,6 +171,15 @@ is about showing what it did. Unblocked since tool activity and reply text
 both stream. Both clients. Keep it out of the message flow
 (diagnostics belong in the transparency sheet).
 
+### Which health app to trust for what (raised 2026-12-22)
+
+A Settings pane listing the connected health sources, where the user picks
+which one counts for lifting, cardio, sleep and recovery. Today the default
+(Fitbod for lifting, Garmin for the rest) is written into the identity, and
+someone who works differently tells Marlow, which keeps it in
+`PREFERENCES.md`. Worth building when a third source arrives, such as Apple
+Health, or when telling Marlow turns out not to be enough. Both clients.
+
 ### Standing "act while I'm away" tasks (raised 2026-09-28)
 
 Narrow single-purpose watchers ("tell me if this listing changes") that keep

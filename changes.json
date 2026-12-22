@@ -1,5 +1,5 @@
 {
-  "_readme": "What the user is told changed. Policy and format: docs/tasks/whats-new.md. Add an entry in the same PR as the change; ids only go up and are never reused. 5 is skipped (a retired device test entry): the next id is 46.",
+  "_readme": "What the user is told changed. Policy and format: docs/tasks/whats-new.md. Add an entry in the same PR as the change; ids only go up and are never reused. 5 is skipped (a retired device test entry): the next id is 48.",
   "entries": [
     {
       "id": 1,
@@ -303,7 +303,7 @@
       "text": "Marlow keeps your Garmin data on your Marlow: 90 days in detail, then monthly averages. Workouts keep the town they started in, never the route. Settings, under Garmin, shows what's stored and can turn it off and delete it."
     },
     {
-      "id": 45,
+      "id": 47,
       "date": "2026-12-22",
       "part": "app",
       "category": "feature",

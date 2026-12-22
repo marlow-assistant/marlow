@@ -115,11 +115,6 @@ these. Each task doc lists exactly what is unseen.
   Doze and the soft keyboard (`portable-web-client.md`), the location prompt
   (`message-location.md`), faces (`marlow-faces.md`), What's New
   (`whats-new.md`), the Usage panel being found (`usage-visibility.md`).
-- **Compacting sooner when the context is very large** (`idle-compaction.md`,
-  "Idea, 2026-12-22"): *watching* for context over 250K, or an auto-compact, on
-  an ordinary day.
-- **Startup context, about 39K tokens** (`idle-compaction.md`): the list of 30
-  skills Marlow never uses is the first thing to try cutting.
 - The Usage panel's ≥90% yellow row, either client (`usage-visibility.md`).
 - Funnel on real hardware (`funnel-ingress.md`), when a box turns it on.
 - The next real first run (`onboarding-v2.md`).
@@ -144,6 +139,11 @@ these. Each task doc lists exactly what is unseen.
 - **Check-ins that ride a warm cache** (`checkin-warm-cache.md`): run just
   before the prompt cache expires instead of at a fixed time, for about 5-8%
   of usage. *parked* until usage nears a plan limit.
+- **Compacting sooner when the context is very large** (`idle-compaction.md`,
+  "Idea, 2026-12-22"): *watching* for context over 250K, or an auto-compact, on
+  an ordinary day.
+- **Startup context, about 39K tokens** (`idle-compaction.md`): the list of 30
+  skills Marlow never uses is the first thing to try cutting.
 - **Usage telemetry phase 2**, a standing reader (`usage-telemetry.md`).
   *parked*
 - **Nightly consolidation piece 3** (`nightly-consolidation.md`; read

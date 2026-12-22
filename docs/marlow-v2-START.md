@@ -227,9 +227,10 @@ Their task docs hold the detail.
   Claude installs Debug builds with
   `xcodebuild` + `devicectl` (a phone on Wi-Fi only: build for
   `generic/platform=iOS`, install with `devicectl`).
-- **CLI:** 2.1.354 on Mike's instance (2026-12-21, from 2.1.301), which moves
-  the `sonnet` alias to Sonnet 5.6. The other instances and boxes were not
-  updated. Checked the same day:
+- **CLI:** 2.1.354 on Mike's instance (2026-12-21, from 2.1.301), then on
+  Taylor's and L's the same day. The Android user's box was not updated. On
+  Taylor's and L's accounts `opus` runs Opus 5.6 and `sonnet` runs Sonnet 5.6.
+  Checked on Mike's instance:
   - `--model=sonnet` runs `claude-sonnet-5-6` on the subscription
     (`apiKeySource: none`), and the init event lists exactly
     `VETTED_BUILTIN_TOOLS`;
@@ -239,10 +240,10 @@ Their task docs hold the detail.
   - the hook-deny-over-allow contract and the `permission_denials` shape hold
     (`probe-allow-vs-hook.sh`).
 
-  **Not checked:** what the `opus` alias runs. The hook probe names no model
-  and ran on Opus 5.5, although the docs say 2.1.354 defaults to 5.6. Run
-  `--model=opus` before updating an instance that uses it. Also not re-run:
-  `probe-weather-mcp.sh`. To go back: `claude install 2.1.301`.
+  **Not checked:** what `opus` runs on Mike's account (his turns use Sonnet;
+  the hook probe, which names no model, ran on Opus 5.5 there); L's
+  `--strict-mcp-config` setup with its own mail, chat and weather servers; and
+  `probe-weather-mcp.sh`. To go back on Mike's: `claude install 2.1.301`.
 
   The init event isn't the whole tool list: the session file's
   `api-request-shape` line also shows a server-side `advisor` tool that

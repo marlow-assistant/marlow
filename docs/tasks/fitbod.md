@@ -94,7 +94,7 @@ An instance run with `MARLOW_ACCOUNT_CONNECTORS=0` (only servers
 3. **Where the instructions live.** What a Garmin figure means, including what
    Fitbod changes about it, is in the Garmin tools' own descriptions
    (`server/garmin_mcp.py`). The identity keeps when and how to coach, plus
-   the split of authority and the review's page size. The Garmin server is
+   the split of authority and which Fitbod tool to reach for. The Garmin server is
    `alwaysLoad`, so a description costs its words on every turn just as
    `CLAUDE.md` does. The saving is saying each thing once, and only on boxes
    with a Garmin key.
@@ -105,12 +105,23 @@ An instance run with `MARLOW_ACCOUNT_CONNECTORS=0` (only servers
   in Fitbod too, with the same start to the second. A strength session logged
   only in Fitbod was not in Garmin an hour later, so `days_since_workout`
   alone would miss it.
-- **Fitbod's workout times are UTC;** `garmin_activities` starts are local.
+- **Fitbod's copies of cardio can't be trusted.** Checked against Garmin's
+  own starts over two months: every run and walk in Fitbod was also in Garmin,
+  one was in Fitbod twice, and about half had the local time labelled UTC, so
+  hours off. So cardio comes from Garmin only, rather than being matched by
+  start time. Sessions logged in Fitbod itself carry true UTC.
 - **A big review can't be read.** 30 exercises over 10 weeks came to 70 KB. The
   CLI saved it to a file outside the folders Marlow may read and showed a 2 KB
   preview. It is about 9 KB plus 2 KB per exercise at that length, and the
-  smallest answer the CLI has saved that way was 50 KB, so 10 exercises fit
-  and Fitbod's default of 20 is borderline.
+  smallest answer the CLI has saved that way was 50 KB, so Fitbod's default of
+  20 exercises is borderline.
+- **The review adds little without steady lifting.** Its trends need two
+  observed weeks of the same exercise in each third of the window, and a
+  handful of varied sessions gives none: every comparison came back null, and
+  most of the answer was empty weeks. `get_workout_history` with exercises
+  covered the same ten weeks in about 11 KB. What only the review has is sets
+  per muscle over weeks, and that part covers the whole window whatever
+  `exercise_limit` is, so 1 is enough. Revisit once an exercise repeats weekly.
 
 ## Still open
 

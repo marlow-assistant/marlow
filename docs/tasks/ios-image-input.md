@@ -4,8 +4,8 @@
 (camera) shipped on both clients 2026-10-23; **multi-image messages (up to 6)
 shipped on both clients 2026-10-24**, device-checked against Mike's box on the
 iPhone and in the Android emulator's installed PWA, announced in What's new
-(`changes.json`). Next: tap a sent photo to view it full screen, specced in
-`image-viewer.md`.
+(`changes.json`). Tapping a sent photo to view it full screen shipped
+2026-11-15 (`image-viewer.md`).
 
 Compressed 2026-10-26: the build plan, specs and test lists are cut; git history has the full version.
 

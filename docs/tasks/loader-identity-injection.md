@@ -1,14 +1,12 @@
 # Task — identity/memory loader in `server/invoke.py`
 
 **Status: BUILT and MERGED.** `server/identity.py` (`compose_identity_context`)
-is wired into `server/invoke.py:112` and injected via `--append-system-prompt`
-(`invoke.py:123`); `tests/test_identity.py` covers it. Corrected 2026-08-01;
+is wired into `server/invoke.py` and injected via `--append-system-prompt`;
+`tests/test_identity.py` covers it. Corrected 2026-08-01;
 this line said "not started" long after it shipped. Hardened since by
 `docs/tasks/cache-friendly-identity-injection.md` (per-session freeze). The
-remaining *unbuilt* piece is the memory **index** mode — `identity.py` implements
-only `inject_all`, and `index_only` is spec'd in
-`docs/tasks/memory-index-split.md`, which is genuinely not started. The rest of
-this doc is the spec it was built from, kept for the reasoning.
+memory **index** mode (`index_only`) shipped too, and is what the boxes run:
+`docs/tasks/memory-index-split.md`. The rest of this doc is the spec it was built from, kept for the reasoning.
 
 ## Why this exists
 

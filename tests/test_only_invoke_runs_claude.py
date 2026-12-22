@@ -30,8 +30,11 @@ NAMES_ALLOWED = {
 
 
 SDKS = {"anthropic", "claude_agent_sdk", "claude_code_sdk"}
-# The bare binary or a path to it, or a shell line that runs it with a flag.
-COMMAND = re.compile(r"(\S*/)?claude|.*?(^|[\s;&|(/])claude\s+-.*", re.S)
+# The bare binary or a path to it, or a shell line that runs it: followed by a
+# flag or a quoted prompt, or by nothing because the rest is joined on.
+COMMAND = re.compile(
+    r"""(\S*/)?claude\s*|.*?(^|[\s;&|(/])claude\s+[-"'$].*|.*([;&|(]|\bexec)\s*(\S*/)?claude\s*""", re.S
+)
 
 
 def names_of_claude(source: str) -> set[str]:
@@ -65,6 +68,10 @@ def names_of_claude(source: str) -> set[str]:
         ("os.system('claude -p hi')", "claude"),
         ("os.system(f'claude -p {prompt}')", "claude"),
         ("os.system('cd /tmp && claude --resume x')", "claude"),
+        ("os.system(f'claude {args}')", "claude"),
+        ("subprocess.run('claude ' + args, shell=True)", "claude"),
+        ("subprocess.run('claude \"hi\"', shell=True)", "claude"),
+        ("subprocess.run(['bash', '-c', 'exec claude'])", "claude"),
         ("import anthropic", "anthropic"),
         ("from anthropic.types import Message", "anthropic"),
         ("def f():\n    import claude_agent_sdk", "claude_agent_sdk"),

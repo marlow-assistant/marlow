@@ -81,9 +81,10 @@ from `docs/marlow-v2-implementation-plan.md`.
   `Marlow.xcodeproj` is generated from `ios/Marlow/project.yml`. A new test file
   is otherwise *not compiled* — it fails nothing and the suite reports green
   without it. Check the test count moved.
-- **CI runs on PRs and on `main`, not on a bare branch push** (`ci`, the
-  pytest job named `test`; `ios` only when a push touches `ios/`). So the
-  first gate is `.githooks/pre-push`, which blocks a red push locally (enable
+- **CI runs on PRs and on `main`, not on a bare branch push** (`ci`: the
+  pytest job `test` and the web job `web`; `web-e2e` when `web/` changes;
+  `ios` only when a push touches `ios/`; `pr` checks the description's four
+  lines, `docs/marlow-v2-workflow.md`). So the first gate is `.githooks/pre-push`, which blocks a red push locally (enable
   per clone: `git config core.hooksPath .githooks`). Say "green in CI" only
   when the PR's checks have reported; otherwise say the local suite passed and
   give the count.

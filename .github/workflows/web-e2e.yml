@@ -1,0 +1,68 @@
+name: web-e2e
+
+# Playwright against the real server with a fake claude (web/playwright.config.ts).
+# Its own workflow because path filters are workflow-level (see ios.yml).
+#
+# It was run by hand until 2026-12-22, and a spec broken by the model picker sat
+# red on main for two days until another PR noticed.
+#
+# Don't make it a required check: a PR that doesn't match the paths never
+# reports it, and would wait forever.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - "scripts/dev-server.sh"
+      - "scripts/dev/**"
+      - ".github/workflows/web-e2e.yml"
+  pull_request:
+    paths:
+      - "web/**"
+      - "scripts/dev-server.sh"
+      - "scripts/dev/**"
+      - ".github/workflows/web-e2e.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The suite is one worker by design: it shares one server and one
+    # conversation. Shards are separate machines, each with its own server.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: server/requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: pip install -r server/requirements.txt
+      - run: npm ci
+        working-directory: web
+      - run: npx playwright install --with-deps chromium
+        working-directory: web
+      - run: npx playwright test --shard=${{ matrix.shard }}/4
+        working-directory: web
+      # Traces of the fake server's made-up conversation, nothing real.
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-traces-${{ matrix.shard }}
+          path: web/test-results
+          retention-days: 7

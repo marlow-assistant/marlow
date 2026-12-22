@@ -1,0 +1,30 @@
+name: pr
+
+# The description must answer four questions, and the answers must match the
+# files changed: scripts/check_pr_description.py. `edited` is in the list so
+# that fixing the description reruns it.
+#
+# pull_request, never pull_request_target: anyone can open a PR here, and this
+# runs the PR's own copy of the script. The token is read-only.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  description:
+    runs-on: ubuntu-latest
+    steps:
+      # The checkout is GitHub's merge of the PR into main, so its first parent
+      # is main and the diff between them is the PR.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - run: git diff --name-only --no-renames HEAD^1 HEAD | python3 scripts/check_pr_description.py "$GITHUB_EVENT_PATH"
+        shell: bash

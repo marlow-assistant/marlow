@@ -44,7 +44,7 @@ writer's commits ride into `main` on another's merge.
 
 ## CI — back on since 2026-10-28
 
-Both workflows run in `marlow-assistant/marlow` (check with `gh api
+The workflows run in `marlow-assistant/marlow` (check with `gh api
 /repos/marlow-assistant/marlow/actions/workflows` — `state` on each). They
 were off from 2026-08-11 in the private repository, where the `ios` macOS job
 ran the account out of Actions minutes. A public repository's Actions minutes
@@ -73,6 +73,13 @@ before that, say the local suite passed and give the count.
   check contexts, `test` and `ios-test`, and on any given PR one of them may
   legitimately not run at all. Don't read an absent `ios-test` as a failure, and
   don't wire a required check expecting both to always report.
+- **The web client has two** (added 2026-12-22; until then CI never ran `web/`,
+  and a Playwright spec sat red on `main` for two days). `web`, a second job in
+  `ci.yml`, runs the typecheck and Vitest on every PR. `web-e2e.yml` runs
+  Playwright in four shards, only when `web/` or the dev server changes, so it
+  must never be a required check. `web` can be one; it isn't yet.
+- **`pr.yml`, job `description`** (added 2026-12-22), checks the PR's description
+  ("What the description must say", below).
 - **Keep CI fast** (currently ~25s for the Python job; the macOS one is
   minutes, which is exactly why it's path-filtered). A fast gate is invisible; a slow one gets
   bypassed and resented. If the suite ever creeps toward minutes, split it: fast
@@ -160,6 +167,21 @@ clone with neither is still blocked rather than waved through.
      suggestions and tweaks from that trial; they land on the same branch
      before the merge, so plan for a round of them rather than treating the
      open PR as finished.
+
+   **What the description must say.** Four lines, each with an answer or "none"
+   and why; `scripts/check_pr_description.py` checks them against the files the
+   PR changes, and a docs-only PR is exempt:
+
+   ```
+   Task doc: docs/tasks/example.md
+   Review: /code-review high, two findings, both fixed
+   What's new: entry 48
+   Identity: none, no affordance moved
+   ```
+
+   A task doc named here must be in the PR, so its Status line moves with the
+   work (step 6). The check can't tell whether the review happened or the
+   Status line is right, only that someone had to say so.
 
    Squash-merge so each change is one atomic,
    revertable unit on `main` (clean `git bisect` + `git revert` later).

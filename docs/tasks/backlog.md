@@ -80,6 +80,10 @@ Tags: *not started*, *specced* (ready for an implementor), *in progress*,
   item 1). *not started*
 - **Unsent draft survives a kill; long replies read from the top; What's New
   fade** (`ios-chat-ux-gaps.md` #20, #22, #21), both clients. *not started*
+- **Stop merging queued messages, and answer at the bottom**
+  (`simplify-queued-sends.md`): remove the server's turn merging, which has
+  never fired, then put every reply below the latest message on both
+  clients. *not started*; the second half needs Mike's pick of approach.
 - **Android back closes the top layer** (`android-back-gesture.md`), web
   only. *not started*
 - **Re-pairing to a new box keeps the old conversation**

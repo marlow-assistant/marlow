@@ -3,8 +3,8 @@
 **Status:** not started, written 2026-12-22. Part 1 is ready to build. Part 2
 changes how the chat reads, so agree the approach with Mike before building it.
 
-**Start after** the "one working status at the bottom of the chat" change is on
-main. Part 2 edits the same chat files.
+The "one working status at the bottom of the chat" change it was waiting for is
+on main (2026-12-22), so it can start any time.
 
 ## What Mike wants
 

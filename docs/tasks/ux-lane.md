@@ -48,7 +48,9 @@ it was in the pill until the device pass, lopsided there and hidden mid-turn),
 a pill composer, the icon's monocle cyan as the accent, and a greeting overlay
 on an empty chat. A small accent arc at the foot of a working reply replaced the
 in-row spinner and label, and `ChatPresence` chooses which turn the header shows
-(the oldest in flight).
+(the oldest in flight). Changed 2026-12-22: the status text moved out of the
+header to the foot of the last message, beside that arc. The header's pill
+always says "Marlow", and its ring still pulses while Marlow works.
 
 Device pass (Mike's iPhone, 2026-09-28) found nothing but the pill
 overlapping the avatar ring; "Show earlier messages" did not park the row

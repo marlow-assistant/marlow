@@ -52,9 +52,8 @@ Tags: *not started*, *specced* (ready for an implementor), *in progress*,
 - **Seeded morning brief** (`default-infrastructure.md` step 4). *not started*
 - **Garmin on Taylor's box** (`garmin-sync.md`, "Rollout to a second
   user"). Shipped on Mike's. *next*
-- **Fitbod alongside Garmin** (`fitbod.md`): strength training from
-  Fitbod's own read-only connector, beside Garmin's recovery and cardio.
-  Built; *next* is a trial on Mike's box.
+- **Fitbod's training review, again** (`fitbod.md`, "Still open"): see whether
+  its trends are worth using. *waiting* on about six weeks of the same lifts.
 - **Apple Health sync** (`apple-health-sync.md`): the same baseline from
   the phone, for users without a Garmin. *on hold*
 - **To-dos backed by Trello** (`todos-and-reminders.md` part 3). Direction

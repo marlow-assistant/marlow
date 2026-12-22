@@ -1,10 +1,10 @@
 # Fitbod alongside Garmin: strength training from Fitbod's own connector
 
-**Status: built 2026-12-22, not yet on a box.** The connector is live on
-Mike's account and Marlow has used it. The ten tools are a standing grant,
-the split between the two sources is in the Garmin tool descriptions and the
-identity's Fitness section. Next: Mike tries it on his box. No client change
-was needed.
+**Status: live on Mike's box, 2026-12-22.** The ten tools are a standing
+grant, and the split between the two sources is in the Garmin tool
+descriptions and the identity's Fitness section. The first question about
+lifting used the workout history and the current week, with no prompts. Not
+yet seen: a scheduled turn using Fitbod. No client change was needed.
 
 ## Why
 
@@ -101,6 +101,11 @@ An instance run with `MARLOW_ACCOUNT_CONNECTORS=0` (only servers
    `CLAUDE.md` does. The saving is saying each thing once, and only on boxes
    with a Garmin key.
 
+5. **The seeded `cron/morning.md` doesn't mention Fitbod.** The brief would
+   use it only to avoid a nudge after a lift Garmin missed. Any recorded walk
+   or run resets that count, so it is rarely wrong, and not worth a Fitbod
+   call every morning.
+
 ## Seen on the box (2026-12-22)
 
 - **The overlap runs both ways, unevenly.** A walk recorded on the watch was
@@ -130,4 +135,3 @@ An instance run with `MARLOW_ACCOUNT_CONNECTORS=0` (only servers
   doesn't, replace the line in the identity that skips it.
 - Whether Marlow follows the split in practice, above all the check before
   the one nudge to move.
-- Mike's own `cron/morning.md` predates this and names only Garmin.

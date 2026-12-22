@@ -26,6 +26,9 @@ What it does:
   accept them.
 - **Weather and route planning:** forecasts for where you are, and the
   weather at each stop along a drive.
+- **Knows your training, if you like:** reads your sleep, health and workouts
+  from Garmin, and your strength training from Fitbod
+  ([setup](deploy/INSTALL.md#optional-garmin-and-fitbod)).
 - **Works with the web:** searches and reads pages for you.
 - **Asks before acting.** Anything outside what it is allowed to do on its
   own comes to your phone as a question you approve or decline.
@@ -75,8 +78,11 @@ There is no Marlow service in between. The box talks to:
 
 - **Anthropic,** because each request is a Claude Code run: your messages and
   whatever Claude reads to answer them, as with your own use of Claude Code.
-  Gmail and Calendar, if you connect them, are reached through your Claude
-  account's connectors.
+  Gmail, Calendar and Fitbod, if you connect them, are reached through your
+  Claude account's connectors.
+- **Garmin,** only if you add a key: the box fetches your own data with it and
+  keeps a copy. When Marlow looks at that data, it goes to Anthropic like
+  anything else Claude reads.
 - **Weather and routing services** (Open-Meteo, MET Norway, Environment
   Canada, the US National Weather Service, OSRM), sent a location rounded to
   about 1 km when you ask about the weather or a drive.

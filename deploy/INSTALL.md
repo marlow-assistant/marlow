@@ -311,6 +311,40 @@ Tailscale on every device or Funnel.
   lists paired devices (name, when, a short fingerprint); `devices.sh revoke
   <fingerprint>` cuts one off. Unpair in the app does the same for itself.
 
+## Optional: Garmin and Fitbod
+
+Marlow works without either. Each only reads: it can't change anything in
+your Garmin or Fitbod account.
+
+**Garmin** gives Marlow your sleep, heart rate, steps, recovery and workouts.
+It never reads cycle tracking, weight or food.
+
+1. In Garmin Connect on the web, go to **Settings** → **Personal API token** and
+   make a key. Garmin shows it once.
+2. On the box, add it. It asks for the key without showing it, and checks it
+   with Garmin:
+
+   ```bash
+   sudo -iu marlow bash -c 'cd ~/marlow-server && ~/.venvs/marlow-server/bin/python -m server.garmin add'
+   ```
+
+3. To bring in your history, give a date to start from, such as a year ago. It
+   goes slowly on purpose, so allow several minutes:
+
+   ```bash
+   sudo -iu marlow bash -c 'cd ~/marlow-server && ~/.venvs/marlow-server/bin/python -m server.garmin backfill YYYY-MM-DD'
+   ```
+
+After that Marlow checks Garmin about every half hour during your day.
+**Settings** → **Garmin** in the app shows what is stored, and can turn it off
+and delete it. The key expires on the date you chose; Marlow tells you when it
+stops working, and you add a new one the same way.
+
+**Fitbod** gives Marlow the sets, reps and weights you logged. Connect it at
+claude.ai → **Settings** → **Connectors**, on the Claude account Marlow uses.
+There is nothing to do on the box, and Marlow can read it without asking each
+time.
+
 ## When something's wrong
 
 - **Is it running?** `systemctl status marlow-server`

@@ -380,7 +380,7 @@ def test_connector_tools_are_read_only(policy) -> None:
 
 # The connectors Mike has decided Marlow may use unattended. NOT the list of
 # connectors his account exposes -- see the test below.
-GRANTED_CONNECTORS = frozenset({"Gmail", "Google_Calendar"})
+GRANTED_CONNECTORS = frozenset({"Gmail", "Google_Calendar", "Fitbod_workouts"})
 
 CONNECTOR_PREFIX = "mcp__claude_ai_"
 
@@ -423,6 +423,27 @@ def test_only_decided_connectors_appear_in_the_allow_list(policy) -> None:
             "expose it -- that is not the same as Marlow being allowed to use it "
             "unattended. Add it to GRANTED_CONNECTORS deliberately, or drop the rule."
         )
+
+
+def test_fitbod_is_granted_by_name_and_only_the_tools_we_read(policy) -> None:
+    """Every Fitbod tool only reads, and all ten are a standing grant (Mike,
+    2026-12-22). Pinned as an exact set, on both layers, so a tool Fitbod adds
+    later, a writing one above all, asks until somebody has looked at it."""
+    prefix = CONNECTOR_PREFIX + "Fitbod_workouts__"
+    expected = {prefix + name for name in (
+        "get_analytics_timeseries",
+        "get_exercise_progress",
+        "get_exercise_sessions",
+        "get_muscle_group_balance",
+        "get_muscle_strength_scores",
+        "get_personal_records",
+        "get_training_review",
+        "get_training_week",
+        "get_workout_details",
+        "get_workout_history",
+    )}
+    for granted in (policy["permissions"]["allow"], VETTED_PATHLESS_TOOLS):
+        assert {t for t in granted if "fitbod" in t.lower()} == expected
 
 
 def test_undecided_connectors_are_not_vetted_by_the_hook() -> None:

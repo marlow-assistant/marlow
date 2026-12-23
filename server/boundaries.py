@@ -833,6 +833,21 @@ VETTED_PATHLESS_TOOLS: frozenset[str] = frozenset({
     "mcp__claude_ai_Google_Calendar__list_events",
     "mcp__claude_ai_Google_Calendar__search_events",
     "mcp__claude_ai_Google_Calendar__get_event",
+    # Fitbod's connector (docs/tasks/fitbod.md): the user's own strength
+    # training. All ten of its tools only read (their schemas, 2026-12-22), so
+    # all ten are granted (Mike, 2026-12-22): asking per tool was several
+    # prompts a chat, and a scheduled turn could not use it at all. Named one
+    # by one so a tool Fitbod adds later asks until somebody has looked at it.
+    "mcp__claude_ai_Fitbod_workouts__get_analytics_timeseries",
+    "mcp__claude_ai_Fitbod_workouts__get_exercise_progress",
+    "mcp__claude_ai_Fitbod_workouts__get_exercise_sessions",
+    "mcp__claude_ai_Fitbod_workouts__get_muscle_group_balance",
+    "mcp__claude_ai_Fitbod_workouts__get_muscle_strength_scores",
+    "mcp__claude_ai_Fitbod_workouts__get_personal_records",
+    "mcp__claude_ai_Fitbod_workouts__get_training_review",
+    "mcp__claude_ai_Fitbod_workouts__get_training_week",
+    "mcp__claude_ai_Fitbod_workouts__get_workout_details",
+    "mcp__claude_ai_Fitbod_workouts__get_workout_history",
     # Our own weather server (server/weather_mcp.py, docs/tasks/weather-mcp.md).
     # All three are read-only lookups, and the morning brief is a cron turn,
     # where a fall-through would auto-deny. Unlike the connectors there is no

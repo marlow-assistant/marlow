@@ -1,5 +1,5 @@
 {
-  "_readme": "What the user is told changed. Policy and format: docs/tasks/whats-new.md. Add an entry in the same PR as the change; ids only go up and are never reused. 5 is skipped (a retired device test entry): the next id is 48.",
+  "_readme": "What the user is told changed. Policy and format: docs/tasks/whats-new.md. Add an entry in the same PR as the change; ids only go up and are never reused. 5 is skipped (a retired device test entry): the next id is 49.",
   "entries": [
     {
       "id": 1,
@@ -322,6 +322,13 @@
       "part": "app",
       "category": "feature",
       "text": "What Marlow is doing (\"Thinking…\", \"Reading a file…\") now always shows in one place, at the bottom of the chat, for as long as it's working. It no longer jumps around when you send a second message."
+    },
+    {
+      "id": 48,
+      "date": "2026-12-22",
+      "part": "server",
+      "category": "access",
+      "text": "If you've connected Fitbod to your Claude account, Marlow can now look at your strength training there without asking each time, including in scheduled jobs like the morning briefing. It can only read: it can't log or change a workout. It uses Fitbod for what you lifted and Garmin for everything else."
     }
   ]
 }

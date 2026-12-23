@@ -52,9 +52,8 @@ Tags: *not started*, *specced* (ready for an implementor), *in progress*,
 - **Seeded morning brief** (`default-infrastructure.md` step 4). *not started*
 - **Garmin on Taylor's box** (`garmin-sync.md`, "Rollout to a second
   user"). Shipped on Mike's. *next*
-- **Fitbod alongside Garmin** (`fitbod.md`): strength training from
-  Fitbod's own read-only connector, beside Garmin's recovery and cardio.
-  *waiting* until Garmin has run a while.
+- **Fitbod's training review, again** (`fitbod.md`, "Still open"): see whether
+  its trends are worth using. *waiting* on about six weeks of the same lifts.
 - **Apple Health sync** (`apple-health-sync.md`): the same baseline from
   the phone, for users without a Garmin. *on hold*
 - **To-dos backed by Trello** (`todos-and-reminders.md` part 3). Direction
@@ -171,6 +170,15 @@ raw tool input. The live status line shows that something is happening; this
 is about showing what it did. Unblocked since tool activity and reply text
 both stream. Both clients. Keep it out of the message flow
 (diagnostics belong in the transparency sheet).
+
+### Which health app to trust for what (raised 2026-12-22)
+
+A Settings pane listing the connected health sources, where the user picks
+which one counts for lifting, cardio, sleep and recovery. Today the default
+(Fitbod for lifting, Garmin for the rest) is written into the identity, and
+someone who works differently tells Marlow, which keeps it in
+`PREFERENCES.md`. Worth building when a third source arrives, such as Apple
+Health, or when telling Marlow turns out not to be enough. Both clients.
 
 ### Standing "act while I'm away" tasks (raised 2026-09-28)
 

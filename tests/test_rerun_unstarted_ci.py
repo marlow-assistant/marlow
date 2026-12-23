@@ -6,13 +6,14 @@ showed a red ios badge for code no test had run on.
 """
 from __future__ import annotations
 
+import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
-from rerun_unstarted_ci import MAX_RERUNS, retry, should_rerun  # noqa: E402
+from rerun_unstarted_ci import MAX_RERUNS, GitHub, retry, should_rerun  # noqa: E402
 
 # The shape GitHub reports for a job no runner took: the run is a failure, its
 # job is cancelled, and it has no steps.
@@ -80,3 +81,39 @@ def test_it_keeps_trying_until_the_job_starts_or_the_limit(attempts, reruns):
     assert retry(gh, 7, slept.append) == reruns
     assert gh.reruns == reruns
     assert bool(slept) == bool(reruns)  # waits for each rerun to finish
+
+
+def flaky_gh(monkeypatch, failures):
+    """`gh api` that fails that many times, then answers. Returns the calls."""
+    calls = []
+
+    def fake_run(args, **kwargs):
+        calls.append(args)
+        if len(calls) <= failures:
+            raise subprocess.CalledProcessError(1, args)
+        return subprocess.CompletedProcess(args, 0, stdout='{"status": "completed"}')
+
+    monkeypatch.setattr("rerun_unstarted_ci.subprocess.run", fake_run)
+    monkeypatch.setattr("rerun_unstarted_ci.time.sleep", lambda _: None)
+    return calls
+
+
+def test_a_passing_github_error_does_not_end_an_hour_of_polling(monkeypatch):
+    calls = flaky_gh(monkeypatch, failures=2)
+    assert GitHub("o/r").run(7) == {"status": "completed"}
+    assert len(calls) == 3
+
+
+def test_an_error_that_lasts_is_raised(monkeypatch):
+    calls = flaky_gh(monkeypatch, failures=99)
+    with pytest.raises(subprocess.CalledProcessError):
+        GitHub("o/r").run(7)
+    assert len(calls) == 5
+
+
+def test_a_rerun_request_is_sent_once(monkeypatch):
+    # It may have worked despite the error, and a second would then be refused.
+    calls = flaky_gh(monkeypatch, failures=1)
+    with pytest.raises(subprocess.CalledProcessError):
+        GitHub("o/r").rerun(7)
+    assert len(calls) == 1

@@ -17,6 +17,7 @@ import time
 
 MAX_RERUNS = 3
 POLL_SECONDS = 60
+READ_TRIES = 5
 
 
 def should_rerun(run: dict, jobs: list[dict], newest_run_id: int) -> bool:
@@ -36,11 +37,18 @@ class GitHub:
     def __init__(self, repo: str):
         self.base = f"repos/{repo}/actions"
 
-    def _api(self, path: str, *args: str) -> dict:
-        done = subprocess.run(
-            ["gh", "api", f"{self.base}/{path}", *args], check=True, stdout=subprocess.PIPE, text=True
-        )
-        return json.loads(done.stdout or "{}")
+    def _api(self, path: str, *args: str, tries: int = READ_TRIES) -> dict:
+        """Reads are retried: one 502 in an hour of polling must not end it."""
+        command = ["gh", "api", f"{self.base}/{path}", *args]
+        for left in reversed(range(tries)):
+            try:
+                done = subprocess.run(command, check=True, stdout=subprocess.PIPE, text=True)
+                return json.loads(done.stdout or "{}")
+            except subprocess.CalledProcessError:
+                if not left:
+                    raise
+                time.sleep(10)
+        raise AssertionError("unreachable")
 
     def run(self, run_id: int) -> dict:
         return self._api(f"runs/{run_id}")
@@ -56,7 +64,8 @@ class GitHub:
         return found["workflow_runs"][0]["id"]
 
     def rerun(self, run_id: int) -> None:
-        self._api(f"runs/{run_id}/rerun", "--method", "POST")
+        # Once: it may have worked despite an error, and a second is refused.
+        self._api(f"runs/{run_id}/rerun", "--method", "POST", tries=1)
 
 
 def retry(gh, run_id: int, sleep) -> int:

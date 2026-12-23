@@ -1,5 +1,5 @@
 // The Garmin row in Settings (docs/tasks/garmin-sync.md, "Both clients").
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HttpError, type Api } from "../lib/api";
 import type { GarminStatus } from "../lib/apiModels";
@@ -91,10 +91,13 @@ describe("Settings › Garmin", () => {
   });
 
   it("has no row on a box that doesn't know Garmin (404)", async () => {
-    const garminStatus = vi.fn(async () => null);
+    // Held open, so the check before the answer doesn't race it.
+    let answer!: (status: null) => void;
+    const garminStatus = vi.fn(() => new Promise<null>((resolve) => (answer = resolve)));
     open({ garminStatus });
-    await waitFor(() => expect(garminStatus).toHaveBeenCalled());
-    await Promise.resolve();
+    expect(garminStatus).toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /^Garmin/ })).toBeNull(); // no row that then vanishes
+    await act(async () => answer(null));
     expect(screen.queryByRole("button", { name: /^Garmin/ })).toBeNull();
   });
 

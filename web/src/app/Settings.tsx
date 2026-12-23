@@ -395,7 +395,7 @@ export function Settings(p: SettingsProps) {
           </p>
         </section>
 
-        {garmin.state.kind !== "unavailable" && (
+        {garmin.state.kind !== "loading" && garmin.state.kind !== "unavailable" && (
           // Absent on a box too old to have Garmin, and until the first answer,
           // so the row doesn't appear and vanish on an old box.
           <section className="settings-section">

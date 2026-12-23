@@ -201,3 +201,128 @@ struct MarkdownQuoteParserTests {
         #expect(MarkdownBlockParser.parse("3 > 2") == [.paragraph("3 > 2")])
     }
 }
+
+/// Horizontal rules (2026-12-23): before, `---` showed as literal dashes,
+/// and a line of text directly above one showed raw too.
+struct MarkdownRuleParserTests {
+
+    @Test func dashesStarsAndUnderscoresAreRules() {
+        #expect(MarkdownBlockParser.parse("---\n***\n___\n- - -\n* * *\n-----")
+                == Array(repeating: .rule, count: 6))
+    }
+
+    @Test func aRuleSeparatesParagraphs() {
+        #expect(MarkdownBlockParser.parse("Before.\n\n---\n\nAfter.")
+                == [.paragraph("Before."), .rule, .paragraph("After.")])
+    }
+
+    /// CommonMark's setext headings: a run of `=` or `-` directly under a
+    /// paragraph line makes it a heading rather than drawing a rule.
+    @Test func aRuleRightUnderTextMakesItAHeading() {
+        #expect(MarkdownBlockParser.parse("Title\n===\nSubtitle\n---\nBody")
+                == [.heading(level: 1, text: "Title"), .heading(level: 2, text: "Subtitle"), .paragraph("Body")])
+    }
+
+    /// Two dashes, or dashes mixed with text, are not a rule.
+    @Test func nearMissesStayText() {
+        #expect(MarkdownBlockParser.parse("--") == [.paragraph("--")])
+        #expect(MarkdownBlockParser.parse("--- and more") == [.paragraph("--- and more")])
+        #expect(MarkdownBlockParser.parse("-*-") == [.paragraph("-*-")])
+    }
+
+    /// `* * *` would otherwise read as a bullet whose text is `* *`.
+    @Test func aStarRuleAfterAListEndsIt() {
+        #expect(MarkdownBlockParser.parse("* a\n* * *")
+                == [.bullet(items: ["a"]), .rule])
+    }
+}
+
+/// Nested lists (2026-12-23): before, every line was trimmed, so a sub-list
+/// flattened into its parent and a numbered list inside bullets split it.
+struct MarkdownNestedListParserTests {
+
+    @Test func anIndentedBulletNestsUnderItsItem() {
+        let source = "- fruit\n  - apple\n  - pear\n- veg"
+        #expect(MarkdownBlockParser.parse(source) == [
+            .bullet(items: [
+                MarkdownListItem(text: "fruit", children: [.bullet(items: ["apple", "pear"])]),
+                "veg",
+            ]),
+        ])
+    }
+
+    @Test func aNumberedListNestsInsideBullets() {
+        let source = "- steps\n    1. one\n    2. two\n- done"
+        #expect(MarkdownBlockParser.parse(source) == [
+            .bullet(items: [
+                MarkdownListItem(text: "steps", children: [.numbered(start: 1, items: ["one", "two"])]),
+                "done",
+            ]),
+        ])
+    }
+
+    @Test func nestingGoesMoreThanOneLevel() {
+        let source = "1. a\n   - b\n     - c\n2. d"
+        #expect(MarkdownBlockParser.parse(source) == [
+            .numbered(start: 1, items: [
+                MarkdownListItem(text: "a", children: [
+                    .bullet(items: [MarkdownListItem(text: "b", children: [.bullet(items: ["c"])])]),
+                ]),
+                "d",
+            ]),
+        ])
+    }
+
+    /// An indented line that isn't a marker continues its item's text.
+    @Test func anIndentedLineContinuesItsItem() {
+        #expect(MarkdownBlockParser.parse("- a long\n  item\n- b")
+                == [.bullet(items: ["a long\nitem", "b"])])
+    }
+
+    /// A blank line inside an item is fine when the item goes on indented.
+    @Test func aBlankLineBeforeASubListKeepsIt() {
+        #expect(MarkdownBlockParser.parse("- a\n\n  - b\n- c") == [
+            .bullet(items: [MarkdownListItem(text: "a", children: [.bullet(items: ["b"])]), "c"]),
+        ])
+    }
+
+    /// The whole list can sit indented; its own items are still siblings.
+    @Test func anIndentedListStillHasSiblings() {
+        #expect(MarkdownBlockParser.parse("  - a\n  - b") == [.bullet(items: ["a", "b"])])
+    }
+
+    @Test func anUnindentedLineAfterAListIsAParagraph() {
+        #expect(MarkdownBlockParser.parse("- a\n  - b\nAfter")
+                == [.bullet(items: [MarkdownListItem(text: "a", children: [.bullet(items: ["b"])])]),
+                    .paragraph("After")])
+    }
+}
+
+/// Found by review, 2026-12-23.
+struct MarkdownNestingEdgeTests {
+
+    /// A table under an item is the item's child, not more of its text.
+    @Test func aTableUnderAListItemIsATable() {
+        let source = "- Compared:\n  | a | b |\n  |---|---|\n  | 1 | 2 |"
+        #expect(MarkdownBlockParser.parse(source) == [
+            .bullet(items: [MarkdownListItem(text: "Compared:", children: [
+                .table(header: ["a", "b"], alignments: [.none, .none], rows: [["1", "2"]]),
+            ])]),
+        ])
+    }
+
+    /// Nesting recurses in the parser and again in the view, on a message
+    /// that stays in the transcript: a line of thousands of `>` must not run
+    /// either out of stack on every launch. Past the cap it's plain text.
+    @Test func deepNestingStopsAtTheCap() {
+        let blocks = MarkdownBlockParser.parse(String(repeating: ">", count: 10_000) + " x")
+        var depth = 0
+        var level = blocks
+        while case .quote(let inner)? = level.first {
+            depth += 1
+            level = inner
+        }
+        #expect(depth == MarkdownBlockParser.maxDepth)
+        if case .paragraph? = level.first {} else { Issue.record("expected the rest as text, got \(level)") }
+    }
+}

@@ -51,7 +51,7 @@ import UIKit
 ///
 /// `markdown` is `idle` plus a reply exercising the block renderer: a GFM
 /// table with alignment, inline formatting and cells too long for the bubble,
-/// then a blockquote.
+/// then a blockquote, a rule and a nested list.
 ///
 /// `files` is `idle` plus a message carrying file chips: a PDF, a long Word
 /// name, a type with no reader and an old row with no name or size, and a
@@ -596,6 +596,14 @@ enum UIFixture {
 
                 > The rate holds if you switch before the end of the month,
                 > and there's *no fee* to cancel your current policy.
+
+                ---
+
+                If you switch:
+                - Call Northline
+                  1. Quote the reference on their email
+                  2. Ask them to start on the 14th
+                - Cancel the current policy
                 """,
                 createdAt: at(3.5), turnId: "t3", status: .done
             ))

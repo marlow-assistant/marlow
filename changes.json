@@ -335,7 +335,7 @@
       "date": "2026-12-23",
       "part": "app",
       "category": "fix",
-      "text": "On iPhone, when Marlow quotes something in a reply, like a line from an email, it now shows as an indented quote instead of blending into the text around it."
+      "text": "On iPhone, Marlow's replies now show quotes (like a line from an email) set off from the text around them, lists inside lists indented under their item, and divider lines as lines rather than dashes."
     }
   ]
 }

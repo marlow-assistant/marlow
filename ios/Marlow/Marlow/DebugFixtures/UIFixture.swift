@@ -50,7 +50,8 @@ import UIKit
 /// Taps are accepted and forgotten.
 ///
 /// `markdown` is `idle` plus a reply exercising the block renderer: a GFM
-/// table with alignment, inline formatting and cells too long for the bubble.
+/// table with alignment, inline formatting and cells too long for the bubble,
+/// then a blockquote.
 ///
 /// `files` is `idle` plus a message carrying file chips: a PDF, a long Word
 /// name, a type with no reader and an old row with no name or size, and a
@@ -591,6 +592,10 @@ enum UIFixture {
                 | Northline | $1,130 | $500 | Same cover as now; quote valid until `Oct 30` |
 
                 Northline is the like-for-like saving, about **$110** a year.
+                Their email puts it plainly:
+
+                > The rate holds if you switch before the end of the month,
+                > and there's *no fee* to cancel your current policy.
                 """,
                 createdAt: at(3.5), turnId: "t3", status: .done
             ))

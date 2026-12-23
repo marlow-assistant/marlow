@@ -1,5 +1,5 @@
 {
-  "_readme": "What the user is told changed. Policy and format: docs/tasks/whats-new.md. Add an entry in the same PR as the change; ids only go up and are never reused. 5 is skipped (a retired device test entry): the next id is 49.",
+  "_readme": "What the user is told changed. Policy and format: docs/tasks/whats-new.md. Add an entry in the same PR as the change; ids only go up and are never reused. 5 is skipped (a retired device test entry): the next id is 50.",
   "entries": [
     {
       "id": 1,
@@ -329,6 +329,13 @@
       "part": "server",
       "category": "access",
       "text": "If you've connected Fitbod to your Claude account, Marlow can now look at your strength training there without asking each time, including in scheduled jobs like the morning briefing. It can only read: it can't log or change a workout. It uses Fitbod for what you lifted and Garmin for everything else."
+    },
+    {
+      "id": 49,
+      "date": "2026-12-23",
+      "part": "app",
+      "category": "fix",
+      "text": "On iPhone, when Marlow quotes something in a reply, like a line from an email, it now shows as an indented quote instead of blending into the text around it."
     }
   ]
 }

@@ -5,7 +5,7 @@ import SwiftUI
 ///
 /// Block-level decision (docs/tasks/ios-chat-ux-gaps.md §4): a lightweight,
 /// hand-rolled line scanner recognizing fenced code, headings (`#`…`######`),
-/// bullet/numbered lists and GFM tables — everything else is a paragraph.
+/// bullet/numbered lists, GFM tables and blockquotes — everything else is a paragraph.
 /// That covers what Marlow actually writes by default (headings, bullets,
 /// bold, fenced code) without pulling in a markdown parser dependency for
 /// block types (nested blockquotes, nested lists) it doesn't use. Tables were
@@ -35,6 +35,11 @@ enum MarkdownBlock: Equatable {
     /// short rows are padded with empty cells and long ones cut, as GFM does,
     /// so the renderer never has to index past a row's end.
     case table(header: [String], alignments: [TableAlignment], rows: [[String]])
+    /// A `>` blockquote. Its body is parsed as markdown in its own right, so
+    /// lists, headings and nested quotes inside it are blocks too. Added
+    /// 2026-12-23: before, a quote fell through to a paragraph and the inline
+    /// parse dropped the `>`, so it read as ordinary prose.
+    case quote([MarkdownBlock])
     case paragraph(String)
 }
 
@@ -82,6 +87,19 @@ enum MarkdownBlockParser {
                 flushParagraph()
                 blocks.append(.heading(level: headingMatch.level, text: headingMatch.text))
                 i += 1
+                continue
+            }
+
+            // Ends at the first line without a marker: no CommonMark "lazy"
+            // continuation, so a quote never swallows the prose after it.
+            if isQuoteLine(trimmed) {
+                flushParagraph()
+                var body: [String] = []
+                while i < lines.count, isQuoteLine(lines[i].trimmingCharacters(in: .whitespaces)) {
+                    body.append(quoteText(lines[i].trimmingCharacters(in: .whitespaces)))
+                    i += 1
+                }
+                blocks.append(.quote(parse(body.joined(separator: "\n"))))
                 continue
             }
 
@@ -147,6 +165,16 @@ enum MarkdownBlockParser {
         }
         guard chars.first == " " else { return nil }
         return (level, String(chars.dropFirst()).trimmingCharacters(in: .whitespaces))
+    }
+
+    private static func isQuoteLine(_ line: String) -> Bool {
+        line.hasPrefix(">")
+    }
+
+    /// The line after its `>` and the one optional space that follows it.
+    private static func quoteText(_ line: String) -> String {
+        let rest = line.dropFirst()
+        return String(rest.first == " " ? rest.dropFirst() : rest)
     }
 
     private static func isBulletLine(_ line: String) -> Bool {
@@ -216,7 +244,7 @@ enum MarkdownBlockParser {
     private static func startsOtherBlock(_ line: String) -> Bool {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
         return trimmed.hasPrefix("```") || headingLevel(of: trimmed) != nil
-            || isBulletLine(trimmed) || isNumberedLine(trimmed)
+            || isBulletLine(trimmed) || isNumberedLine(trimmed) || isQuoteLine(trimmed)
     }
 
     /// `row`'s cells padded or cut to `count`.
@@ -385,7 +413,31 @@ struct MarkdownMessageView: View {
 
         case .table(let header, let alignments, let rows):
             tableView(header: header, alignments: alignments, rows: rows)
+
+        case .quote(let inner):
+            quoteView(inner)
         }
+    }
+
+    /// A bar down the leading edge and secondary text, as the web client
+    /// draws it. `AnyView` because the body recurses through `blockView`,
+    /// and an opaque type can't contain itself.
+    private func quoteView(_ inner: [MarkdownBlock]) -> AnyView {
+        AnyView(
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array(inner.enumerated()), id: \.offset) { _, block in
+                    blockView(block)
+                }
+            }
+            .foregroundStyle(.secondary)
+            .padding(.leading, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 1.5)
+                    .fill(Color(.separator))
+                    .frame(width: 3)
+            }
+        )
     }
 
     /// A `Grid`, so every cell in a column shares its width, inside its own

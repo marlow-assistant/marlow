@@ -148,3 +148,56 @@ struct MarkdownTableParserTests {
     }
 }
 
+
+/// Blockquotes (2026-12-23): before, `> text` fell through to a paragraph and
+/// the inline parse dropped the marker, so a quote read as ordinary prose.
+/// The web client (`marked`) already rendered them.
+struct MarkdownQuoteParserTests {
+
+    @Test func aQuoteHoldsItsLinesAsAParagraph() {
+        #expect(MarkdownBlockParser.parse("> first\n> second")
+                == [.quote([.paragraph("first\nsecond")])])
+    }
+
+    /// The space after `>` is optional, and so is leading indentation.
+    @Test func theSpaceAfterTheMarkerIsOptional() {
+        #expect(MarkdownBlockParser.parse(">tight\n  > indented")
+                == [.quote([.paragraph("tight\nindented")])])
+    }
+
+    /// The quote's body is markdown in its own right: lists, headings and
+    /// nested quotes inside it parse as blocks.
+    @Test func aQuoteContainsBlocks() {
+        let source = "> ## Note\n> - one\n> - two\n>\n> > nested"
+        #expect(MarkdownBlockParser.parse(source) == [
+            .quote([
+                .heading(level: 2, text: "Note"),
+                .bullet(items: ["one", "two"]),
+                .quote([.paragraph("nested")]),
+            ]),
+        ])
+    }
+
+    /// A quote interrupts a paragraph, and the first line without `>` ends it.
+    @Test func aQuoteSitsBetweenParagraphs() {
+        let source = "She wrote:\n> on my way\nSo that's settled."
+        #expect(MarkdownBlockParser.parse(source) == [
+            .paragraph("She wrote:"),
+            .quote([.paragraph("on my way")]),
+            .paragraph("So that's settled."),
+        ])
+    }
+
+    @Test func aQuoteEndsATable() {
+        let source = "| a | b |\n|---|---|\n| 1 | 2 |\n> x | y"
+        #expect(MarkdownBlockParser.parse(source) == [
+            .table(header: ["a", "b"], alignments: [.none, .none], rows: [["1", "2"]]),
+            .quote([.paragraph("x | y")]),
+        ])
+    }
+
+    /// A `>` mid-line is just a character.
+    @Test func aGreaterThanInProseIsNotAQuote() {
+        #expect(MarkdownBlockParser.parse("3 > 2") == [.paragraph("3 > 2")])
+    }
+}

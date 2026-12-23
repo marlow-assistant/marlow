@@ -70,6 +70,20 @@ function inlineToken(t: Token): ReactNode {
 }
 
 function listItem(item: Tokens.ListItem, i: number): ReactNode {
+  // A GFM task item (2026-12-23): its box stands in for the bullet. marked
+  // gives the box as a `checkbox` token, which used to fall to the default
+  // case and show "[x]" as a paragraph of its own above the item's text.
+  if (item.task) {
+    return (
+      <li key={i} className="md-task">
+        <input type="checkbox" className="md-task-box" checked={!!item.checked} disabled readOnly />
+        {renderBlocks(
+          item.tokens.filter((t) => t.type !== "checkbox"),
+          true,
+        )}
+      </li>
+    );
+  }
   return <li key={i}>{renderBlocks(item.tokens, true)}</li>;
 }
 

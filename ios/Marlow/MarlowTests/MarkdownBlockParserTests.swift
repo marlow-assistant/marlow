@@ -326,3 +326,32 @@ struct MarkdownNestingEdgeTests {
         if case .paragraph? = level.first {} else { Issue.record("expected the rest as text, got \(level)") }
     }
 }
+
+/// GFM task lists (2026-12-23): before, `[x]` and `[ ]` showed literally.
+struct MarkdownTaskListParserTests {
+
+    @Test func aTaskItemCarriesItsStateWithoutTheBox() {
+        #expect(MarkdownBlockParser.parse("- [x] done\n- [X] also done\n- [ ] todo") == [
+            .bullet(items: [
+                MarkdownListItem(text: "done", checked: true),
+                MarkdownListItem(text: "also done", checked: true),
+                MarkdownListItem(text: "todo", checked: false),
+            ]),
+        ])
+    }
+
+    @Test func aPlainItemIsNotATask() {
+        #expect(MarkdownBlockParser.parse("- plain\n- [link](https://example.com)\n- [y] no")
+                == [.bullet(items: ["plain", "[link](https://example.com)", "[y] no"])])
+    }
+
+    @Test func numberedAndNestedTasksWork() {
+        #expect(MarkdownBlockParser.parse("1. [ ] first\n   - [x] sub") == [
+            .numbered(start: 1, items: [
+                MarkdownListItem(text: "first", checked: false, children: [
+                    .bullet(items: [MarkdownListItem(text: "sub", checked: true)]),
+                ]),
+            ]),
+        ])
+    }
+}

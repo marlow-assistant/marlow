@@ -335,7 +335,7 @@
       "date": "2026-12-23",
       "part": "app",
       "category": "fix",
-      "text": "On iPhone, Marlow's replies now show quotes (like a line from an email) set off from the text around them, lists inside lists indented under their item, and divider lines as lines rather than dashes."
+      "text": "Checklists in Marlow's replies now show as ticked and empty boxes instead of [x] and [ ]. On iPhone, quotes (like a line from an email) are now set off from the text around them, lists inside lists are indented under their item, and divider lines show as lines rather than dashes."
     }
   ]
 }

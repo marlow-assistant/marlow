@@ -53,10 +53,14 @@ enum MarkdownBlock: Equatable {
 /// item with no children, which keeps the flat-list tests readable.
 struct MarkdownListItem: Equatable, ExpressibleByStringLiteral {
     var text: String
+    /// A GFM task item's box, `[x]` or `[ ]`, taken off `text`; nil for an
+    /// ordinary item (task lists, 2026-12-23).
+    var checked: Bool?
     var children: [MarkdownBlock] = []
 
-    init(text: String, children: [MarkdownBlock] = []) {
+    init(text: String, checked: Bool? = nil, children: [MarkdownBlock] = []) {
         self.text = text
+        self.checked = checked
         self.children = children
     }
 
@@ -239,7 +243,8 @@ enum MarkdownBlockParser {
         while i < lines.count {
             let trimmed = lines[i].trimmingCharacters(in: .whitespaces)
             guard indent(of: lines[i]) <= listIndent, isMarker(trimmed), !isRule(trimmed) else { break }
-            var itemLines = [text(trimmed)]
+            let (checked, firstLine) = taskBox(text(trimmed))
+            var itemLines = [firstLine]
             i += 1
 
             var body: [String] = []
@@ -271,10 +276,24 @@ enum MarkdownBlockParser {
             }
             items.append(MarkdownListItem(
                 text: itemLines.joined(separator: "\n"),
+                checked: checked,
                 children: rest.isEmpty ? [] : parse(rest.joined(separator: "\n"), depth: depth + 1)
             ))
         }
         return items
+    }
+
+    /// Splits a GFM task box off an item's first line: `[x]`/`[X]` is
+    /// checked, `[ ]` isn't, and it must be followed by a space or nothing,
+    /// so a "[link](…)" item stays text.
+    private static func taskBox(_ line: String) -> (Bool?, String) {
+        for (box, checked) in [("[x]", true), ("[X]", true), ("[ ]", false)] where line.hasPrefix(box) {
+            let rest = line.dropFirst(box.count)
+            if rest.isEmpty || rest.first == " " {
+                return (checked, rest.trimmingCharacters(in: .whitespaces))
+            }
+        }
+        return (nil, line)
     }
 
     /// Leading spaces, a tab counting as four, as CommonMark has it.
@@ -675,8 +694,17 @@ struct MarkdownMessageView: View {
     /// indents by the marker's width at every level.
     private func listItem(marker: String, item: MarkdownListItem) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(marker)
-                .fixedSize()
+            // A task item's box stands in for its bullet or number, as the
+            // web client draws it (list-style: none).
+            if let checked = item.checked {
+                Image(systemName: checked ? "checkmark.square.fill" : "square")
+                    .foregroundStyle(checked ? Color.accentColor : Color.secondary)
+                    .accessibilityLabel(checked ? "Done" : "Not done")
+                    .fixedSize()
+            } else {
+                Text(marker)
+                    .fixedSize()
+            }
             VStack(alignment: .leading, spacing: 4) {
                 inlineText(item.text)
                     .fixedSize(horizontal: false, vertical: true)

@@ -77,6 +77,20 @@ describe("constructs", () => {
     expect(c.querySelector("br")).not.toBeNull();
   });
 
+  it("task list items get a checkbox, not a raw [x] line", () => {
+    const c = r("- [x] done\n- [ ] todo\n- plain");
+    const boxes = c.querySelectorAll<HTMLInputElement>("li input[type=checkbox]");
+    expect(boxes.length).toBe(2);
+    expect(boxes[0].checked).toBe(true);
+    expect(boxes[0].disabled).toBe(true);
+    expect(boxes[1].checked).toBe(false);
+    expect(c.textContent).not.toContain("[x]");
+    expect(c.textContent).not.toContain("[ ]");
+    const items = c.querySelectorAll("li");
+    expect(items[0].className).toContain("md-task");
+    expect(items[2].className).not.toContain("md-task");
+  });
+
   it("unclosed fence while streaming renders the rest as code", () => {
     const c = r("intro\n\n```py\nprint(1)\nprint(2)");
     expect(c.querySelector("pre code")?.textContent).toBe("print(1)\nprint(2)");

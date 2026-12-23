@@ -28,18 +28,21 @@ concurrency:
 
 jobs:
   ios-test:
-    # The app needs the iOS 26 SDK: it uses SpeechTranscriber, and
-    # `@available(iOS 26, *)` guards the runtime, not the SDK. On macos-15,
-    # whose default is Xcode 16.4, every run from 2026-10-28 failed to compile
-    # until the "Select Xcode 26" step below was added. It picks the newest
-    # Xcode 26 the image has, by glob rather than an exact path, so an image
-    # update that swaps 26.x releases doesn't break the job.
+    # This image's *default* toolchain is Xcode 16.4 / iOS 18.5 SDK (confirmed
+    # 2026-07-31), while the dev Mac is on Xcode 26. The drift was left alone
+    # as a useful floor until it bit: the app uses SpeechTranscriber, which
+    # exists only in the iOS 26 SDK, so every run from 2026-10-28 on failed to
+    # compile. `@available(iOS 26, *)` guards the runtime, not the SDK. The
+    # "Select Xcode 26" step below picks the newest Xcode 26 the image has, by
+    # glob rather than an exact path, so an image update that swaps 26.x
+    # releases doesn't break the job.
     #
-    # macos-26 since 2026-12-23, when macos-15 had no runners to give for
-    # hours. It is what `macos-latest` points to, so it may be better supplied;
-    # that is a guess. ios-retry.yml reruns a run that no runner took.
-    runs-on: macos-26
-    # Observed 2026-10-31 on macos-15 with Xcode 26.3: ~7m40 job, of which ~3 min is the
+    # When no runner takes the job, changing the image doesn't help: macos-26
+    # was tried on 2026-12-23 and waited out its 15 minutes while macos-15 got
+    # a runner. GitHub's arm64 Macs have been short since early November 2026,
+    # and a rerun is what works, so ios-retry.yml does that.
+    runs-on: macos-15
+    # Observed 2026-10-31 on Xcode 26.3: ~7m40 job, of which ~3 min is the
     # cold build, ~2m40 a stall before the app first launches on the
     # simulator, and ~54s the suite (6.5s locally). 15 leaves room for runner
     # variance, which is large (the package fetch alone ran 40s to 90s).

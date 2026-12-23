@@ -530,12 +530,19 @@ struct MarkdownMessageView: View {
     @ViewBuilder
     private func blockView(_ block: MarkdownBlock) -> some View {
         switch block {
+        // `fixedSize(vertical:)` on both, for the reason `listItem` gives:
+        // inside a quote, a paragraph showed one line and "…" on Mike's
+        // phone (2026-12-23) while the same text wrapped on the simulator.
+        // Top-level paragraphs never showed it, but a block can't know
+        // whether it's nested, and the text's own height is always right.
         case .heading(let level, let text):
             inlineText(text)
                 .font(headingFont(level))
+                .fixedSize(horizontal: false, vertical: true)
 
         case .paragraph(let text):
             inlineText(text)
+                .fixedSize(horizontal: false, vertical: true)
 
         case .bullet(let items):
             VStack(alignment: .leading, spacing: 4) {

@@ -594,8 +594,9 @@ enum UIFixture {
                 Northline is the like-for-like saving, about **$110** a year.
                 Their email puts it plainly:
 
-                > The rate holds if you switch before the end of the month,
-                > and there's *no fee* to cancel your current policy.
+                > The rate holds if you switch before the end of the month, with **no fee**, *no notice* and `no catch`.
+                >
+                > > And a nested quote, which wraps over two lines at this width.
 
                 ---
 

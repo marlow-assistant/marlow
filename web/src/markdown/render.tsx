@@ -61,6 +61,10 @@ function inlineToken(t: Token): ReactNode {
       const im = t as Tokens.Image;
       return <span className="md-image-alt">{im.text}</span>;
     }
+    // A task item's box, drawn by `listItem`. In a loose list marked puts
+    // it here, inside the item's paragraph, not beside it.
+    case "checkbox":
+      return null;
     case "html":
       // Raw HTML (inline or block) is literal text, never markup.
       return t.raw;
@@ -71,16 +75,13 @@ function inlineToken(t: Token): ReactNode {
 
 function listItem(item: Tokens.ListItem, i: number): ReactNode {
   // A GFM task item (2026-12-23): its box stands in for the bullet. marked
-  // gives the box as a `checkbox` token, which used to fall to the default
-  // case and show "[x]" as a paragraph of its own above the item's text.
+  // also gives the box as a `checkbox` token, which used to fall to the
+  // default case and show "[x]" as text; both switches now drop it.
   if (item.task) {
     return (
       <li key={i} className="md-task">
         <input type="checkbox" className="md-task-box" checked={!!item.checked} disabled readOnly />
-        {renderBlocks(
-          item.tokens.filter((t) => t.type !== "checkbox"),
-          true,
-        )}
+        {renderBlocks(item.tokens, true)}
       </li>
     );
   }
@@ -91,6 +92,7 @@ function blockToken(t: Token, tight: boolean): ReactNode {
   switch (t.type) {
     case "space":
     case "def":
+    case "checkbox": // drawn by `listItem`
       return null;
     case "paragraph": {
       const p = t as Tokens.Paragraph;

@@ -33,3 +33,5 @@
 /* A task item's checkbox replaces its marker, hung in the marker's space. */
 .md li.md-task { list-style: none; }
 .md .md-task-box { margin: 0 0.4em 0 -1.4em; vertical-align: -0.1em; }
+/* In a loose list the item's text is a <p>: keep its first line beside the box. */
+.md li.md-task > .md-task-box + p { display: inline; }

@@ -91,6 +91,15 @@ describe("constructs", () => {
     expect(items[2].className).not.toContain("md-task");
   });
 
+  // A loose list (blank lines between items) puts marked's checkbox token
+  // inside the item's paragraph, not beside it (review, 2026-12-23).
+  it("loose task list items show no raw [x] either", () => {
+    const c = r("- [x] done\n\n- [ ] todo");
+    expect(c.querySelectorAll("li input[type=checkbox]").length).toBe(2);
+    expect(c.textContent).not.toContain("[x]");
+    expect(c.textContent).not.toContain("[ ]");
+  });
+
   it("unclosed fence while streaming renders the rest as code", () => {
     const c = r("intro\n\n```py\nprint(1)\nprint(2)");
     expect(c.querySelector("pre code")?.textContent).toBe("print(1)\nprint(2)");

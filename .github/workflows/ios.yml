@@ -36,6 +36,11 @@ jobs:
     # "Select Xcode 26" step below picks the newest Xcode 26 the image has, by
     # glob rather than an exact path, so an image update that swaps 26.x
     # releases doesn't break the job.
+    #
+    # When no runner takes the job, changing the image doesn't help: macos-26
+    # was tried on 2026-12-23 and waited out its 15 minutes while macos-15 got
+    # a runner. GitHub's arm64 Macs have been short since early November 2026,
+    # and a rerun is what works, so ios-retry.yml does that.
     runs-on: macos-15
     # Observed 2026-10-31 on Xcode 26.3: ~7m40 job, of which ~3 min is the
     # cold build, ~2m40 a stall before the app first launches on the
@@ -59,7 +64,9 @@ jobs:
     # Treat hitting this as a *signal*, not just a cost control. The suite
     # cannot hang: awaitPendingWork(timeout:) and Gate.waitOpened(timeout:)
     # both bail at 10s and fail loudly. So a timeout here means the build,
-    # simulator boot, or the runner itself — not a test.
+    # simulator boot, or the runner itself — not a test. Check that the job has
+    # steps first: with none, it never got a runner (2026-12-23), and that also
+    # ends at about 15 minutes.
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4

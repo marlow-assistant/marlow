@@ -73,6 +73,10 @@ before that, say the local suite passed and give the count.
   check contexts, `test` and `ios-test`, and on any given PR one of them may
   legitimately not run at all. Don't read an absent `ios-test` as a failure, and
   don't wire a required check expecting both to always report.
+- **`ios-retry.yml`** (added 2026-12-23) reruns an `ios` run up to three times
+  when GitHub never found it a runner (the job has no steps). A run that
+  started is never rerun, so red after that means a real failure, or no runner
+  for about an hour.
 - **The web client has two** (added 2026-12-22; until then CI never ran `web/`,
   and a Playwright spec sat red on `main` for two days). `web`, a second job in
   `ci.yml`, runs the typecheck and Vitest on every PR. `web-e2e.yml` runs

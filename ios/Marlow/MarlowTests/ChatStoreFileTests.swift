@@ -234,7 +234,11 @@ struct ChatStoreFileTests {
 
         let store = makeStore(FakeChatAPI(), attachments: attachments, persistURL: persistURL)
         defer { store.cancelActiveWork() }
-        #expect(await waitUntil { !FileManager.default.fileExists(atPath: attachments.appendingPathComponent(orphan).path) })
+        // 10s, not the default 5: the prune is a `.utility` task, and on a CI
+        // runner where other tests stalled too it missed 5s (2026-12-22).
+        #expect(await waitUntil(timeout: .seconds(10)) {
+            !FileManager.default.fileExists(atPath: attachments.appendingPathComponent(orphan).path)
+        })
         #expect(FileManager.default.fileExists(atPath: attachments.appendingPathComponent(name).path))
     }
 

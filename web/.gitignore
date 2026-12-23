@@ -1,4 +1,5 @@
-node_modules/
+# No slash: a symlinked node_modules (as in a worktree) is a file, not a dir.
+node_modules
 dist/
 test-results/
 playwright-report/

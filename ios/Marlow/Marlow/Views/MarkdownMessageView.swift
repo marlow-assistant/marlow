@@ -5,12 +5,14 @@ import SwiftUI
 ///
 /// Block-level decision (docs/tasks/ios-chat-ux-gaps.md §4): a lightweight,
 /// hand-rolled line scanner recognizing fenced code, headings (`#`…`######`),
-/// bullet/numbered lists and GFM tables — everything else is a paragraph.
+/// bullet/numbered lists (nested by indentation), GFM tables, blockquotes
+/// and horizontal rules — everything else is a paragraph.
 /// That covers what Marlow actually writes by default (headings, bullets,
 /// bold, fenced code) without pulling in a markdown parser dependency for
-/// block types (nested blockquotes, nested lists) it doesn't use. Tables were
-/// first in that "doesn't use" list and turned out not to be: Marlow writes
-/// them for comparisons, and they showed as raw pipe text (Mike, 2026-10-14).
+/// block types it doesn't use. That "doesn't use" list keeps shrinking:
+/// tables went first (Marlow writes them for comparisons, and they showed as
+/// raw pipe text — Mike, 2026-10-14), then blockquotes, nested lists and
+/// rules (2026-12-23), which showed as plain prose, flattened, and dashes.
 /// Inline runs
 /// within each block still go through `AttributedString(markdown:)`, so bold,
 /// italic, inline code spans and links all work inside headings and list
@@ -23,19 +25,48 @@ import SwiftUI
 /// other message (task 3's whole-message copy still covers the raw text too).
 enum MarkdownBlock: Equatable {
     case heading(level: Int, text: String)
-    case bullet(items: [String])
+    case bullet(items: [MarkdownListItem])
     /// `start` is the first item's source number; later items count up from
     /// it, as in CommonMark. Carried rather than re-derived so a list that
     /// resumes at "4." after an intervening paragraph doesn't restart at "1."
     /// (the paragraph closes the first block and opens a fresh one) —
     /// docs/tasks/ios-chat-ux-gaps.md §5.
-    case numbered(start: Int, items: [String])
+    case numbered(start: Int, items: [MarkdownListItem])
     case code(text: String, language: String?)
     /// Every row, header included, has exactly `alignments.count` cells:
     /// short rows are padded with empty cells and long ones cut, as GFM does,
     /// so the renderer never has to index past a row's end.
     case table(header: [String], alignments: [TableAlignment], rows: [[String]])
+    /// A `>` blockquote. Its body is parsed as markdown in its own right, so
+    /// lists, headings and nested quotes inside it are blocks too. Added
+    /// 2026-12-23: before, a quote fell through to a paragraph and the inline
+    /// parse dropped the `>`, so it read as ordinary prose.
+    case quote([MarkdownBlock])
+    /// `---`, `***` or `___` on a line of its own (2026-12-23).
+    case rule
     case paragraph(String)
+}
+
+/// One list item: its own text, then whatever was indented under it — a
+/// sub-list, most often (nested lists, 2026-12-23; before, every line was
+/// trimmed and a sub-list flattened into its parent). A string literal is an
+/// item with no children, which keeps the flat-list tests readable.
+struct MarkdownListItem: Equatable, ExpressibleByStringLiteral {
+    var text: String
+    /// A GFM task item's box, `[x]` or `[ ]`, taken off `text`; nil for an
+    /// ordinary item (task lists, 2026-12-23).
+    var checked: Bool?
+    var children: [MarkdownBlock] = []
+
+    init(text: String, checked: Bool? = nil, children: [MarkdownBlock] = []) {
+        self.text = text
+        self.checked = checked
+        self.children = children
+    }
+
+    init(stringLiteral value: String) {
+        self.init(text: value)
+    }
 }
 
 /// A table column's alignment, from its delimiter cell (`:--`, `:-:`, `--:`).
@@ -44,7 +75,22 @@ enum TableAlignment: Equatable {
 }
 
 enum MarkdownBlockParser {
+    /// How deep quotes and list items may nest before the rest is plain
+    /// text. Each level recurses here and again in the view, on a message
+    /// that stays in the transcript, so an uncapped line of a few thousand
+    /// `>` would overflow the stack in a view body on every launch (review,
+    /// 2026-12-23). Eight is past anything a reply means.
+    static let maxDepth = 8
+
     static func parse(_ source: String) -> [MarkdownBlock] {
+        parse(source, depth: 0)
+    }
+
+    private static func parse(_ source: String, depth: Int) -> [MarkdownBlock] {
+        guard depth < maxDepth else {
+            let text = source.trimmingCharacters(in: .whitespacesAndNewlines)
+            return text.isEmpty ? [] : [.paragraph(text)]
+        }
         var blocks: [MarkdownBlock] = []
         let lines = source.components(separatedBy: "\n")
         var i = 0
@@ -85,26 +131,52 @@ enum MarkdownBlockParser {
                 continue
             }
 
-            if isBulletLine(trimmed) {
+            // CommonMark's setext heading: `===` or `---` directly under
+            // paragraph text makes that text a heading, not a rule under it.
+            // Three or more, a little stricter than CommonMark's one, so a
+            // stray "-" under a line can't promote it.
+            if !paragraphLines.isEmpty, let level = setextLevel(of: trimmed) {
+                let text = paragraphLines
+                    .map { $0.trimmingCharacters(in: .whitespaces) }
+                    .joined(separator: "\n")
+                paragraphLines.removeAll()
+                blocks.append(.heading(level: level, text: text))
+                i += 1
+                continue
+            }
+
+            // Before the list checks: `- - -` and `* * *` would otherwise
+            // read as bullets.
+            if isRule(trimmed) {
                 flushParagraph()
-                var items: [String] = []
-                while i < lines.count, isBulletLine(lines[i].trimmingCharacters(in: .whitespaces)) {
-                    items.append(bulletText(lines[i].trimmingCharacters(in: .whitespaces)))
+                blocks.append(.rule)
+                i += 1
+                continue
+            }
+
+            // Ends at the first line without a marker: no CommonMark "lazy"
+            // continuation, so a quote never swallows the prose after it.
+            if isQuoteLine(trimmed) {
+                flushParagraph()
+                var body: [String] = []
+                while i < lines.count, isQuoteLine(lines[i].trimmingCharacters(in: .whitespaces)) {
+                    body.append(quoteText(lines[i].trimmingCharacters(in: .whitespaces)))
                     i += 1
                 }
-                blocks.append(.bullet(items: items))
+                blocks.append(.quote(parse(body.joined(separator: "\n"), depth: depth + 1)))
+                continue
+            }
+
+            if isBulletLine(trimmed) {
+                flushParagraph()
+                blocks.append(.bullet(items: listItems(lines, &i, depth: depth, isMarker: isBulletLine, text: bulletText)))
                 continue
             }
 
             if isNumberedLine(trimmed) {
                 flushParagraph()
                 let start = number(of: trimmed)
-                var items: [String] = []
-                while i < lines.count, isNumberedLine(lines[i].trimmingCharacters(in: .whitespaces)) {
-                    items.append(numberedText(lines[i].trimmingCharacters(in: .whitespaces)))
-                    i += 1
-                }
-                blocks.append(.numbered(start: start, items: items))
+                blocks.append(.numbered(start: start, items: listItems(lines, &i, depth: depth, isMarker: isNumberedLine, text: numberedText)))
                 continue
             }
 
@@ -147,6 +219,131 @@ enum MarkdownBlockParser {
         }
         guard chars.first == " " else { return nil }
         return (level, String(chars.dropFirst()).trimmingCharacters(in: .whitespaces))
+    }
+
+    /// The items of the list whose first marker is `lines[i]`, leaving `i`
+    /// past its last line. A line indented deeper than that first marker
+    /// belongs to the item above it, as do blank lines followed by one; a
+    /// marker of the same kind at or left of it is the next item; anything
+    /// else ends the list. Indentation is relative, so a sub-list at two
+    /// spaces or four both nest.
+    ///
+    /// An item's indented lines are dedented and split: plain text lines
+    /// that come first continue the item's own text ("- a long\n  item"),
+    /// and from the first one that starts a block on, they are parsed as
+    /// markdown in their own right — the sub-list. The marker line itself is
+    /// never re-parsed, so "- 2024. was a year" stays text, not a list.
+    private static func listItems(
+        _ lines: [String], _ i: inout Int, depth: Int,
+        isMarker: (String) -> Bool, text: (String) -> String
+    ) -> [MarkdownListItem] {
+        let listIndent = indent(of: lines[i])
+        var items: [MarkdownListItem] = []
+
+        while i < lines.count {
+            let trimmed = lines[i].trimmingCharacters(in: .whitespaces)
+            guard indent(of: lines[i]) <= listIndent, isMarker(trimmed), !isRule(trimmed) else { break }
+            let (checked, firstLine) = taskBox(text(trimmed))
+            var itemLines = [firstLine]
+            i += 1
+
+            var body: [String] = []
+            while i < lines.count {
+                if lines[i].trimmingCharacters(in: .whitespaces).isEmpty {
+                    var next = i
+                    while next < lines.count, lines[next].trimmingCharacters(in: .whitespaces).isEmpty { next += 1 }
+                    guard next < lines.count, indent(of: lines[next]) > listIndent else { break }
+                    body.append(contentsOf: lines[i..<next])
+                    i = next
+                    continue
+                }
+                guard indent(of: lines[i]) > listIndent else { break }
+                body.append(lines[i])
+                i += 1
+            }
+
+            let bodyIndent = body.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+                .map(indent(of:)).min() ?? 0
+            var rest = body.map { dedent($0, by: bodyIndent) }[...]
+            // A table's header line is plain text until the delimiter row
+            // under it, so look one line ahead for that too (review,
+            // 2026-12-23: a table under an item showed as raw pipes).
+            while let line = rest.first,
+                  !line.trimmingCharacters(in: .whitespaces).isEmpty, !startsBlock(line),
+                  !(rest.count > 1 && tableAlignments(header: line, delimiter: rest[rest.startIndex + 1]) != nil) {
+                itemLines.append(line.trimmingCharacters(in: .whitespaces))
+                rest = rest.dropFirst()
+            }
+            items.append(MarkdownListItem(
+                text: itemLines.joined(separator: "\n"),
+                checked: checked,
+                children: rest.isEmpty ? [] : parse(rest.joined(separator: "\n"), depth: depth + 1)
+            ))
+        }
+        return items
+    }
+
+    /// Splits a GFM task box off an item's first line: `[x]`/`[X]` is
+    /// checked, `[ ]` isn't, and it must be followed by a space or nothing,
+    /// so a "[link](…)" item stays text.
+    private static func taskBox(_ line: String) -> (Bool?, String) {
+        for (box, checked) in [("[x]", true), ("[X]", true), ("[ ]", false)] where line.hasPrefix(box) {
+            let rest = line.dropFirst(box.count)
+            if rest.isEmpty || rest.first == " " {
+                return (checked, rest.trimmingCharacters(in: .whitespaces))
+            }
+        }
+        return (nil, line)
+    }
+
+    /// Leading spaces, a tab counting as four, as CommonMark has it.
+    private static func indent(of line: String) -> Int {
+        var width = 0
+        for ch in line {
+            if ch == " " { width += 1 } else if ch == "\t" { width += 4 } else { break }
+        }
+        return width
+    }
+
+    private static func dedent(_ line: String, by width: Int) -> String {
+        var removed = 0
+        var rest = Substring(line)
+        while removed < width, let ch = rest.first, ch == " " || ch == "\t" {
+            removed += ch == "\t" ? 4 : 1
+            rest = rest.dropFirst()
+        }
+        return String(rest)
+    }
+
+    /// Whether `line` opens a block of its own rather than continuing text.
+    private static func startsBlock(_ line: String) -> Bool {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        return startsOtherBlock(line) || isQuoteLine(trimmed) || isRule(trimmed)
+    }
+
+    /// Three or more of one of `-`, `*`, `_`, spaces allowed between them.
+    private static func isRule(_ line: String) -> Bool {
+        let marks = line.filter { $0 != " " && $0 != "\t" }
+        guard marks.count >= 3, let first = marks.first, "-*_".contains(first) else { return false }
+        return marks.allSatisfy { $0 == first }
+    }
+
+    /// 1 for a `===` underline, 2 for `---`; no spaces inside, unlike a rule.
+    private static func setextLevel(of line: String) -> Int? {
+        guard line.count >= 3 else { return nil }
+        if line.allSatisfy({ $0 == "=" }) { return 1 }
+        if line.allSatisfy({ $0 == "-" }) { return 2 }
+        return nil
+    }
+
+    private static func isQuoteLine(_ line: String) -> Bool {
+        line.hasPrefix(">")
+    }
+
+    /// The line after its `>` and the one optional space that follows it.
+    private static func quoteText(_ line: String) -> String {
+        let rest = line.dropFirst()
+        return String(rest.first == " " ? rest.dropFirst() : rest)
     }
 
     private static func isBulletLine(_ line: String) -> Bool {
@@ -216,7 +413,7 @@ enum MarkdownBlockParser {
     private static func startsOtherBlock(_ line: String) -> Bool {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
         return trimmed.hasPrefix("```") || headingLevel(of: trimmed) != nil
-            || isBulletLine(trimmed) || isNumberedLine(trimmed)
+            || isBulletLine(trimmed) || isNumberedLine(trimmed) || isQuoteLine(trimmed)
     }
 
     /// `row`'s cells padded or cut to `count`.
@@ -352,24 +549,31 @@ struct MarkdownMessageView: View {
     @ViewBuilder
     private func blockView(_ block: MarkdownBlock) -> some View {
         switch block {
+        // `fixedSize(vertical:)` on both, for the reason `listItem` gives:
+        // inside a quote, a paragraph showed one line and "…" on Mike's
+        // phone (2026-12-23) while the same text wrapped on the simulator.
+        // Top-level paragraphs never showed it, but a block can't know
+        // whether it's nested, and the text's own height is always right.
         case .heading(let level, let text):
             inlineText(text)
                 .font(headingFont(level))
+                .fixedSize(horizontal: false, vertical: true)
 
         case .paragraph(let text):
             inlineText(text)
+                .fixedSize(horizontal: false, vertical: true)
 
         case .bullet(let items):
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                    listItem(marker: "\u{2022}", text: item)
+                    listItem(marker: "\u{2022}", item: item)
                 }
             }
 
         case .numbered(let start, let items):
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                    listItem(marker: "\(start + index).", text: item)
+                    listItem(marker: "\(start + index).", item: item)
                 }
             }
 
@@ -385,7 +589,41 @@ struct MarkdownMessageView: View {
 
         case .table(let header, let alignments, let rows):
             tableView(header: header, alignments: alignments, rows: rows)
+
+        case .quote(let inner):
+            quoteView(inner)
+
+        case .rule:
+            Divider()
+                .padding(.vertical, 4)
         }
+    }
+
+    /// Blocks inside a block: a quote's body, a list item's sub-list.
+    /// `AnyView` because this recurses through `blockView`, and an opaque
+    /// type can't contain itself.
+    private func nestedBlocks(_ inner: [MarkdownBlock], spacing: CGFloat) -> AnyView {
+        AnyView(
+            VStack(alignment: .leading, spacing: spacing) {
+                ForEach(Array(inner.enumerated()), id: \.offset) { _, block in
+                    blockView(block)
+                }
+            }
+        )
+    }
+
+    /// A bar down the leading edge and secondary text, as the web client
+    /// draws it.
+    private func quoteView(_ inner: [MarkdownBlock]) -> some View {
+        nestedBlocks(inner, spacing: 8)
+            .foregroundStyle(.secondary)
+            .padding(.leading, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 1.5)
+                    .fill(Color(.separator))
+                    .frame(width: 3)
+            }
     }
 
     /// A `Grid`, so every cell in a column shares its width, inside its own
@@ -451,13 +689,30 @@ struct MarkdownMessageView: View {
     /// tall. `fixedSize(vertical:)` makes the text always take the height its
     /// wrapped lines need; the marker is fixed both ways so it can neither be
     /// squeezed nor wrap its own "10." onto two lines.
-    private func listItem(marker: String, text: String) -> some View {
+    ///
+    /// A sub-list sits under the item's text, in the same column, so it
+    /// indents by the marker's width at every level.
+    private func listItem(marker: String, item: MarkdownListItem) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(marker)
-                .fixedSize()
-            inlineText(text)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            // A task item's box stands in for its bullet or number, as the
+            // web client draws it (list-style: none).
+            if let checked = item.checked {
+                Image(systemName: checked ? "checkmark.square.fill" : "square")
+                    .foregroundStyle(checked ? Color.accentColor : Color.secondary)
+                    .accessibilityLabel(checked ? "Done" : "Not done")
+                    .fixedSize()
+            } else {
+                Text(marker)
+                    .fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                inlineText(item.text)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !item.children.isEmpty {
+                    nestedBlocks(item.children, spacing: 4)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 

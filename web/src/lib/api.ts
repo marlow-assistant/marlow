@@ -24,7 +24,7 @@ import {
   type Todo,
   type UsageReport,
 } from "./apiModels";
-import { isClockTime, type DayTimes } from "./dayFormat";
+import { isClockTime, type DayTimes, type HolidayCountry } from "./dayFormat";
 import { decodeChanges, type ChangeEntry } from "./whatsNew";
 import {
   decodePage,
@@ -550,10 +550,16 @@ export class Api {
   /** Only the field that changed. Answers with the box's pair; a refusal is
    * an HttpError 422 whose `detail` is the code (lib/dayFormat.ts). */
   async setDayTimes(
-    update: { day_start?: string; day_end?: string; checkin_every_hours?: number; renudge?: boolean },
+    update: { day_start?: string; day_end?: string; checkin_every_hours?: number; renudge?: boolean;
+      late_start?: string; holiday_region?: string; optional_holidays?: boolean },
     signal?: AbortSignal,
   ): Promise<DayTimes> {
     return decodeDayTimes(await this.json("/v1/preferences", { method: "POST", body: update, signal }));
+  }
+
+  /** `GET /v1/holidays`, for the later start's region picker. */
+  async holidays(signal?: AbortSignal): Promise<HolidayCountry[]> {
+    return decodeHolidays(await this.json("/v1/holidays", { signal }));
   }
 
   // --- web push --------------------------------------------------------------
@@ -576,7 +582,25 @@ export class Api {
   }
 }
 
-function decodeDayTimes(body: unknown): DayTimes {
+export function decodeHolidays(body: unknown): HolidayCountry[] {
+  const list = (v: unknown): Record<string, unknown>[] => {
+    if (!Array.isArray(v)) throw new DecodeError();
+    return v.filter((x) => x && typeof x === "object");
+  };
+  return list((body as Record<string, unknown> | null)?.countries).map((c) => ({
+    code: field(c, "code"),
+    name: field(c, "name"),
+    // Opened as a link, so nothing but https.
+    aboutUrl: typeof c.about_url === "string" && c.about_url.startsWith("https://") ? c.about_url : "",
+    regions: list(c.regions).map((r) => ({
+      code: field(r, "code"),
+      name: field(r, "name"),
+      optional: Array.isArray(r.optional) ? r.optional.filter((n) => typeof n === "string") : [],
+    })),
+  }));
+}
+
+export function decodeDayTimes(body: unknown): DayTimes {
   const b = body && typeof body === "object" ? (body as Record<string, unknown>) : {};
   const { day_start: start, day_end: end } = b;
   if (typeof start !== "string" || !isClockTime(start) || typeof end !== "string" || !isClockTime(end)) {
@@ -588,6 +612,9 @@ function decodeDayTimes(body: unknown): DayTimes {
     dayEnd: end,
     checkinEveryHours: typeof every === "number" && Number.isInteger(every) && every >= 0 && every <= 6 ? every : null,
     renudge: typeof b.renudge === "boolean" ? b.renudge : null,
+    lateStart: typeof b.late_start === "string" && (b.late_start === "off" || isClockTime(b.late_start)) ? b.late_start : null,
+    holidayRegion: typeof b.holiday_region === "string" ? b.holiday_region : null,
+    optionalHolidays: typeof b.optional_holidays === "boolean" ? b.optional_holidays : null,
   };
 }
 

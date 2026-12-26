@@ -10,6 +10,68 @@ export interface DayTimes {
   /** "Repeat reminders daily" for to-do reminders. Null from a box that
    * predates it. */
   renudge: boolean | null;
+  /** The later start on weekends and holidays (docs/tasks/later-start.md):
+   * "HH:MM" or "off". Null from a box that predates it, as the next two. */
+  lateStart: string | null;
+  /** "CA-AB", or "none" for weekends only. */
+  holidayRegion: string | null;
+  optionalHolidays: boolean | null;
+}
+
+/** `GET /v1/holidays`: the regions on offer, and what optional adds in each. */
+export interface HolidayCountry {
+  code: string;
+  name: string;
+  aboutUrl: string;
+  regions: { code: string; name: string; optional: string[] }[];
+}
+
+export const LATE_START_DEFAULT = "09:00";
+export const LATE_START_FOOTER =
+  "Jobs Marlow runs in the morning, like your briefing, wait until this time. Reminders still arrive on time.";
+export const HOLIDAYS_LOAD_FAILED = "Couldn't load the list of holidays.";
+
+/** The row's value: "Off", or the time in the reader's own style. */
+export function lateStartSummary(lateStart: string, locale?: string): string {
+  if (!isClockTime(lateStart)) return "Off";
+  const [h, m] = lateStart.split(":").map(Number);
+  // A fixed mid-January day: only the time of day is meant.
+  return new Date(2001, 0, 15, h, m).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" });
+}
+
+const HINT_NAMES = 6;
+
+function nameList(names: string[]): string {
+  const shown = names.length > HINT_NAMES ? names.slice(0, HINT_NAMES - 1) : names;
+  const last = names.length > shown.length ? `${names.length - shown.length} more` : null;
+  const all = last ? [...shown, last] : shown;
+  return all.length < 2 ? all.join("") : `${all.slice(0, -1).join(", ")} and ${all[all.length - 1]}`;
+}
+
+/** What the chosen region means, in the words under the switch. The names are
+ * the box's (server/days_off.py), so the hint can't promise a day it doesn't
+ * act on. */
+export function holidayHint(
+  countries: HolidayCountry[],
+  region: string,
+): { text: string; hasOptional: boolean; link: { label: string; url: string } | null } {
+  const country = countries.find((c) => c.regions.some((r) => r.code === region));
+  const found = country?.regions.find((r) => r.code === region);
+  if (!country || !found) {
+    return {
+      text: "Choose where you live to include holidays. Until then, only weekends count.",
+      hasOptional: false,
+      link: null,
+    };
+  }
+  const the = country.code === "CA" ? "Canada" : `the ${country.name}`;
+  return {
+    text: found.optional.length
+      ? `Optional holidays in ${found.name}: ${nameList(found.optional)}. Many people work these days, so they only count if you include them.`
+      : `${found.name} has bank holidays only, no optional ones.`,
+    hasOptional: found.optional.length > 0,
+    link: country.aboutUrl ? { label: `Read about holidays in ${the}`, url: country.aboutUrl } : null,
+  };
 }
 
 /** 0 (off) through 6, the range the box accepts. */
@@ -34,6 +96,8 @@ export function dayErrorMessage(code: string | null): string {
       return "Your day has to start between 4 and noon.";
     case "day_end_range":
       return "Your day has to end between 8 pm and 3 am.";
+    case "late_start_range":
+      return "Choose a time between 5 am and 2 pm.";
     case "night_too_short":
       return "Leave at least 4 hours between the end of your day and the next start.";
     default:

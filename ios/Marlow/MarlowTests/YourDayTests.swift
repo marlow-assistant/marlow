@@ -274,4 +274,10 @@ private final class FakeDayAPI: YourDayAPI {
         sent.append(Sent(start: start, end: end, checkin: checkinEveryHours, renudge: renudge))
         return try next.get()
     }
+
+    func setLaterStart(_ change: LaterStart.Change, deviceToken: String) async throws -> Preferences {
+        try next.get()
+    }
+
+    func holidays(deviceToken: String) async throws -> [LaterStart.Country] { [] }
 }

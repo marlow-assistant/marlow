@@ -6,6 +6,8 @@ protocol YourDayAPI {
     func setDay(
         start: String?, end: String?, checkinEveryHours: Int?, renudge: Bool?, deviceToken: String
     ) async throws -> Preferences
+    func setLaterStart(_ change: LaterStart.Change, deviceToken: String) async throws -> Preferences
+    func holidays(deviceToken: String) async throws -> [LaterStart.Country]
 }
 
 extension APIClient: YourDayAPI {}
@@ -23,6 +25,7 @@ enum YourDay {
         switch code {
         case "day_start_range": "Your day has to start between 4 and noon."
         case "day_end_range": "Your day has to end between 8 pm and 3 am."
+        case "late_start_range": "Choose a time between 5 am and 2 pm."
         case "night_too_short": "Leave at least 4 hours between the end of your day and the next start."
         default: saveFailed
         }
@@ -95,6 +98,10 @@ final class YourDayModel: ObservableObject {
         var checkinEveryHours: Int?
         /// Daily re-reminders for to-dos. Nil from a box that predates it.
         var renudge: Bool?
+        /// The later start (`LaterStart`). All nil from a box that predates it.
+        var lateStart: String?
+        var holidayRegion: String?
+        var optionalHolidays: Bool?
     }
 
     enum Field { case start, end }
@@ -145,6 +152,41 @@ final class YourDayModel: ObservableObject {
         }
     }
 
+    /// The later start's three settings (docs/tasks/later-start.md), one at a
+    /// time like the rest.
+    func setLaterStart(_ change: LaterStart.Change, api: YourDayAPI, deviceToken: String) async {
+        guard var shown = times, shown.lateStart != nil else { return }
+        // Only a time has codes to word; the rest is "that setting".
+        var isTime = false
+        switch change {
+        case .start(let value):
+            shown.lateStart = value
+            isTime = true
+        case .region(let value): shown.holidayRegion = value
+        case .optional(let value): shown.optionalHolidays = value
+        }
+        guard shown != times else { return }
+        await save(shown, refusal: { YourDay.message(for: $0, checkin: !isTime) }) {
+            try await api.setLaterStart(change, deviceToken: deviceToken)
+        }
+    }
+
+    /// Asked for when the pane opens, not with Settings: most visits never
+    /// come that far. Nil until answered.
+    @Published private(set) var countries: [LaterStart.Country]?
+    @Published private(set) var countriesFailed = false
+
+    func loadHolidays(api: YourDayAPI, deviceToken: String) async {
+        guard countries == nil else { return }
+        // An empty list is a box without the holidays package.
+        if let list = try? await api.holidays(deviceToken: deviceToken), !list.isEmpty {
+            countries = list
+            countriesFailed = false
+        } else {
+            countriesFailed = true
+        }
+    }
+
     /// Shows `next` at once, sends it, and shows what the box answers with (the
     /// whole object); on any failure puts the last confirmed values back.
     private func save(
@@ -165,7 +207,10 @@ final class YourDayModel: ObservableObject {
         guard let start = prefs.dayStart, let end = prefs.dayEnd,
               YourDay.minutes(from: start) != nil, YourDay.minutes(from: end) != nil
         else { return false }
-        confirmed = Times(start: start, end: end, checkinEveryHours: prefs.checkinEveryHours, renudge: prefs.renudge)
+        confirmed = Times(
+            start: start, end: end, checkinEveryHours: prefs.checkinEveryHours, renudge: prefs.renudge,
+            lateStart: prefs.lateStart, holidayRegion: prefs.holidayRegion, optionalHolidays: prefs.optionalHolidays
+        )
         times = confirmed
         return true
     }

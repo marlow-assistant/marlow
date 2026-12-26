@@ -65,9 +65,9 @@ installed metadata (`importlib.metadata`). 40 packages.
 
 | License | Packages |
 |---|---|
-| MIT | annotated-doc 0.0.4, annotated-types 0.7.0, anyio 4.14.2, attrs 26.1.0, charset-normalizer 3.5.2, fastapi 0.139.2, h11 0.16.0, h2 4.4.0, hpack 4.2.0, http_ece 1.2.1, httptools 0.8.0, hyperframe 6.1.0, pydantic 2.13.4, pydantic_core 2.46.4, PyJWT 2.13.0, PyYAML 6.0.3, typing-inspection 0.4.2, urllib3 2.8.0, watchfiles 1.2.0 |
+| MIT | annotated-doc 0.0.4, annotated-types 0.7.0, anyio 4.14.2, holidays 0.111 (added 2026-12-26), attrs 26.1.0, charset-normalizer 3.5.2, fastapi 0.139.2, h11 0.16.0, h2 4.4.0, hpack 4.2.0, http_ece 1.2.1, httptools 0.8.0, hyperframe 6.1.0, pydantic 2.13.4, pydantic_core 2.46.4, PyJWT 2.13.0, PyYAML 6.0.3, typing-inspection 0.4.2, urllib3 2.8.0, watchfiles 1.2.0 |
 | MIT-0 | cffi 2.1.0 |
-| BSD-3-Clause | click 8.4.2, idna 3.18, pycparser 3.0, python-dotenv 1.2.2, starlette 1.3.1, uvicorn 0.51.0, websockets 16.1.1 |
+| BSD-3-Clause | python-dateutil 4.0.0 (added 2026-12-26, for holidays), click 8.4.2, idna 3.18, pycparser 3.0, python-dotenv 1.2.2, starlette 1.3.1, uvicorn 0.51.0, websockets 16.1.1 |
 | Apache-2.0 | aioapns 4.0, aiosignal 1.4.0, frozenlist 1.8.0, multidict 6.9.1, propcache 0.5.4, pyOpenSSL 26.3.0, requests 2.34.2, yarl 1.25.1 |
 | Apache-2.0 AND MIT | aiohttp 3.14.3 |
 | Apache-2.0 OR BSD-3-Clause | cryptography 49.0.0 |

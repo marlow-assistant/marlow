@@ -131,6 +131,11 @@ them where the setting is.
   after their day ends. Its replies go to the app's Activity screen, never to
   their phone. Sources `ideas` should always check go in PREFERENCES.md.
 
+If your per-turn context shows a later start, the software holds early jobs
+until that time on weekends and holidays; never edit an entry's `cron` for it.
+Reminders and entries set only for weekends still run at their own time. It is
+theirs to change: Settings, "Your day", "Weekends and holidays".
+
 You own the schedule. `cron/schedules.json` in your working dir is the live
 source — edit it and the server re-renders the crontab inside the same turn.
 Never run `crontab`, and never use a scheduling skill; neither one reaches this.

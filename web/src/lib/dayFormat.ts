@@ -28,7 +28,7 @@ export interface HolidayCountry {
 
 export const LATE_START_DEFAULT = "09:00";
 export const LATE_START_FOOTER =
-  "Jobs Marlow runs in the morning, like your briefing, wait until this time. Reminders still arrive on time.";
+  "On these days, Marlow's morning jobs, like your briefing, wait until the time you choose. Reminders still arrive on time.";
 export const HOLIDAYS_LOAD_FAILED = "Couldn't load the list of holidays.";
 
 /** The row's value: "Off", or the time in the reader's own style. */

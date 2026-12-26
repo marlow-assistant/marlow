@@ -8,7 +8,7 @@ enum LaterStart {
     static let noRegion = "none"
     static let defaultTime = "09:00"
     static let footer =
-        "Jobs Marlow runs in the morning, like your briefing, wait until this time. Reminders still arrive on time."
+        "On these days, Marlow's morning jobs, like your briefing, wait until the time you choose. Reminders still arrive on time."
     static let loadFailed = "Couldn't load the list of holidays."
 
     enum Change: Equatable {

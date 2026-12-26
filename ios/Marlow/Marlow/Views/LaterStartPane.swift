@@ -52,16 +52,11 @@ struct LaterStartPane: View {
         let region = times.holidayRegion ?? LaterStart.noRegion
         let hint = LaterStart.hint(countries, region: region)
         return Section {
-            // A pushed list, not a menu: it is some seventy regions long.
-            Picker("Holidays", selection: Binding(get: { region }, set: { send(.region($0)) })) {
-                Text("None").tag(LaterStart.noRegion)
-                ForEach(countries) { country in
-                    Section(country.name) {
-                        ForEach(country.regions) { Text($0.name).tag($0.code) }
-                    }
-                }
+            NavigationLink {
+                RegionList(countries: countries, region: region) { send(.region($0)) }
+            } label: {
+                LabeledContent("Holidays", value: name(of: region, in: countries))
             }
-            .pickerStyle(.navigationLink)
             if hint.hasOptional {
                 Toggle("Include optional holidays", isOn: Binding(
                     get: { times.optionalHolidays ?? false },
@@ -78,8 +73,50 @@ struct LaterStartPane: View {
         }
     }
 
+    private func name(of region: String, in countries: [LaterStart.Country]) -> String {
+        countries.flatMap(\.regions).first { $0.code == region }?.name ?? "None"
+    }
+
     private func send(_ change: LaterStart.Change) {
         guard let deviceToken else { return }
         Task { await model.setLaterStart(change, api: APIClient(), deviceToken: deviceToken) }
+    }
+}
+
+/// Where the user lives, by country. Not a `Picker`: pushed, it draws a
+/// section's title as one more row, so "Canada" looked like a choice
+/// (simulator, 2026-12-26).
+private struct RegionList: View {
+    let countries: [LaterStart.Country]
+    let region: String
+    let pick: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        List {
+            Section { row(LaterStart.noRegion, "None") }
+            ForEach(countries) { country in
+                Section(country.name) {
+                    ForEach(country.regions) { row($0.code, $0.name) }
+                }
+            }
+        }
+        .navigationTitle("Holidays")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func row(_ code: String, _ name: String) -> some View {
+        Button {
+            pick(code)
+            dismiss()
+        } label: {
+            HStack {
+                Text(name).foregroundStyle(Color.primary)
+                Spacer()
+                if code == region { Image(systemName: "checkmark").foregroundStyle(.tint) }
+            }
+            .contentShape(Rectangle())
+        }
+        .accessibilityAddTraits(code == region ? .isSelected : [])
     }
 }

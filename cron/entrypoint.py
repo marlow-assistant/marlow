@@ -10,8 +10,12 @@ escape. Deployed as a standalone copy at /opt/marlow/cron/entrypoint.py,
 separate from the software checkout — set MARLOW_SERVER_REPO in the crontab
 so `import server.config` can still find the `server/` package.
 
-Usage: entrypoint.py <job-name>
-       entrypoint.py --entry <entry-id>
+Usage: entrypoint.py <job-name> [--early|--late]
+       entrypoint.py --entry <entry-id> [--early|--late]
+
+--early and --late mark the two lines of a job that waits for the later start
+on weekends and holidays; the server says which one runs today
+(docs/tasks/later-start.md).
 
   1. Reads $MARLOW_WORKING_DIR/cron/<job-name>.md — missing or empty is a
      loud non-zero exit with the path in the message, not a silent no-op
@@ -83,24 +87,29 @@ def _post(path: str, body: dict, label: str) -> dict:
         raise SystemExit(f"{label}: server reply was not JSON: {e}") from e
 
 
-def post_job(job: str, text: str, client_msg_id: str | None = None) -> dict:
+def _slot(slot: str | None) -> dict:
+    return {"slot": slot} if slot is not None else {}
+
+
+def post_job(job: str, text: str, client_msg_id: str | None = None, slot: str | None = None) -> dict:
     return _post(
         "/internal/cron/message",
         {
             "job": job,
             "text": text,
             "client_msg_id": client_msg_id or f"{job}-{date.today().isoformat()}",
+            **_slot(slot),
         },
         f"cron job {job!r}",
     )
 
 
-def post_inline_prompt(entry_id: str, text: str, client_msg_id: str) -> dict:
+def post_inline_prompt(entry_id: str, text: str, client_msg_id: str, slot: str | None = None) -> dict:
     """A schedules.json `prompt` entry. Deliberately NOT post_job(): the id is
     model-chosen, and the server keys attach/retire behaviour off `job`."""
     return _post(
         "/internal/cron/message",
-        {"entry": entry_id, "text": text, "client_msg_id": client_msg_id},
+        {"entry": entry_id, "text": text, "client_msg_id": client_msg_id, **_slot(slot)},
         f"cron entry {entry_id!r}",
     )
 
@@ -127,7 +136,7 @@ def _prune_and_rerender(schedules_path: Path, entry_id: str) -> None:
         sync_after_turn(schedules_path)
 
 
-def _run_entry(entry_id: str) -> int:
+def _run_entry(entry_id: str, slot: str | None = None) -> int:
     schedules_path = settings.schedules_path
     schedules = load_schedules(schedules_path)
     if schedules is None:
@@ -174,7 +183,7 @@ def _run_entry(entry_id: str) -> int:
     if entry.notify is not None:
         response = post_notification(entry.id, entry.notify, client_msg_id)
     elif entry.prompt is not None:
-        response = post_inline_prompt(entry.id, entry.prompt, client_msg_id)
+        response = post_inline_prompt(entry.id, entry.prompt, client_msg_id, slot)
     elif entry.job is not None:
         # A ONE-OFF job. Recurring jobs never arrive here -- they render in the
         # direct `<job-name>` form and go through main() -- so this branch is
@@ -204,17 +213,21 @@ def _run_entry(entry_id: str) -> int:
 
 
 def main(argv: list[str]) -> int:
+    slot = None
+    if len(argv) > 2 and argv[-1] in ("--early", "--late"):
+        slot = argv[-1].removeprefix("--")
+        argv = argv[:-1]
     if len(argv) == 3 and argv[1] == "--entry":
-        return _run_entry(argv[2])
+        return _run_entry(argv[2], slot)
     if len(argv) != 2 or argv[1] == "--entry":
         print(
-            f"usage: {Path(argv[0]).name} <job-name> | --entry <entry-id>",
+            f"usage: {Path(argv[0]).name} <job-name> | --entry <entry-id>, then [--early|--late]",
             file=sys.stderr,
         )
         return 2
     job = argv[1]
     text = read_job_prompt(job)
-    response = post_job(job, text)
+    response = post_job(job, text, slot=slot)
     if "turn_id" in response:
         logger.info("cron job %r enqueued turn %s", job, response["turn_id"])
     else:

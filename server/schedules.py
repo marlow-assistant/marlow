@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from server import days_off
 from server.config import settings
 from server.log import get_logger
 from server.preferences import EFFORTS, PreferencesStore, minutes, preferences_store
@@ -536,6 +537,59 @@ def checkin_crons(day_start: str, day_end: str, every_hours: int) -> list[tuple[
     return [(CHECKIN_JOB, f"{start % 60} {','.join(str(h) for h in sorted(hours))} * * *")]
 
 
+# --- the later start (docs/tasks/later-start.md) ---
+#
+# On a weekend or holiday, recurring jobs due before the later start wait for
+# it. Cron can't say "unless it's a holiday", so an early job gets two lines,
+# its own time marked --early and the later one marked --late, and the server
+# decides which of the two runs when each fires (app.cron_message). Nothing
+# depends on the crontab having been re-rendered since yesterday.
+
+# Earlier than this is overnight work, not the morning: it fires as written.
+MORNING_FROM_MINUTES = 4 * 60
+# An entry that fires again this soon after the later start needs no catch-up.
+CATCH_UP_MARGIN_MINUTES = 60
+
+
+def waits(entry: ScheduleEntry) -> bool:
+    """Whether the later start applies to this entry at all. Not to a reminder
+    (its time is the point) or a one-off, nor to an entry set only for
+    weekends, whose time was chosen for them."""
+    if entry.cron is None or entry.notify is not None:
+        return False
+    return not {day % 7 for day in _cron_values(entry.cron.split()[4], 0, 7)} <= {0, 6}
+
+
+def split_times(expression: str, late_start: str) -> tuple[list[int], list[int], bool]:
+    """(early, rest, catch_up) for one cron expression, in minutes after
+    midnight: the times that wait, the times that don't, and whether the early
+    ones need a run at the later start."""
+    minute_field, hour_field = expression.split()[:2]
+    late = minutes(late_start)
+    times = [h * 60 + m for h in sorted(_cron_values(hour_field, 0, 23)) for m in sorted(_cron_values(minute_field, 0, 59))]
+    early = [t for t in times if MORNING_FROM_MINUTES <= t < late]
+    rest = [t for t in times if t not in early]
+    soon = any(late <= t <= late + CATCH_UP_MARGIN_MINUTES for t in rest)
+    return early, rest, bool(early) and not soon
+
+
+def _at_times(expression: str, times: list[int]) -> list[str]:
+    """`expression` narrowed to `times`, one expression per hour."""
+    days = " ".join(expression.split()[2:])
+    by_hour: dict[int, list[int]] = {}
+    for t in times:
+        by_hour.setdefault(t // 60, []).append(t % 60)
+    return [f"{','.join(map(str, ms))} {h} {days}" for h, ms in by_hour.items()]
+
+
+def late_today(store: PreferencesStore, now: datetime, zone: ZoneInfo | None) -> bool:
+    """Whether today has the later start: it is on, and the date in `zone` (the
+    store's; None is the system's) is a weekend or holiday. Never raises."""
+    if store.late_start() is None:
+        return False
+    return days_off.is_day_off(now.astimezone(zone).date(), store.holiday_region(), store.optional_holidays())
+
+
 def harness_crons(store: PreferencesStore) -> list[tuple[str, str]]:
     """Every line the renderer adds itself, from the preferences. Never
     raises: `day()` and `checkin_every_hours()` fall back to the defaults."""
@@ -543,7 +597,7 @@ def harness_crons(store: PreferencesStore) -> list[tuple[str, str]]:
     return plumbing_crons(day_end) + checkin_crons(day_start, day_end, store.checkin_every_hours())
 
 
-def render(schedules: Schedules | None, harness: list[tuple[str, str]] | tuple = ()) -> str:
+def render(schedules: Schedules | None, harness: list[tuple[str, str]] | tuple = (), late_start: str | None = None) -> str:
     """Render the complete crontab, in system-local time, from validated data.
 
     No `CRON_TZ` line: this cron ignores it, and emitting one would only be a
@@ -557,13 +611,26 @@ def render(schedules: Schedules | None, harness: list[tuple[str, str]] | tuple =
     system-local time: there is no zone to follow, and a box with no schedules
     must still tidy up overnight. An every-day line never crosses a day
     boundary that five fields can't express, so these can't fail the render.
+
+    `late_start` ("HH:MM") splits early jobs into --early and --late lines; see
+    "the later start" above. None renders exactly what it did before.
     """
     store_zone = ZoneInfo(schedules.timezone) if schedules is not None else None
     lines = [*_crontab_preamble(), ""]
     for job, expression in harness:
-        local = _recurring_lines(expression, store_zone) if store_zone is not None else [expression]
-        for line in local:
-            lines.append(f"{line}  {_command()} {job}")
+        parts = [(expression, "")]
+        if late_start is not None and job == CHECKIN_JOB:
+            # Skipped, not delayed: the next check-in covers it. The overnight
+            # jobs never wait, whatever time the day ends.
+            early, rest, _ = split_times(expression, late_start)
+            if early:
+                parts = [(e, "") for e in _at_times(expression, rest)]
+                parts += [(e, " --early") for e in _at_times(expression, early)]
+        for part, slot in parts:
+            local = _recurring_lines(part, store_zone) if store_zone is not None else [part]
+            for line in local:
+                lines.append(f"{line}  {_command()} {job}{slot}")
+    held = _held_parts(schedules, late_start, store_zone) if schedules is not None and late_start else {}
     for entry in (schedules.entries if schedules is not None else ()):
         # A recurring job keeps the direct `<job-name>` form; EVERYTHING
         # one-off goes through `--entry`, job or not. That is not cosmetic:
@@ -574,6 +641,10 @@ def render(schedules: Schedules | None, harness: list[tuple[str, str]] | tuple =
         # correctly rather than to forbid the shape Marlow kept reaching for.
         one_off = entry.at is not None
         argument = f"--entry {entry.id}" if one_off or entry.job is None else entry.job
+        if entry.id in held:
+            for expression, slot in held[entry.id]:
+                lines.append(f"{expression}  {_command()} {argument}{slot}")
+            continue
         if entry.cron is not None:
             expressions = _recurring_lines(entry.cron, store_zone)
         else:
@@ -582,6 +653,35 @@ def render(schedules: Schedules | None, harness: list[tuple[str, str]] | tuple =
         for expression in expressions:
             lines.append(f"{expression}  {_command()} {argument}")
     return "\n".join(lines) + "\n"
+
+
+def _held_parts(
+    schedules: Schedules, late_start: str, store_zone: ZoneInfo
+) -> dict[str, list[tuple[str, str]]]:
+    """Entry id -> its (system-local line, slot flag) pairs, for the entries
+    that wait. The catch-ups are a minute apart, in the order the jobs would
+    have run: cron starts everything due in one minute at once."""
+    waiting = []
+    for entry in schedules.entries:
+        if waits(entry):
+            early, rest, catch_up = split_times(entry.cron or "", late_start)
+            if early:
+                waiting.append((early[0], entry, early, rest, catch_up))
+    parts: dict[str, list[tuple[str, str]]] = {}
+    for _, entry, early, rest, catch_up in sorted(waiting, key=lambda w: w[0]):
+        cron = entry.cron or ""
+        flagged = [(e, "") for e in _at_times(cron, rest)] + [(e, " --early") for e in _at_times(cron, early)]
+        if catch_up:
+            offset = sum(any(slot == " --late" for _, slot in p) for p in parts.values())
+            flagged += [(e, " --late") for e in _at_times(cron, [minutes(late_start) + offset])]
+        try:
+            parts[entry.id] = [(line, slot) for e, slot in flagged for line in _recurring_lines(e, store_zone)]
+        except ScheduleValidationError:
+            # Only the new time can fail (load() checked the entry's own): a
+            # monthly entry whose later start is another date on this box.
+            # It keeps its own time; failing here would freeze every entry.
+            logger.warning("entry %r can't wait for the later start; it keeps its own time", entry.id)
+    return parts
 
 
 _ENV_ASSIGNMENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
@@ -774,6 +874,7 @@ def sync_after_turn(path: str | os.PathLike[str] | None = None) -> None:
     try:
         # Never raises: an unreadable preferences file is the default day.
         harness = harness_crons(preferences_store)
+        late_start = preferences_store.late_start()
         schedules = load(schedules_path)
         if schedules is None:
             if schedules_path.exists():
@@ -782,8 +883,8 @@ def sync_after_turn(path: str | os.PathLike[str] | None = None) -> None:
                 # model is told why on its next turn (`rejection_reason`). A
                 # "Your day" change made meanwhile waits for the fix.
                 return
-            install(render(None, harness))
+            install(render(None, harness, late_start))
             return
-        install(render(pin_one_offs(schedules_path, schedules), harness))
+        install(render(pin_one_offs(schedules_path, schedules), harness, late_start))
     except Exception:
         logger.exception("schedule sync failed; leaving the previous crontab in place")

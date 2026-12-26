@@ -549,7 +549,13 @@ def _day_sentence() -> str:
     start, end = preferences_store.day()
     every = preferences_store.checkin_every_hours()
     checkins = f"every {every}h" if every else "off"
-    return f" Their day in Settings: {start}-{end}; check-ins {checkins}."
+    late = preferences_store.late_start()
+    later = ""
+    if late is not None:
+        region = preferences_store.holiday_region()
+        when = f"weekends and holidays ({region})" if region else "weekends"
+        later = f"; later start on {when} {late}"
+    return f" Their day in Settings: {start}-{end}; check-ins {checkins}{later}."
 
 
 def _stale_proposals_sentence() -> str:

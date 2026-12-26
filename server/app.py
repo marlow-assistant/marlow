@@ -26,15 +26,16 @@ import time
 import unicodedata
 import uuid
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Callable, Literal, NamedTuple
+from zoneinfo import ZoneInfo
 
 import uvicorn
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from server import active_turn, activity_log, changes, deny_detail, garmin_sync, garmin_tools, gcal, health, ideas, mail, messaging, onboarding, schedules, todo_tools, transcribe, transcript, transparency, usage_report, web_static, webpush
+from server import active_turn, activity_log, changes, days_off, deny_detail, garmin_sync, garmin_tools, gcal, health, ideas, mail, messaging, onboarding, schedules, todo_tools, transcribe, transcript, transparency, usage_report, web_static, webpush
 from server.auth_monitor import auth_watcher
 from server.body_limit import BodyLimitMiddleware
 from server.request_deadline import RequestDeadlineProtocol
@@ -61,14 +62,16 @@ from server.location import validate as validate_location
 from server.log import get_logger
 from server.pairing import PairingError, pairing_store
 from server.presence import presence
-from server.preferences import EFFORTS, MAX_CHECKIN_EVERY_HOURS, MAX_FACE_ID, MODELS, DayError, preferences_store
+from server.preferences import (
+    EFFORTS, MAX_CHECKIN_EVERY_HOURS, MAX_FACE_ID, MODELS, NO_REGION, OFF, DayError, preferences_store,
+)
 from server import approval_summary
 from server.active_turn import SIMILAR_ALLOW_REASON
 from server.permissions import PermissionRequest, permission_registry, similar_grants
 from server.push import PushPayload, PushType, broadcast_nowait as push_broadcast_nowait
 from server.queue import TurnStatus, work_queue
 from server.transcribe import transcriber
-from server.turn_context import is_valid_timezone
+from server.turn_context import _schedule_zone, is_valid_timezone
 from server.usage_state import usage_state
 
 logger = get_logger(__name__)
@@ -882,7 +885,19 @@ def _preferences() -> dict[str, Any]:
         # Daily re-reminders for to-dos (docs/tasks/todos-and-reminders.md).
         # Never null: on unless turned off.
         "renudge": preferences_store.renudge(),
+        # The later start (docs/tasks/later-start.md). Words for off and no
+        # region, never null, so a client can tell "off" from a box without it.
+        "late_start": preferences_store.late_start() or OFF,
+        "holiday_region": preferences_store.holiday_region() or NO_REGION,
+        "optional_holidays": preferences_store.optional_holidays(),
     }
+
+
+@public_app.get("/v1/holidays")
+def get_holidays(token: str = Depends(require_device_token)) -> dict[str, Any]:
+    """The regions a client can offer, and what optional holidays add in each
+    (server/days_off.py)."""
+    return {"countries": days_off.countries(datetime.now().date())}
 
 
 @public_app.get("/v1/preferences")
@@ -907,6 +922,16 @@ class PreferencesRequest(BaseModel):
     day_end: str | None = Field(None, max_length=5)
     checkin_every_hours: int | None = Field(None, ge=0, le=MAX_CHECKIN_EVERY_HOURS, strict=True)
     renudge: bool | None = Field(None, strict=True)
+    # "HH:MM" or "off"; "CA-AB" or "none" (docs/tasks/later-start.md).
+    late_start: str | None = Field(None, max_length=5)
+    holiday_region: str | None = Field(None, max_length=6)
+    optional_holidays: bool | None = Field(None, strict=True)
+
+
+def _crontab_inputs() -> tuple[Any, ...]:
+    """The preferences the crontab is rendered from. Not the holiday ones: the
+    server reads those when a job fires."""
+    return (preferences_store.day(), preferences_store.checkin_every_hours(), preferences_store.late_start())
 
 
 @public_app.post("/v1/preferences")
@@ -915,11 +940,12 @@ def set_preferences(body: PreferencesRequest, token: str = Depends(require_devic
         body.face is None and body.effort is None and body.model is None
         and body.day_start is None
         and body.day_end is None and body.checkin_every_hours is None
-        and body.renudge is None
+        and body.renudge is None and body.late_start is None
+        and body.holiday_region is None and body.optional_holidays is None
     ):
         # A client bug to surface, not a no-op to accept.
         raise HTTPException(status_code=422, detail="nothing to set")
-    before = (preferences_store.day(), preferences_store.checkin_every_hours())
+    before = _crontab_inputs()
     try:
         preferences_store.update(
             face=body.face,
@@ -929,6 +955,9 @@ def set_preferences(body: PreferencesRequest, token: str = Depends(require_devic
             day_end=body.day_end,
             checkin_every_hours=body.checkin_every_hours,
             renudge=body.renudge,
+            late_start=body.late_start,
+            holiday_region=body.holiday_region,
+            optional_holidays=body.optional_holidays,
         )
     except DayError as e:
         # A code, not a sentence: the clients word it.
@@ -936,7 +965,7 @@ def set_preferences(body: PreferencesRequest, token: str = Depends(require_devic
     except OSError as e:
         logger.error("could not persist preferences: %s", e)
         raise HTTPException(status_code=500, detail="failed to store preferences") from e
-    if (preferences_store.day(), preferences_store.checkin_every_hours()) != before:
+    if _crontab_inputs() != before:
         # The overnight jobs and the check-ins are timed from these, so
         # re-render the crontab now rather than at the next turn's sync --
         # which may be after tonight's tidy-up has fired at the old time.
@@ -1471,6 +1500,9 @@ class CronMessageBody(BaseModel):
     entry: str | None = None
     text: str
     client_msg_id: str | None = None
+    # Which of an early job's two crontab lines this is (schedules.py, "the
+    # later start"). None is a line that always runs.
+    slot: Literal["early", "late"] | None = None
 
 
 class CronNotifyBody(BaseModel):
@@ -1674,6 +1706,11 @@ async def cron_notify(body: CronNotifyBody) -> dict[str, str]:
 GARMIN_BEFORE_BRIEFING_SECONDS = 15.0
 
 
+def _late_today() -> bool:
+    zone = _schedule_zone()
+    return schedules.late_today(preferences_store, datetime.now(timezone.utc), ZoneInfo(zone) if zone else None)
+
+
 @internal_app.post("/internal/cron/message", status_code=202)
 async def cron_message(body: CronMessageBody) -> dict[str, str]:
     """Called by cron/entrypoint.py. Socket trust: no device token, because
@@ -1683,6 +1720,11 @@ async def cron_message(body: CronMessageBody) -> dict[str, str]:
         raise HTTPException(
             status_code=422, detail="exactly one of job or entry is required"
         )
+    if body.slot is not None:
+        late = await asyncio.to_thread(_late_today)
+        if late != (body.slot == "late"):
+            logger.info("cron %r: not the %s run today (later start)", body.job or body.entry, body.slot)
+            return {"status": "skipped", "reason": f"later start: not the {body.slot} run today"}
     # Resolved first: it is the handler's only await, and placed between the
     # session lookup and the enqueue below it would let the conversation move
     # under a consolidate that had already bound it.

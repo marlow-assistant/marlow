@@ -92,7 +92,7 @@ def test_main_skip_response_exits_zero(stub_settings, monkeypatch):
     job_dir.mkdir()
     (job_dir / "consolidate.md").write_text("review today\n")
     monkeypatch.setattr(
-        entrypoint, "post_job", lambda job, text: {"status": "skipped", "reason": "no attended session"}
+        entrypoint, "post_job", lambda job, text, slot=None: {"status": "skipped", "reason": "no attended session"}
     )
 
     assert entrypoint.main(["entrypoint.py", "consolidate"]) == 0
@@ -186,7 +186,7 @@ def test_due_one_off_prompt_posts_then_prunes(stub_settings, monkeypatch):
     monkeypatch.setattr(
         entrypoint,
         "post_inline_prompt",
-        lambda entry_id, text, client_msg_id: calls.append((entry_id, text, client_msg_id))
+        lambda entry_id, text, client_msg_id, slot=None: calls.append((entry_id, text, client_msg_id))
         or {"turn_id": "turn-2"},
     )
 

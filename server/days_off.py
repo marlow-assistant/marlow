@@ -26,7 +26,7 @@ from server.log import get_logger
 logger = get_logger(__name__)
 
 # In the order clients show them. `about_url` is where someone who wants to
-# read about their holidays is sent; the first two cover optional ones too.
+# read about their holidays is sent.
 _COUNTRIES = (
     ("CA", "Canada", "https://en.wikipedia.org/wiki/Public_holidays_in_Canada"),
     ("US", "United States", "https://en.wikipedia.org/wiki/Public_holidays_in_the_United_States"),

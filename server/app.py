@@ -26,7 +26,7 @@ import time
 import unicodedata
 import uuid
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import Any, Callable, Literal, NamedTuple
 from zoneinfo import ZoneInfo
 
@@ -60,6 +60,7 @@ from server.todo_reminders import reminder_watcher
 from server.location import Location, location_store
 from server.location import validate as validate_location
 from server.log import get_logger
+from server.held_jobs import held_jobs
 from server.pairing import PairingError, pairing_store
 from server.presence import presence
 from server.preferences import (
@@ -1706,9 +1707,27 @@ async def cron_notify(body: CronNotifyBody) -> dict[str, str]:
 GARMIN_BEFORE_BRIEFING_SECONDS = 15.0
 
 
-def _late_today() -> bool:
+def _schedule_date() -> date:
     zone = _schedule_zone()
-    return schedules.late_today(preferences_store, datetime.now(timezone.utc), ZoneInfo(zone) if zone else None)
+    return datetime.now(timezone.utc).astimezone(ZoneInfo(zone) if zone else None).date()
+
+
+def _slot_runs(key: str, slot: str | None) -> bool:
+    """Whether this crontab line runs its job now (docs/tasks/later-start.md).
+    The early one asks the settings; the late one asks only whether the early
+    one was held, since the settings may have changed in between."""
+    today = _schedule_date()
+    if slot == "late":
+        return held_jobs.release(key, today)
+    if slot == "early" and schedules.late_today(preferences_store, today):
+        try:
+            held_jobs.hold(key, today)
+            return False
+        except OSError:
+            logger.exception("could not hold %r; running it now", key)
+            return True
+    held_jobs.release(key, today)
+    return True
 
 
 @internal_app.post("/internal/cron/message", status_code=202)
@@ -1720,11 +1739,10 @@ async def cron_message(body: CronMessageBody) -> dict[str, str]:
         raise HTTPException(
             status_code=422, detail="exactly one of job or entry is required"
         )
-    if body.slot is not None:
-        late = await asyncio.to_thread(_late_today)
-        if late != (body.slot == "late"):
-            logger.info("cron %r: not the %s run today (later start)", body.job or body.entry, body.slot)
-            return {"status": "skipped", "reason": f"later start: not the {body.slot} run today"}
+    key = f"job:{body.job}" if body.job is not None else f"entry:{body.entry}"
+    if not await asyncio.to_thread(_slot_runs, key, body.slot):
+        logger.info("cron %r: not the %s run today (later start)", body.job or body.entry, body.slot)
+        return {"status": "skipped", "reason": f"later start: not the {body.slot} run today"}
     # Resolved first: it is the handler's only await, and placed between the
     # session lookup and the enqueue below it would let the conversation move
     # under a consolidate that had already bound it.

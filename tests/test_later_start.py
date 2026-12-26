@@ -263,19 +263,81 @@ def test_exactly_one_of_the_two_lines_runs(clients, monkeypatch, day_off, runs):
     assert "turn_id" in _fire(internal, None), "a line with no slot always runs"
 
 
-def test_late_today_follows_the_setting_and_the_stores_date(tmp_path):
-    store = PreferencesStore(tmp_path / "p.json")
-    zone = ZoneInfo(ZONE)
-    saturday = datetime(2026, 12, 26, 7, 30, tzinfo=zone)
-    assert not schedules.late_today(store, saturday, zone), "off by default"
+def test_a_late_run_needs_its_early_run_held_today(clients, monkeypatch, tmp_path):
+    """The setting can change between the two runs (/code-review, 2026-12-26):
+    turned on after the briefing came, it must not come twice; turned off while
+    one waits, it must still come."""
+    _, internal, _ = clients
+    monkeypatch.setattr(app_module.work_queue, "enqueue", lambda *a, **k: "turn-1")
+    today = {"off": True, "date": date(2026, 12, 26)}
+    monkeypatch.setattr(app_module.schedules, "late_today", lambda *a: today["off"])
+    monkeypatch.setattr(app_module, "_schedule_date", lambda: today["date"])
+
+    assert "turn_id" not in _fire(internal, "late"), "nothing was held: it already ran at its own time"
+    assert "turn_id" not in _fire(internal, "early")
+    today["off"] = False
+    assert "turn_id" not in _fire(internal, "late", job="other"), "only the job that was held"
+    assert "turn_id" in _fire(internal, "late")
+    assert "turn_id" not in _fire(internal, "late"), "once"
+
+    today["off"] = True
+    _fire(internal, "early")
+    today["date"] = date(2026, 12, 27)
+    assert "turn_id" not in _fire(internal, "late"), "yesterday's is not today's"
+
+    _fire(internal, "early")
+    assert "turn_id" in _fire(internal, None)
+    assert "turn_id" not in _fire(internal, "late"), "it has run since"
+
+
+def test_a_job_that_cannot_be_held_runs_now(clients, monkeypatch):
+    """The late run would never come for it."""
+    _, internal, _ = clients
+    monkeypatch.setattr(app_module.work_queue, "enqueue", lambda *a, **k: "turn-1")
+    monkeypatch.setattr(app_module.schedules, "late_today", lambda *a: True)
+
+    def full(*a):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(app_module.held_jobs, "hold", full)
+    assert "turn_id" in _fire(internal, "early")
+
+
+def test_held_jobs_survive_a_restart_and_a_damaged_file(tmp_path):
+    from server.held_jobs import HeldJobs
+
+    path, day = tmp_path / "held_jobs.json", date(2026, 12, 26)
+    HeldJobs(path).hold("job:morning", day)
+    HeldJobs(path).hold("entry:morning", day)
+    assert HeldJobs(path).release("job:morning", day)
+    assert HeldJobs(path).release("entry:morning", day), "a job and an entry may share a name"
+    path.write_text("not json")
+    assert not HeldJobs(path).release("job:morning", day)
+    HeldJobs(path).hold("job:morning", day)
+    assert HeldJobs(path).release("job:morning", day)
+
+
+def test_late_today_follows_the_setting(tmp_path):
+    store = PreferencesStore(tmp_path / "preferences.json")
+    saturday, christmas = date(2026, 12, 19), date(2026, 12, 25)
+    assert not schedules.late_today(store, saturday), "off by default"
     store.update(late_start="09:00")
-    assert schedules.late_today(store, saturday, zone)
-    # Friday 20:00 in Denver is already Saturday in UTC: the store's date wins.
-    assert not schedules.late_today(store, datetime(2026, 12, 19, 3, 0, tzinfo=ZoneInfo("UTC")), zone)
-    christmas = datetime(2026, 12, 25, 7, 30, tzinfo=zone)
-    assert not schedules.late_today(store, christmas, zone)
+    assert schedules.late_today(store, saturday)
+    assert not schedules.late_today(store, christmas)
     store.update(holiday_region="CA-AB")
-    assert schedules.late_today(store, christmas, zone)
+    assert schedules.late_today(store, christmas)
+
+
+def test_the_date_is_the_stores(monkeypatch):
+    """Friday evening in Denver is already Saturday in UTC."""
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 12, 19, 3, 0, tzinfo=ZoneInfo("UTC"))
+
+    monkeypatch.setattr(app_module, "datetime", Clock)
+    monkeypatch.setattr(app_module, "_schedule_zone", lambda: ZONE)
+    assert app_module._schedule_date() == date(2026, 12, 18)
 
 
 @pytest.mark.parametrize("flag, slot", [("--early", "early"), ("--late", "late")])

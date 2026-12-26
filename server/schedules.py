@@ -582,12 +582,12 @@ def _at_times(expression: str, times: list[int]) -> list[str]:
     return [f"{','.join(map(str, ms))} {h} {days}" for h, ms in by_hour.items()]
 
 
-def late_today(store: PreferencesStore, now: datetime, zone: ZoneInfo | None) -> bool:
-    """Whether today has the later start: it is on, and the date in `zone` (the
-    store's; None is the system's) is a weekend or holiday. Never raises."""
+def late_today(store: PreferencesStore, today: date) -> bool:
+    """Whether `today` (the date in the store's zone) has the later start: it
+    is on, and the day is a weekend or holiday. Never raises."""
     if store.late_start() is None:
         return False
-    return days_off.is_day_off(now.astimezone(zone).date(), store.holiday_region(), store.optional_holidays())
+    return days_off.is_day_off(today, store.holiday_region(), store.optional_holidays())
 
 
 def harness_crons(store: PreferencesStore) -> list[tuple[str, str]]:

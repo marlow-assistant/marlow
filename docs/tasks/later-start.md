@@ -38,6 +38,14 @@ from today's date was the alternative; it would be wrong whenever nothing had
 re-rendered it since yesterday, and the cron entrypoint also renders, on the
 system Python, without the holidays package.
 
+The early run asks the settings. The late run doesn't ask again: it runs only a
+job whose early run was held today (`server/held_jobs.py`, a file, since an
+update can restart the server in between). So turning this on after the
+briefing came doesn't send it twice, and changing the region while one waits
+doesn't lose it. Turning the later start off, or moving it to a time already
+past, while a job waits does skip that job for the day: its late line is gone.
+Accepted; it takes a change in that one window.
+
 The date is the schedule store's zone's. An entry that fires again within an
 hour of the later start gets no catch-up.
 
@@ -62,8 +70,8 @@ The US base is not the package's state list: that has every day a state marks
 
 The hint under the switch names the days, and they come from the box, from the
 same data that decides (`GET /v1/holidays`). So it can't promise a day that
-doesn't count. A link goes to Wikipedia's page for Canada and the US, whose
-tables cover optional days by province and state, and to gov.uk for the UK.
+doesn't count. A link goes to Wikipedia's page for Canada and the US, and
+to gov.uk for the UK.
 
 ## Still open
 

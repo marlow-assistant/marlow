@@ -10,6 +10,12 @@ import {
   dayErrorMessage,
   isClockTime,
   type DayTimes,
+  HOLIDAYS_LOAD_FAILED,
+  holidayHint,
+  LATE_START_DEFAULT,
+  LATE_START_FOOTER,
+  lateStartSummary,
+  type HolidayCountry,
 } from "../lib/dayFormat";
 import type { GarminStatus } from "../lib/apiModels";
 import {
@@ -99,7 +105,7 @@ export interface SettingsProps {
 
 /** One level below the main pane; `notice` is one below that. */
 type Pane =
-  | { id: "avatar" | "textSize" | "voice" | "garmin" | "server" | "about" | "notices" }
+  | { id: "avatar" | "textSize" | "voice" | "garmin" | "laterStart" | "server" | "about" | "notices" }
   | { id: "notice"; notice: Notice };
 
 const PANE_TITLES: Record<Exclude<Pane["id"], "notice">, string> = {
@@ -107,6 +113,7 @@ const PANE_TITLES: Record<Exclude<Pane["id"], "notice">, string> = {
   textSize: "Text size",
   voice: "Voice",
   garmin: "Garmin",
+  laterStart: "Weekends and holidays",
   server: "Server connection",
   about: "About",
   notices: "Open-source notices",
@@ -143,6 +150,7 @@ export function Settings(p: SettingsProps) {
     );
   };
   const garmin = useGarmin(p.api);
+  const yourDay = useYourDay(p.api);
   const [confirmingGarmin, setConfirmingGarmin] = useState(false);
   const connection = p.reauthNeeded ? "Needs reauthorization" : p.queuePaused ? "Paused" : "Connected";
 
@@ -195,6 +203,8 @@ export function Settings(p: SettingsProps) {
         return voice?.picker;
       case "garmin":
         return <GarminPane garmin={garmin} onTurnOff={() => setConfirmingGarmin(true)} />;
+      case "laterStart":
+        return <LaterStartPane api={p.api} day={yourDay} />;
       case "server":
         return (
           <>
@@ -409,7 +419,7 @@ export function Settings(p: SettingsProps) {
           </section>
         )}
 
-        <YourDaySection api={p.api} />
+        <YourDaySection day={yourDay} onLaterStart={(e) => open({ id: "laterStart" }, e)} />
 
         <NotificationsSection api={p.api} />
 
@@ -1038,9 +1048,9 @@ function NotificationsSection({ api }: { api: Api }) {
 
 /** Server state, no device copy and no offline queue: the box is the only
  * source, so a failed save reverts rather than waiting (unlike face/effort,
- * lib/preferenceSync.ts). The section stays out until the box has answered,
- * because showing 8:00/23:00 before then could show a wrong time. */
-function YourDaySection({ api }: { api: Api }) {
+ * lib/preferenceSync.ts). Lives above the panes because Your day's rows and
+ * the later start's pane show the same answer. */
+function useYourDay(api: Api) {
   const [good, setGood] = useState<DayTimes | null>(null);
   const [shown, setShown] = useState<DayTimes | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1058,8 +1068,6 @@ function YourDaySection({ api }: { api: Api }) {
       .catch(() => {});
     return () => ctl.abort();
   }, [api]);
-
-  if (!good || !shown) return null;
 
   // Posts only the changed field and shows whatever the box answers with, the
   // whole object. `refusal` words an HttpError; a transport failure is the
@@ -1082,6 +1090,21 @@ function YourDaySection({ api }: { api: Api }) {
         setError(e instanceof HttpError ? refusal(e) : DAY_OFFLINE);
       });
   };
+
+  return { shown, error, save };
+}
+
+/** The section stays out until the box has answered, because showing
+ * 8:00/23:00 before then could show a wrong time. */
+function YourDaySection({
+  day,
+  onLaterStart,
+}: {
+  day: ReturnType<typeof useYourDay>;
+  onLaterStart: (e: MouseEvent<HTMLElement>) => void;
+}) {
+  const { shown, error, save } = day;
+  if (!shown) return null;
 
   const change = (key: "dayStart" | "dayEnd", value: string) => {
     // A cleared input is mid-edit, not a time.
@@ -1124,6 +1147,12 @@ function YourDaySection({ api }: { api: Api }) {
             </label>
           </div>
         )}
+        {/* Absent from a box that predates it. */}
+        {shown.lateStart != null && (
+          <div className="settings-row settings-row-pane">
+            <PaneRow label="Weekends and holidays" value={lateStartSummary(shown.lateStart)} onOpen={onLaterStart} />
+          </div>
+        )}
         {/* Absent from a box that predates to-do reminders. */}
         {shown.renudge != null && (
           <div className="settings-row">
@@ -1146,6 +1175,111 @@ function YourDaySection({ api }: { api: Api }) {
         </p>
       )}
     </section>
+  );
+}
+
+/** Settings > Your day > Weekends and holidays (docs/tasks/later-start.md).
+ * The region list is asked for here, not when Settings opens: most visits
+ * never come this far. */
+function LaterStartPane({ api, day }: { api: Api; day: ReturnType<typeof useYourDay> }) {
+  const { shown, error, save } = day;
+  const [countries, setCountries] = useState<HolidayCountry[] | "failed" | null>(null);
+
+  useEffect(() => {
+    const ctl = new AbortController();
+    Promise.resolve()
+      .then(() => api.holidays(ctl.signal))
+      .then(
+        (c) => !ctl.signal.aborted && setCountries(c.length ? c : "failed"),
+        () => !ctl.signal.aborted && setCountries("failed"),
+      );
+    return () => ctl.abort();
+  }, [api]);
+
+  if (!shown || shown.lateStart == null) return null;
+  const on = shown.lateStart !== "off";
+  const setLateStart = (value: string) => {
+    if (value === shown.lateStart || (value !== "off" && !isClockTime(value))) return;
+    save({ ...shown, lateStart: value }, { late_start: value }, (e) => dayErrorMessage(e.detail));
+  };
+  const region = shown.holidayRegion ?? "none";
+  const hint = Array.isArray(countries) ? holidayHint(countries, region) : null;
+
+  return (
+    <>
+      <section className="settings-section" aria-label="Weekends and holidays">
+        <div className="settings-group">
+          <div className="settings-row">
+            <label className="settings-time">
+              Start later
+              <input type="checkbox" checked={on} onChange={(e) => setLateStart(e.target.checked ? LATE_START_DEFAULT : "off")} />
+            </label>
+          </div>
+          {on && <TimeRow label="Not before" value={shown.lateStart} onChange={setLateStart} />}
+        </div>
+        <p className="settings-footer">{LATE_START_FOOTER}</p>
+        {error && (
+          <p className="settings-footer settings-error" role="alert">
+            {error}
+          </p>
+        )}
+      </section>
+      {on && countries === "failed" && <p className="settings-footer">{HOLIDAYS_LOAD_FAILED}</p>}
+      {on && Array.isArray(countries) && hint && (
+        <section className="settings-section" aria-label="Which holidays">
+          <div className="settings-group">
+            <div className="settings-row">
+              <label className="settings-time">
+                Holidays
+                <select
+                  value={region}
+                  onChange={(e) =>
+                    save({ ...shown, holidayRegion: e.target.value }, { holiday_region: e.target.value }, () => CHECKIN_SAVE_FAILED)
+                  }
+                >
+                  <option value="none">None</option>
+                  {countries.map((c) => (
+                    <optgroup key={c.code} label={c.name}>
+                      {c.regions.map((r) => (
+                        <option key={r.code} value={r.code}>
+                          {r.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {hint.hasOptional && (
+              <div className="settings-row">
+                <label className="settings-time">
+                  Include optional holidays
+                  <input
+                    type="checkbox"
+                    checked={shown.optionalHolidays === true}
+                    onChange={(e) =>
+                      save(
+                        { ...shown, optionalHolidays: e.target.checked },
+                        { optional_holidays: e.target.checked },
+                        () => CHECKIN_SAVE_FAILED,
+                      )
+                    }
+                  />
+                </label>
+              </div>
+            )}
+          </div>
+          <p className="settings-footer">{hint.text}</p>
+          {hint.link && (
+            <p className="settings-footer">
+              <a href={hint.link.url} target="_blank" rel="noopener noreferrer">
+                {hint.link.label}
+              </a>
+            </p>
+          )}
+        </section>
+      )}
+    </>
   );
 }
 

@@ -144,6 +144,14 @@ struct SettingsView: View {
                             }
                             .pickerStyle(.menu)
                         }
+                        // Absent from a box that predates it.
+                        if let lateStart = times.lateStart {
+                            NavigationLink {
+                                LaterStartPane(model: yourDay, deviceToken: session.deviceToken)
+                            } label: {
+                                LabeledContent("Weekends and holidays", value: LaterStart.summary(lateStart))
+                            }
+                        }
                         // Absent from a box that predates to-do reminders.
                         if let renudge = times.renudge {
                             Toggle("Repeat reminders daily", isOn: renudgeBinding(renudge))

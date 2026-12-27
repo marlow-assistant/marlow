@@ -444,6 +444,12 @@ class Settings:
         return self.data_dir / "preferences.json"
 
     @property
+    def held_jobs_path(self) -> Path:
+        """Jobs waiting for today's later start (server/held_jobs.py). In
+        data_dir for the session_state reason."""
+        return self.data_dir / "held_jobs.json"
+
+    @property
     def schedules_path(self) -> Path:
         """Marlow's declarative schedule store (docs/tasks/schedules-and-reminders.md).
 

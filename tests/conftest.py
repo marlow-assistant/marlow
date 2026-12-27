@@ -286,12 +286,16 @@ def _isolated_location():
 @pytest.fixture(autouse=True)
 def _isolated_preferences():
     """`preferences_store` is one file under the session-wide data_dir, so one
-    test's face would otherwise be the next test's starting state."""
+    test's face would otherwise be the next test's starting state. The jobs
+    held for a later start are another."""
+    from server.held_jobs import held_jobs
     from server.preferences import preferences_store
 
     preferences_store._reset_for_tests()
+    held_jobs._reset_for_tests()
     yield
     preferences_store._reset_for_tests()
+    held_jobs._reset_for_tests()
 
 
 @pytest.fixture(autouse=True)

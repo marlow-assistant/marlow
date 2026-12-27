@@ -1,5 +1,5 @@
 {
-  "_readme": "What the user is told changed. Policy and format: docs/tasks/whats-new.md. Add an entry in the same PR as the change; ids only go up and are never reused. 5 is skipped (a retired device test entry): the next id is 50.",
+  "_readme": "What the user is told changed. Policy and format: docs/tasks/whats-new.md. Add an entry in the same PR as the change; ids only go up and are never reused. 5 is skipped (a retired device test entry): the next id is 51.",
   "entries": [
     {
       "id": 1,
@@ -336,6 +336,13 @@
       "part": "app",
       "category": "fix",
       "text": "Checklists in Marlow's replies now show as ticked and empty boxes instead of [x] and [ ]. On iPhone, quotes (like a line from an email) are now set off from the text around them, lists inside lists are indented under their item, and divider lines show as lines rather than dashes."
+    },
+    {
+      "id": 50,
+      "date": "2026-12-26",
+      "part": "server",
+      "category": "feature",
+      "text": "Marlow can start later on weekends and holidays, so your morning briefing waits until, say, 9:00. It's off until you turn it on in Settings, under Your day. Holidays are available for Canada, the US and the UK, and you choose whether optional ones count. Reminders still arrive on time."
     }
   ]
 }

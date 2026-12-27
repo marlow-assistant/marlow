@@ -1947,6 +1947,11 @@ button {
   border-top: 1px solid var(--bg-3);
 }
 
+/* A pane row among plain ones: the button brings its own padding. */
+.settings-row-pane {
+  padding: 0;
+}
+
 .settings-row dt {
   flex: none;
 }
@@ -1962,6 +1967,10 @@ button {
   margin: 6px 12px 0;
   font-size: 0.8125rem;
   color: var(--text-2);
+}
+
+.settings-footer a {
+  color: var(--accent);
 }
 
 .settings-error {

@@ -8,3 +8,5 @@ python-docx
 openpyxl
 python-pptx
 defusedxml
+# server/days_off.py: holiday dates, worked out offline.
+holidays

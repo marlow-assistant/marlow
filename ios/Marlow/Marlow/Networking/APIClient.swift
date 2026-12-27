@@ -339,6 +339,17 @@ final class APIClient {
         return try await post("/v1/preferences", body: body, auth: deviceToken)
     }
 
+    /// One of the later start's settings (`LaterStart`). Answers like `setDay`.
+    func setLaterStart(_ change: LaterStart.Change, deviceToken: String) async throws -> Preferences {
+        try await post("/v1/preferences", body: change.body, auth: deviceToken)
+    }
+
+    /// The regions on offer, and what optional holidays add in each.
+    func holidays(deviceToken: String) async throws -> [LaterStart.Country] {
+        let answer: LaterStart.Countries = try await get("/v1/holidays", auth: deviceToken)
+        return answer.countries
+    }
+
     /// Behind the device token since docs/tasks/funnel-ingress.md step 4.
     func health(deviceToken: String) async throws -> HealthResponse {
         try await get("/health", auth: deviceToken)

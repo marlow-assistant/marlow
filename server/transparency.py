@@ -19,17 +19,19 @@ from __future__ import annotations
 
 import os
 import stat
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from server import schedules
+from server import days_off, schedules
 from server.boundaries import is_agent_config_path, is_secret_path
 from server.config import settings
 from server.identity import _DESCRIPTION_SCAN_BYTES, _decode_prefix, _extract_description
 from server.log import get_logger
+from server.preferences import preferences_store
 
 logger = get_logger(__name__)
 
@@ -249,13 +251,17 @@ def _wall_exists(local: datetime) -> bool:
 
 
 def next_fire_at(
-    entry: schedules.ScheduleEntry, timezone_name: str, now: datetime
+    entry: schedules.ScheduleEntry, timezone_name: str, now: datetime,
+    late_start: str | None = None, day_off: Callable[[date], bool] = lambda _: False,
 ) -> float | None:
     """Epoch seconds of the entry's next firing after `now`, None if there is
     none within a year. `now` is a parameter so tests need no clock.
 
     An `at` in the past is returned as-is: the app shows it as overdue, which
-    is the state worth seeing (a one-off that has not fired yet)."""
+    is the state worth seeing (a one-off that has not fired yet).
+
+    With a `late_start`, an early job on a `day_off` shows the time it will
+    really run (docs/tasks/later-start.md)."""
     if entry.at is not None:
         return schedules.at_instant(entry.at, timezone_name).timestamp()
     if entry.cron is None:
@@ -271,6 +277,13 @@ def next_fire_at(
     # in day-of-month still ANDs with day-of-week rather than OR-ing.
     dom_free, dow_free = dom_f.startswith("*"), dow_f.startswith("*")
 
+    times = [h * 60 + m for h in hours for m in minutes]
+    late_times = times
+    if late_start is not None and schedules.waits(entry):
+        early, rest, catch_up = schedules.split_times(entry.cron, late_start)
+        if early:
+            late_times = sorted(rest + ([schedules.minutes(late_start)] if catch_up else []))
+
     zone = ZoneInfo(timezone_name)
     today = now.astimezone(zone).date()
     for offset in range(_LOOKAHEAD_DAYS + 1):
@@ -285,11 +298,10 @@ def next_fire_at(
             hit = dom_hit or dow_hit  # both restricted: either suffices
         if not hit:
             continue
-        for hour in hours:
-            for minute in minutes:
-                local = datetime(day.year, day.month, day.day, hour, minute, tzinfo=zone)
-                if _wall_exists(local) and local > now:
-                    return local.timestamp()
+        for at in late_times if late_times is not times and day_off(day) else times:
+            local = datetime(day.year, day.month, day.day, at // 60, at % 60, tzinfo=zone)
+            if _wall_exists(local) and local > now:
+                return local.timestamp()
     return None
 
 
@@ -313,6 +325,8 @@ def schedules_view(now: datetime) -> dict[str, Any]:
         }
     job_files = {f.id: f.id for f in list_files() if f.kind == "job"}
     cron_dir = path.parent
+    late_start = preferences_store.late_start()
+    region, optional = preferences_store.holiday_region(), preferences_store.optional_holidays()
     entries = []
     for e in store.entries:
         job_file = None
@@ -324,7 +338,9 @@ def schedules_view(now: datetime) -> dict[str, Any]:
             "cron": e.cron,
             "at": e.at,
             "recurrence": recurrence(e),
-            "next_fire_at": next_fire_at(e, store.timezone, now),
+            "next_fire_at": next_fire_at(
+                e, store.timezone, now, late_start, lambda day: days_off.is_day_off(day, region, optional)
+            ),
             "notify": e.notify,
             "prompt": e.prompt,
             "job": e.job,

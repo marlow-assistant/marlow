@@ -1161,10 +1161,15 @@ struct Preferences: Decodable, Equatable {
     /// Daily re-reminders for to-dos. Nil from a box that predates it; a
     /// current one never sends null.
     let renudge: Bool?
+    /// The later start on weekends and holidays (`LaterStart`): "HH:MM" or
+    /// "off", then "CA-AB" or "none". Nil from a box that predates it.
+    let lateStart: String?
+    let holidayRegion: String?
+    let optionalHolidays: Bool?
 
     init(
         face: Int?, effort: String?, dayStart: String? = nil, dayEnd: String? = nil, checkinEveryHours: Int? = nil,
-        renudge: Bool? = nil
+        renudge: Bool? = nil, lateStart: String? = nil, holidayRegion: String? = nil, optionalHolidays: Bool? = nil
     ) {
         self.face = face
         self.effort = effort
@@ -1172,6 +1177,9 @@ struct Preferences: Decodable, Equatable {
         self.dayEnd = dayEnd
         self.checkinEveryHours = checkinEveryHours
         self.renudge = renudge
+        self.lateStart = lateStart
+        self.holidayRegion = holidayRegion
+        self.optionalHolidays = optionalHolidays
     }
 
     enum CodingKeys: String, CodingKey {
@@ -1179,6 +1187,9 @@ struct Preferences: Decodable, Equatable {
         case dayStart = "day_start"
         case dayEnd = "day_end"
         case checkinEveryHours = "checkin_every_hours"
+        case lateStart = "late_start"
+        case holidayRegion = "holiday_region"
+        case optionalHolidays = "optional_holidays"
     }
 }
 

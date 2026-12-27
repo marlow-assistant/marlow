@@ -30,6 +30,7 @@ import re
 import threading
 from pathlib import Path
 
+from server import days_off
 from server.config import settings
 from server.log import get_logger
 
@@ -55,6 +56,15 @@ DEFAULT_DAY_END = "23:00"
 # the times every box ran before the setting existed.
 DEFAULT_CHECKIN_EVERY_HOURS = 3
 MAX_CHECKIN_EVERY_HOURS = 6
+
+# The later start (docs/tasks/later-start.md): on weekends and holidays,
+# recurring jobs due earlier wait until this time. OFF and NO_REGION are stored
+# and sent as words, because null already means "not sent".
+OFF = "off"
+NO_REGION = "none"
+LATE_START_MIN_MINUTES = 5 * 60
+LATE_START_MAX_MINUTES = 14 * 60
+_REGION = re.compile(r"[A-Z]{2}-[A-Z]{2,3}\Z")
 
 _HHMM = re.compile(r"([01][0-9]|2[0-3]):([0-5][0-9])\Z")
 _DAY_MINUTES = 24 * 60
@@ -95,6 +105,14 @@ def validate_day(start: str, end: str) -> None:
         raise DayError("day_end_range")
     if (s - e) % _DAY_MINUTES < MIN_NIGHT_MINUTES:
         raise DayError("night_too_short")
+
+
+def validate_late_start(value: str) -> None:
+    """OFF, or a time from 05:00 to 14:00. Not judged against "Your day": the
+    jobs it holds have their own times, so a start before the day's is
+    harmless."""
+    if value != OFF and not LATE_START_MIN_MINUTES <= minutes(value) <= LATE_START_MAX_MINUTES:
+        raise DayError("late_start_range")
 
 
 class PreferencesStore:
@@ -169,6 +187,27 @@ class PreferencesStore:
             value = self._read().get("renudge", True)
         return value if isinstance(value, bool) else True
 
+    def late_start(self) -> str | None:
+        """"HH:MM", or None for off. Never raises, like `day()`."""
+        with self._lock:
+            value = self._read().get("late_start", OFF)
+        try:
+            validate_late_start(value)
+        except DayError:
+            return None
+        return None if value == OFF else value
+
+    def holiday_region(self) -> str | None:
+        """"CA-AB", or None for weekends only. Shape-checked only: the
+        crontab renderer also runs where the holidays package isn't."""
+        with self._lock:
+            value = self._read().get("holiday_region")
+        return value if isinstance(value, str) and _REGION.fullmatch(value) else None
+
+    def optional_holidays(self) -> bool:
+        with self._lock:
+            return self._read().get("optional_holidays") is True
+
     def checkin_is_set(self) -> bool:
         with self._lock:
             return "checkin_every_hours" in self._read()
@@ -190,6 +229,9 @@ class PreferencesStore:
         day_end: str | None = None,
         checkin_every_hours: int | None = None,
         renudge: bool | None = None,
+        late_start: str | None = None,
+        holiday_region: str | None = None,
+        optional_holidays: bool | None = None,
     ) -> None:
         """Sets what is given and keeps the rest. Raises OSError if it can't
         be written: the client keeps its choice and sends it again, so it must
@@ -213,6 +255,15 @@ class PreferencesStore:
                 if not 0 <= checkin_every_hours <= MAX_CHECKIN_EVERY_HOURS:
                     raise ValueError(f"checkin_every_hours out of range: {checkin_every_hours}")
                 data["checkin_every_hours"] = checkin_every_hours
+            if late_start is not None:
+                validate_late_start(late_start)
+                data["late_start"] = late_start
+            if holiday_region is not None:
+                if holiday_region != NO_REGION and not days_off.valid_region(holiday_region):
+                    raise DayError("bad_region")
+                data["holiday_region"] = holiday_region
+            if optional_holidays is not None:
+                data["optional_holidays"] = bool(optional_holidays)
             if renudge is not None:
                 data["renudge"] = bool(renudge)
             if face is not None:

@@ -50,7 +50,7 @@ Tags: *not started*, *specced* (ready for an implementor), *in progress*,
   the document's title, then standing per-doc read approval. *not started*;
   Drive gives `claude -p` no tools yet (`onboarding-v2.md`).
 - **Later start on weekends and holidays** (`later-start.md`): built on both
-  clients, on Mike's box; its first late morning is still to come. *in progress*
+  clients, on Mike's box; its first late Sunday worked (2026-12-27). *to merge*
 - **Seeded morning brief** (`default-infrastructure.md` step 4). *not started*
 - **Garmin on Taylor's box** (`garmin-sync.md`, "Rollout to a second
   user"). Shipped on Mike's. *next*

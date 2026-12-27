@@ -1,7 +1,9 @@
 # Task — a later start on weekends and holidays
 
-**Status (2026-12-26): built on the server and both clients. On Mike's box and
-phone since 2026-12-26; no weekend or holiday morning has run on it yet.** Mike's idea, on Boxing Day: the briefing comes at 7:30 even
+**Status (2026-12-27): built on the server and both clients. On Mike's box and
+phone since 2026-12-26. On Sunday 2026-12-27 cron held the 7:30 briefing and an
+8:00 job there, and each ran once from 9:00. No weekday holiday has run on it
+yet.** Mike's idea, on Boxing Day: the briefing comes at 7:30 even
 when nobody is getting up.
 
 ## What it does

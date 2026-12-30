@@ -143,6 +143,13 @@ struct ChatView: View {
 
     var body: some View {
         chatWithLifecycle
+        .focusedSceneValue(\.panelOpener, PanelOpener(
+            isEnabled: PanelOpener.isEnabled(
+                approvalPending: store.pendingPermission != nil,
+                voiceMode: showingVoiceMode, whatsNew: showingWhatsNew
+            ),
+            open: openPanel
+        ))
         // No navigation bar: `PresenceHeader` floats over the transcript and
         // carries everything the bar did — the face and the gear (the
         // "Sonnet/Low" diagnostic Mike asked for on 2026-08-27 lived here as
@@ -398,6 +405,13 @@ struct ChatView: View {
 
             transcript
 
+            footer.readableColumn()
+        }
+    }
+
+    /// Everything under the transcript, in the same column as the messages.
+    private var footer: some View {
+        VStack(spacing: 0) {
             // The foot of the conversation, NOT the banner stack at the top.
             // Two reasons. Mike's (2026-09-07): a word like "Checking" is too
             // big a thing to say for what is happening, and the place you are
@@ -540,6 +554,7 @@ struct ChatView: View {
                         // change at all) insert without it.
                         .animation(MessageRow.arrivalAnimation, value: store.messages.last?.id)
                         .padding()
+                        .readableColumn()
 
                         Color.clear
                             .frame(height: 1)
@@ -1000,6 +1015,7 @@ struct ChatView: View {
                     .textFieldStyle(.plain)
                     .lineLimit(1...5)
                     .focused($draftFocused)
+                    .onSubmit { submitDraftFromKeyboard() }
                     .padding(.vertical, 11)
             }
             // Push-to-dictate (docs/tasks/voice-mode.md): tap to start,
@@ -1157,28 +1173,39 @@ struct ChatView: View {
     /// (clear again on the next turn) would have silently eaten them.
     private func submitDraft() {
         draftFocused = false
-        DispatchQueue.main.async {
-            let text = draft
-            // Captured and cleared in the same hop as `draft`
-            // (docs/tasks/ios-image-input.md trap #3) — an attached image
-            // must ride the same run-loop hop as the text it was cleared
-            // alongside, or a send could carry one without the other.
-            let attachments = pendingAttachments
-            let todo = pendingTodo
-            draft = ""
-            pendingAttachments = StagedAttachments()
-            pendingTodo = nil
-            if sendStaged(text: text, attachments: attachments, todo: todo) {
-                ChatSoundPlayer.playSent()
-                ChatHaptics.sent()
-                scrollToBottomRequest += 1
-            } else {
-                // `send` refused (nothing sendable once a photo failed to
-                // save). Put what was staged back rather than swallowing it.
-                draft = text
-                pendingAttachments = attachments
-                pendingTodo = todo
-            }
+        DispatchQueue.main.async { sendDraft() }
+    }
+
+    /// Return on a hardware keyboard. iPadOS takes the focus away on submit
+    /// whatever the app does, so it is asked for again at once, and there is
+    /// no hop: either gap loses what is typed straight after Return
+    /// (iPad simulator, 2026-12-30).
+    private func submitDraftFromKeyboard() {
+        draftFocused = true
+        if canSend { sendDraft() }
+    }
+
+    private func sendDraft() {
+        let text = draft
+        // Captured and cleared together
+        // (docs/tasks/ios-image-input.md trap #3) — an attached image
+        // must ride the same run-loop hop as the text it was cleared
+        // alongside, or a send could carry one without the other.
+        let attachments = pendingAttachments
+        let todo = pendingTodo
+        draft = ""
+        pendingAttachments = StagedAttachments()
+        pendingTodo = nil
+        if sendStaged(text: text, attachments: attachments, todo: todo) {
+            ChatSoundPlayer.playSent()
+            ChatHaptics.sent()
+            scrollToBottomRequest += 1
+        } else {
+            // `send` refused (nothing sendable once a photo failed to
+            // save). Put what was staged back rather than swallowing it.
+            draft = text
+            pendingAttachments = attachments
+            pendingTodo = todo
         }
     }
 
@@ -1534,6 +1561,15 @@ struct ChatView: View {
             case .whatsNew: return "whatsNew"
             }
         }
+    }
+
+    /// A panel's keyboard shortcut. Pressed with another panel open it swaps
+    /// to the new one: `activeSheet` shows only the first flag set.
+    private func openPanel(_ panel: PanelCommand) {
+        showingSettings = panel == .settings
+        showingMarlow = panel == .marlow
+        showingIdeas = panel == .ideas
+        showingTodos = panel == .todos
     }
 
     /// Raises the card if there is news and nothing else is in the way. Never

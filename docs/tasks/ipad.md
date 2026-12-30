@@ -1,0 +1,54 @@
+# Marlow on iPad
+
+**Status:** in progress (2026-12-30). Part 1, the basics, is built on a branch
+and not yet tried on an iPad. Part 2 is direction only.
+
+Mike bought an 11-inch iPad Air (2026-12-30). The app was iPhone-only, so an
+iPad ran it as a scaled-up phone. With only the device family changed it
+already worked, but a reply ran as one line across the whole landscape
+screen and Return on a keyboard didn't send.
+
+## Part 1: the basics
+
+- **Built for iPad:** `TARGETED_DEVICE_FAMILY` is `"1,2"` on the app and both
+  extensions. A test reads the built bundles.
+- **A readable column** (`ReadableColumn.swift`): messages, the composer and
+  the cards above it stop at 720pt and centre. The web client caps its at
+  820px, but an 11-inch iPad Air is exactly 820pt wide in portrait, so 720
+  shortens lines there too. The scroll
+  view itself stays full width, so a drag in the margin scrolls. The header's
+  buttons stay in the screen's corners.
+- **Return sends** on a hardware keyboard, and the field keeps focus for the
+  next message. It hangs off the text field's `onSubmit`, which iPadOS calls
+  for a hardware Return only: the on-screen keyboard's Return is still a new
+  line, as on the phone (both seen on the iPad simulator, 2026-12-30).
+  `onKeyPress` was tried first and doesn't work: iPadOS submits and drops the
+  focus even when the app says it handled the key. The web client already
+  sends on Return.
+- **Panel shortcuts** (`PanelCommands.swift`): ⌘1 Ideas, ⌘2 To-dos, ⌘3 Marlow,
+  ⌘, Settings, and Escape closes a panel. They are menu commands, so iPadOS
+  lists them in the menu bar and when ⌘ is held. Off while an approval, voice
+  mode or the What's new card is up. iOS only: on the web a browser owns ⌘1
+  to ⌘3.
+- Text that said "this iPhone" or "this phone" says "this device".
+
+An iPad is one more paired device. The box pushes to every paired device, so
+both ring, and opening one doesn't clear the badge on the other.
+
+**Still owed on a real iPad:** Shift-Return adding a line and Escape closing
+a panel (the simulator's test keys never delivered either one), fast typing
+straight after Return, voice mode and its download, dictation, the camera, a
+push, and sharing into Marlow.
+
+## Part 2: panels beside the chat
+
+After Mike has used part 1 for a few days. To-dos, Ideas or Activity docked
+beside the conversation when the window is wide, so Talk about it can put a
+to-do in the composer with the list still showing; today's sheets when it is
+narrow. Drag a file or photo into the chat.
+
+- **An approval must still cover everything**, a docked panel included. Today
+  that holds because `activeSheet` is nil while a request is pending
+  (`ChatView`), which a docked panel wouldn't go through.
+- Both clients: a desktop browser has the same empty width.
+- Not planned: several windows (there is one conversation) and Pencil.

@@ -288,7 +288,7 @@ final class VoiceModelStore: ObservableObject {
             default: break
             }
         }
-        if (error as NSError).code == NSFileWriteOutOfSpaceError { return "Not enough free space on this iPhone." }
+        if (error as NSError).code == NSFileWriteOutOfSpaceError { return "Not enough free space on this device." }
         return "The download failed. Tap Download to try again."
     }
 

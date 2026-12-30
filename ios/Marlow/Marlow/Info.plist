@@ -27,7 +27,7 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Marlow needs the microphone to record what you dictate.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Marlow transcribes your dictation on this iPhone before sending it as a message. Your audio never leaves the phone.</string>
+	<string>Marlow transcribes your dictation on this device before sending it as a message. Your audio never leaves it.</string>
 	<key>NSUserNotificationsUsageDescription</key>
 	<string>Marlow needs permission to notify you when it has something to tell you.</string>
 	<key>UIBackgroundModes</key>

@@ -1,5 +1,5 @@
 {
-  "_readme": "What the user is told changed. Policy and format: docs/tasks/whats-new.md. Add an entry in the same PR as the change; ids only go up and are never reused. 5 is skipped (a retired device test entry): the next id is 51.",
+  "_readme": "What the user is told changed. Policy and format: docs/tasks/whats-new.md. Add an entry in the same PR as the change; ids only go up and are never reused. 5 is skipped (a retired device test entry): the next id is 52.",
   "entries": [
     {
       "id": 1,
@@ -343,6 +343,13 @@
       "part": "server",
       "category": "feature",
       "text": "Marlow can start later on weekends and holidays, so your morning briefing waits until, say, 9:00. It's off until you turn it on in Settings, under Your day. Holidays are available for Canada, the US and the UK, and you choose whether optional ones count. Reminders still arrive on time."
+    },
+    {
+      "id": 51,
+      "date": "2026-12-30",
+      "part": "app",
+      "category": "feature",
+      "text": "Marlow now has a proper iPad app, with the conversation in a column that's comfortable to read. With a keyboard attached to an iPad or iPhone, Return sends your message, Shift-Return starts a new line, and Command with 1, 2, 3 or a comma opens Ideas, To-dos, Marlow or Settings."
     }
   ]
 }

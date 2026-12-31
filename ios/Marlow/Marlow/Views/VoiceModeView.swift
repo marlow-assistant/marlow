@@ -60,7 +60,7 @@ private struct VoiceDownloadScreen: View {
                 .foregroundStyle(.tint)
             Text("Voice mode needs a voice")
                 .font(.title2.weight(.semibold))
-            Text("Marlow reads replies aloud with Phonon, a voice that runs on this iPhone. It's a one-time download of \(models.downloadSize(of: .phonon)).")
+            Text("Marlow reads replies aloud with Phonon, a voice that runs on this device. It's a one-time download of \(models.downloadSize(of: .phonon)).")
                 .foregroundStyle(.secondary)
             switch models.state(of: .phonon) {
             case .downloading(let fraction):
@@ -87,6 +87,7 @@ private struct VoiceDownloadScreen: View {
             }
             .accessibilityLabel("Leave voice mode")
             .padding(.horizontal, 12)
+            .clearOfWindowControls()
         }
         .background(Color(.systemBackground).ignoresSafeArea())
     }
@@ -167,6 +168,7 @@ private struct VoiceModeScreen: View {
                 }
                 .accessibilityLabel("Leave voice mode")
                 .padding(.horizontal, 12)
+                .clearOfWindowControls()
             }
             .background(Color(.systemBackground).ignoresSafeArea())
         .onAppear(perform: enter)
@@ -211,7 +213,8 @@ private struct VoiceModeScreen: View {
             // Half the first build's size (Mike, 2026-10-21: "too big"):
             // half the screen's width, and 130–210pt tall rather than
             // 260–420. Still a big target, no longer the whole screen.
-            .containerRelativeFrame(.horizontal) { width, _ in width * 0.5 }
+            // Capped for iPad, where half the width is a banner.
+            .containerRelativeFrame(.horizontal) { width, _ in min(width * 0.5, 320) }
             .frame(minHeight: 130, maxHeight: 210)
         }
         .buttonStyle(.plain)

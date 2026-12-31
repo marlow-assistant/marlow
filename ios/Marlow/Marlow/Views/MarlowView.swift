@@ -75,6 +75,7 @@ struct MarlowView: View {
                         Task { await AppIconSync.reconcile() }
                         dismiss()
                     }
+                    .keyboardShortcut(.cancelAction)
                 }
             }
         }

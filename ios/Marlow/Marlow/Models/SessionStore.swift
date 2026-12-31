@@ -25,7 +25,7 @@ final class SessionStore: ObservableObject {
     /// of server errors in the chat.
     func handleUnauthorized(_ token: String) {
         guard token == deviceToken else { return }
-        signOut(notice: "This phone is no longer paired with Marlow. Pair it again with a new code.")
+        signOut(notice: "This device is no longer paired with Marlow. Pair it again with a new code.")
     }
 
     var isPaired: Bool { deviceToken != nil }

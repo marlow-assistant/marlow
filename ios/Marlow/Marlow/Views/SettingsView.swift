@@ -238,6 +238,7 @@ struct SettingsView: View {
                         Task { await AppIconSync.reconcile() }
                         dismiss()
                     }
+                    .keyboardShortcut(.cancelAction)
                 }
             }
         }
@@ -271,7 +272,7 @@ struct SettingsView: View {
             } catch APIError.server(let status, _) where status == 401 {
                 // Already revoked on the box.
             } catch {
-                notice = "Unpaired on this phone, but Marlow couldn't be reached to revoke it. "
+                notice = "Unpaired on this device, but Marlow couldn't be reached to revoke it. "
                     + "Ask whoever runs the box to revoke this device (deploy/devices.sh)."
             }
             session.signOut(notice: notice)

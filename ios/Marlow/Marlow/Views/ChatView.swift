@@ -93,6 +93,9 @@ struct ChatView: View {
     @State private var showingFileImporter = false
     /// Presents the camera, raised from the same menu for the same reason.
     @State private var showingCamera = false
+    /// A photo or file from a message is open full screen. The row presents
+    /// it; this only keeps the panel shortcuts off underneath.
+    @State private var showingPreview = false
     /// Set when an assistant message completes while the transcript is
     /// scrolled away from the tail — drives the dot on the jump button
     /// (docs/tasks/ios-chat-ux-gaps.md item 14). View state, not store state:
@@ -109,6 +112,10 @@ struct ChatView: View {
     /// `@State` write on every scroll frame redraws the whole transcript (the
     /// `TranscriptBottomKey` lesson, below).
     @State private var followTracker = FollowTracker()
+    /// A class for the same reason.
+    @State private var bottomPin = BottomPin()
+    /// The draft as it stood when dictation began, until its words land.
+    @State private var draftBeforeDictation: String?
     /// The height of the readable transcript: the scroll view's own frame,
     /// which the header's `.safeAreaInset` has already shortened. Not
     /// `viewportHeight`, which includes the strip under the header.
@@ -143,6 +150,14 @@ struct ChatView: View {
 
     var body: some View {
         chatWithLifecycle
+        .focusedSceneValue(\.panelOpener, PanelOpener(
+            isEnabled: PanelOpener.isEnabled(
+                approvalPending: store.pendingPermission != nil,
+                voiceMode: showingVoiceMode, whatsNew: showingWhatsNew,
+                otherCover: showingCamera || showingPhotoPicker || showingFileImporter || showingPreview
+            ),
+            open: openPanel
+        ))
         // No navigation bar: `PresenceHeader` floats over the transcript and
         // carries everything the bar did — the face and the gear (the
         // "Sonnet/Low" diagnostic Mike asked for on 2026-08-27 lived here as
@@ -398,6 +413,13 @@ struct ChatView: View {
 
             transcript
 
+            footer.readableColumn()
+        }
+    }
+
+    /// Everything under the transcript, in the same column as the messages.
+    private var footer: some View {
+        VStack(spacing: 0) {
             // The foot of the conversation, NOT the banner stack at the top.
             // Two reasons. Mike's (2026-09-07): a word like "Checking" is too
             // big a thing to say for what is happening, and the place you are
@@ -530,7 +552,8 @@ struct ChatView: View {
                                     workingLabel: working?.rowId == message.id ? working?.label : nil,
                                     isBeingRead: reader.readingID == message.id,
                                     onReadAloud: { reader.read(id: message.id, text: message.text) },
-                                    onStopReading: { reader.stop() }
+                                    onStopReading: { reader.stop() },
+                                    onPreview: { showingPreview = $0 }
                                 ).id(message.id)
                             }
                         }
@@ -540,6 +563,7 @@ struct ChatView: View {
                         // change at all) insert without it.
                         .animation(MessageRow.arrivalAnimation, value: store.messages.last?.id)
                         .padding()
+                        .readableColumn()
 
                         Color.clear
                             .frame(height: 1)
@@ -600,6 +624,25 @@ struct ChatView: View {
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
                     if h != readableHeight { readableHeight = h }
+                }
+                // Keeps someone at the end there when the keyboard, a rotation
+                // or a window resize changes the room (`BottomPin`). Fires on
+                // every scroll frame, so it writes no `@State`.
+                .onScrollGeometryChange(for: BottomPin.Layout.self) { g in
+                    BottomPin.Layout(
+                        contentHeight: g.contentSize.height, offset: g.contentOffset.y, container: g.containerSize,
+                        topInset: g.contentInsets.top, bottomInset: g.contentInsets.bottom
+                    )
+                } action: { old, new in
+                    guard let last = store.messages.last else { return }
+                    switch bottomPin.changed(from: old, to: new) {
+                    case .none: break
+                    case .glide: withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
+                    case .jump: proxy.scrollTo(last.id, anchor: .bottom)
+                    }
+                }
+                .onScrollPhaseChange { _, phase in
+                    bottomPin.isTouched = phase == .tracking || phase == .interacting
                 }
                 .onPreferenceChange(FollowedRowFramesKey.self) { frames in
                     followStreamingReply(frames: frames, proxy: proxy)
@@ -879,6 +922,33 @@ struct ChatView: View {
         }
     }
 
+    /// The mic is on, or what it heard is being written out.
+    private var isDictating: Bool { dictation.isRecording || dictation.isTranscribing }
+
+    @ViewBuilder private var dictationStatus: some View {
+        if dictation.isRecording {
+            LevelMeterView(levelMeter: dictation.levelMeter)
+                .frame(height: 36)
+                // Air before the stop button so it reads as its own
+                // control, not the meter's last bar.
+                .padding(.trailing, 10)
+                // The + is hidden while recording; keep the bars off
+                // the pill's rounded edge.
+                .padding(.leading, 12)
+        } else if dictation.isTranscribing {
+            // Recognition now runs over the whole recording *after*
+            // Mike stops (DictationController, "record first,
+            // transcribe once"), so there is a real gap here where
+            // nothing has landed yet. Without this the field snaps
+            // back to empty and it reads as the mic having failed.
+            HStack(spacing: 8) {
+                ProgressView()
+                Text("Transcribing…").foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
     private var composer: some View {
         // spacing 0, because each control below carries its own 34x44 tap
         // target — the transparent margin inside those frames *is* the gap
@@ -964,44 +1034,37 @@ struct ChatView: View {
                     ? "Attach an image or a file from the camera, the photo library, the Files app or the clipboard"
                     : "Attach an image or a file from the photo library, the Files app or the clipboard")
             }
-            // Swaps in for the text field while dictating — the Claude
+            // Covers the text field while dictating — the Claude
             // iOS app does the same thing: replace the thing you'd type
             // into with a live "yes, I hear you" indicator, since a tap
             // to start gives no other feedback that the mic caught
             // anything until the transcript lands on send.
-            if dictation.isRecording {
-                LevelMeterView(levelMeter: dictation.levelMeter)
-                    .frame(height: 36)
-                    .padding(.vertical, 4)
-                    // Air before the stop button so it reads as its own
-                    // control, not the meter's last bar.
-                    .padding(.trailing, 10)
-                    // The + is hidden while recording; keep the bars off
-                    // the pill's rounded edge.
-                    .padding(.leading, 12)
-            } else if dictation.isTranscribing {
-                // Recognition now runs over the whole recording *after*
-                // Mike stops (DictationController, "record first,
-                // transcribe once"), so there is a real gap here where
-                // nothing has landed yet. Without this the field snaps
-                // back to empty and it reads as the mic having failed.
-                HStack(spacing: 8) {
-                    ProgressView()
-                    Text("Transcribing…").foregroundStyle(.secondary)
-                }
-                .frame(height: 36, alignment: .leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 4)
-            } else {
+            //
+            // The field is hidden, not removed: removing it dropped its
+            // focus, so the keyboard vanished under someone who had it up
+            // and came back when the words landed (Mike, on iPad,
+            // 2026-12-30). The keyboard now stays as it was found.
+            TextField("Message Marlow", text: $draft, axis: .vertical)
                 // Plain, inside the pill: the pill is the border now.
                 // Vertical padding centres one line against the 44pt
                 // controls and lets further lines grow the pill upward.
-                TextField("Message Marlow", text: $draft, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .lineLimit(1...5)
-                    .focused($draftFocused)
-                    .padding(.vertical, 11)
-            }
+                .textFieldStyle(.plain)
+                .lineLimit(1...5)
+                .focused($draftFocused)
+                .onSubmit { submitDraftFromKeyboard() }
+                .padding(.vertical, 11)
+                .opacity(isDictating ? 0 : 1)
+                .allowsHitTesting(!isDictating)
+                .accessibilityHidden(isDictating)
+                // The hidden field still takes keys. Undo them: text nobody
+                // can see must not go out with the dictation.
+                .onChange(of: isDictating) { _, dictating in
+                    draftBeforeDictation = dictating ? draft : nil
+                }
+                .onChange(of: draft) { _, new in
+                    if let before = draftBeforeDictation, new != before { draft = before }
+                }
+                .overlay { dictationStatus }
             // Push-to-dictate (docs/tasks/voice-mode.md): tap to start,
             // tap again to stop. Which button ends it decides where the
             // transcript goes — stop means "let me look at it," send means
@@ -1040,6 +1103,10 @@ struct ChatView: View {
                     // "finish and send," which is Mike's ask (2026-08-16) and
                     // the reason this button is no longer inert mid-dictation.
                     if dictation.isRecording {
+                        // Tapping send puts the keyboard away here as it does
+                        // for typed text; stopping keeps it, to type more
+                        // (Mike, 2026-12-30, as the Claude app does).
+                        draftFocused = false
                         dictation.stopAndSend()
                     } else {
                         submitDraft()
@@ -1157,28 +1224,44 @@ struct ChatView: View {
     /// (clear again on the next turn) would have silently eaten them.
     private func submitDraft() {
         draftFocused = false
-        DispatchQueue.main.async {
-            let text = draft
-            // Captured and cleared in the same hop as `draft`
-            // (docs/tasks/ios-image-input.md trap #3) — an attached image
-            // must ride the same run-loop hop as the text it was cleared
-            // alongside, or a send could carry one without the other.
-            let attachments = pendingAttachments
-            let todo = pendingTodo
-            draft = ""
-            pendingAttachments = StagedAttachments()
-            pendingTodo = nil
-            if sendStaged(text: text, attachments: attachments, todo: todo) {
-                ChatSoundPlayer.playSent()
-                ChatHaptics.sent()
-                scrollToBottomRequest += 1
-            } else {
-                // `send` refused (nothing sendable once a photo failed to
-                // save). Put what was staged back rather than swallowing it.
-                draft = text
-                pendingAttachments = attachments
-                pendingTodo = todo
-            }
+        DispatchQueue.main.async { sendDraft() }
+    }
+
+    /// Return on a hardware keyboard. iPadOS takes the focus away on submit
+    /// whatever the app does, so it is asked for again at once, and there is
+    /// no hop: either gap loses what is typed straight after Return
+    /// (iPad simulator, 2026-12-30).
+    private func submitDraftFromKeyboard() {
+        draftFocused = true
+        switch KeyboardRules.submit(isRecording: dictation.isRecording, canSend: canSend,
+                                    approvalPending: store.pendingPermission != nil) {
+        case .sendDraft: sendDraft()
+        case .finishDictation: dictation.stopAndSend()
+        case .nothing: break
+        }
+    }
+
+    private func sendDraft() {
+        let text = draft
+        // Captured and cleared together
+        // (docs/tasks/ios-image-input.md trap #3) — an attached image
+        // must ride the same run-loop hop as the text it was cleared
+        // alongside, or a send could carry one without the other.
+        let attachments = pendingAttachments
+        let todo = pendingTodo
+        draft = ""
+        pendingAttachments = StagedAttachments()
+        pendingTodo = nil
+        if sendStaged(text: text, attachments: attachments, todo: todo) {
+            ChatSoundPlayer.playSent()
+            ChatHaptics.sent()
+            scrollToBottomRequest += 1
+        } else {
+            // `send` refused (nothing sendable once a photo failed to
+            // save). Put what was staged back rather than swallowing it.
+            draft = text
+            pendingAttachments = attachments
+            pendingTodo = todo
         }
     }
 
@@ -1347,6 +1430,8 @@ struct ChatView: View {
     }
 
     private func receiveDictation(_ text: String, endpoint: DictationController.Endpoint) {
+        // First, or the words landing would be undone as stray typing.
+        draftBeforeDictation = nil
         switch endpoint {
         case .review:
             appendToDraft(text)
@@ -1534,6 +1619,15 @@ struct ChatView: View {
             case .whatsNew: return "whatsNew"
             }
         }
+    }
+
+    /// A panel's keyboard shortcut. Pressed with another panel open it swaps
+    /// to the new one: `activeSheet` shows only the first flag set.
+    private func openPanel(_ panel: PanelCommand) {
+        showingSettings = panel == .settings
+        showingMarlow = panel == .marlow
+        showingIdeas = panel == .ideas
+        showingTodos = panel == .todos
     }
 
     /// Raises the card if there is news and nothing else is in the way. Never
@@ -2081,6 +2175,8 @@ private struct Banner<Trailing: View>: View {
             if let trailing { trailing }
         }
         .padding(.horizontal, 8)
+        // Inside the colour: the strip is the window's top row when it shows.
+        .clearOfWindowControls()
         .background(color)
     }
 }
@@ -2157,6 +2253,8 @@ private struct MessageRow: View {
     var isBeingRead = false
     var onReadAloud: () -> Void = {}
     var onStopReading: () -> Void = {}
+    /// QuickLook opened over the chat, or closed.
+    let onPreview: (Bool) -> Void
 
     /// Retrying only makes sense for a turn that originated on this device —
     /// `clientMsgId` is how `retry(_:)` finds the original text to resend.
@@ -2429,6 +2527,11 @@ private struct MessageRow: View {
     }
 
     private var bubble: some View {
+        bubbleContent
+            .onChange(of: previewURL != nil || photoPreviewURL != nil) { _, open in onPreview(open) }
+    }
+
+    private var bubbleContent: some View {
         VStack(alignment: .leading, spacing: 8) {
             // Its own presenter, apart from the file chips' one: the tap
             // set photoPreviewURL and nothing showed it (2026-11-15).

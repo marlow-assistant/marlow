@@ -20,7 +20,7 @@ struct VoiceSettingsSection: View {
         } footer: {
             // Apache-2.0 asks for no credit line here; the link is where the
             // model, its makers and its licence are (Mike, 2026-10-21).
-            Text("Marlow uses [Phonon](https://huggingface.co/gradium/phonon-31m-en) for high-quality speech. Voice data never leaves your phone.")
+            Text("Marlow uses [Phonon](https://huggingface.co/gradium/phonon-31m-en) for high-quality speech. Voice data never leaves your device.")
         }
         .onDisappear { preview.release() }
     }

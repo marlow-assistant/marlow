@@ -45,5 +45,6 @@ struct MarlowApp: App {
                     }
                 }
         }
+        .commands { PanelCommands() }
     }
 }

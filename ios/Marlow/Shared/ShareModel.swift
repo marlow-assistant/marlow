@@ -35,7 +35,7 @@ final class ShareModel: ObservableObject {
 
     static let pairFirstMessage = "Open Marlow and pair first"
     static let savedMessage = "Saved \u{2014} it\u{2019}ll send when you open Marlow."
-    static let rePairMessage = "Marlow doesn\u{2019}t recognise this phone. Open Marlow and pair it again."
+    static let rePairMessage = "Marlow doesn\u{2019}t recognise this device. Open Marlow and pair it again."
 
     /// POSTs the body file and answers with the status and body. A closure so
     /// tests have no network; the live one uploads from the file, which keeps a

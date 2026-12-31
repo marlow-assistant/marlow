@@ -41,6 +41,14 @@ targets:
         # settings, only what the Info.plist carries.
         AppIdentifierPrefix: $(AppIdentifierPrefix)
         UILaunchScreen: {}
+        # All four, or a freeform iPad window can shrink the app like a picture
+        # instead of resizing it (docs/tasks/ipad.md). iPad only: phones keep
+        # the system default.
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
         UIBackgroundModes:
           - remote-notification
         NSUserNotificationsUsageDescription: >-
@@ -52,14 +60,14 @@ targets:
         NSLocationWhenInUseUsageDescription: >-
           Marlow attaches your location to messages you send, at the precision you choose in Settings, so it can help with where you are.
         NSSpeechRecognitionUsageDescription: >-
-          Marlow transcribes your dictation on this iPhone before sending it as a message. Your audio never leaves the phone.
+          Marlow transcribes your dictation on this device before sending it as a message. Your audio never leaves it.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.mikemason.Marlow
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_ENTITLEMENTS: Marlow/Marlow.entitlements
         SWIFT_VERSION: "5.0"
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
         MARKETING_VERSION: "0.1"
         CURRENT_PROJECT_VERSION: "1"
         GENERATE_INFOPLIST_FILE: YES
@@ -125,7 +133,7 @@ targets:
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_ENTITLEMENTS: MarlowNotificationService/MarlowNotificationService.entitlements
         SWIFT_VERSION: "5.0"
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
         MARKETING_VERSION: "0.1"
         CURRENT_PROJECT_VERSION: "1"
         GENERATE_INFOPLIST_FILE: YES
@@ -177,7 +185,7 @@ targets:
         # load-bearing (read the comment there).
         CODE_SIGN_ENTITLEMENTS: MarlowShare/MarlowShare.entitlements
         SWIFT_VERSION: "5.0"
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
         MARKETING_VERSION: "0.1"
         CURRENT_PROJECT_VERSION: "1"
         GENERATE_INFOPLIST_FILE: YES

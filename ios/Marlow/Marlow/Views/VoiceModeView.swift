@@ -87,6 +87,7 @@ private struct VoiceDownloadScreen: View {
             }
             .accessibilityLabel("Leave voice mode")
             .padding(.horizontal, 12)
+            .clearOfWindowControls()
         }
         .background(Color(.systemBackground).ignoresSafeArea())
     }
@@ -167,6 +168,7 @@ private struct VoiceModeScreen: View {
                 }
                 .accessibilityLabel("Leave voice mode")
                 .padding(.horizontal, 12)
+                .clearOfWindowControls()
             }
             .background(Color(.systemBackground).ignoresSafeArea())
         .onAppear(perform: enter)

@@ -52,6 +52,7 @@
 		46749ACAFE843D59392EFE3C /* VoiceEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC5A388E3475DA278AF273B4 /* VoiceEngineTests.swift */; };
 		4780629DF0DA70BD646A5BE6 /* ImageDownscaler.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9A17CE42DD85E49952EDCC0 /* ImageDownscaler.swift */; };
 		47EA50FC58E354CA490E12E6 /* MessageBody.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAD2BAA79235B35E8587BF5C /* MessageBody.swift */; };
+		47EBC97662544337D7C2A6FE /* WindowControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35E55FE482E182C5940BED1B /* WindowControls.swift */; };
 		4C7D6BD28B7AB335F2DABFBB /* MarlowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70D4AE396D2FB42F77DDAE32 /* MarlowView.swift */; };
 		4D4A50C0D02B8EBFA37AAFCF /* FacePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E2DF0FEEBF6B690DB659DB0 /* FacePicker.swift */; };
 		4D6AD3F15A9E682BCD8C1FB5 /* ShareActivation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21209F36736835CC12C97E9B /* ShareActivation.swift */; };
@@ -288,6 +289,7 @@
 		346D5CBC28825A9F77C420D1 /* TodosStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodosStore.swift; sourceTree = "<group>"; };
 		35266003346AD3C92DF10595 /* NotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
 		35C80FD5B8DE0E26332B3A6F /* DictationTranscriptionPipelineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationTranscriptionPipelineTests.swift; sourceTree = "<group>"; };
+		35E55FE482E182C5940BED1B /* WindowControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowControls.swift; sourceTree = "<group>"; };
 		372511B23B71607E9ABB2FC0 /* LocationSharing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationSharing.swift; sourceTree = "<group>"; };
 		3824C09828F84F1E47323EC8 /* VoiceSettingsSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceSettingsSection.swift; sourceTree = "<group>"; };
 		39743AC9C296529AA2BBB645 /* NotificationShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationShared.swift; sourceTree = "<group>"; };
@@ -638,6 +640,7 @@
 				E2810A1EC297144C020C3EBD /* VoiceModeView.swift */,
 				3824C09828F84F1E47323EC8 /* VoiceSettingsSection.swift */,
 				D42146C2836FFE18A8BFC8D9 /* WhatsNewSheet.swift */,
+				35E55FE482E182C5940BED1B /* WindowControls.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -999,6 +1002,7 @@
 				E9320B1669D565C0D5B6C709 /* WhatsNew.swift in Sources */,
 				E2B7EFA9FA3555E98E5E786A /* WhatsNewSheet.swift in Sources */,
 				A970CE53FED3A2F8F7589D41 /* WhatsNewStore.swift in Sources */,
+				47EBC97662544337D7C2A6FE /* WindowControls.swift in Sources */,
 				89490AE9AF6EC4115F6F8602 /* YourDay.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

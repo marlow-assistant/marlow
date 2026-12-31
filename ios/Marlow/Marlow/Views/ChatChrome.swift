@@ -34,6 +34,20 @@ struct PresenceHeader: View {
     let onTodos: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Where the left-hand buttons end, and the header's width, for `avatarShift`.
+    @State private var buttonsEnd: CGFloat = 0
+    @State private var width: CGFloat = 0
+
+    private static let avatarSize: CGFloat = 52
+
+    /// How far right of centre the avatar sits: 0 unless the left-hand buttons
+    /// would run under it, as they do in the narrowest iPad window once they
+    /// have moved clear of its controls (`clearOfWindowControls`).
+    static func avatarShift(buttonsEnd: CGFloat, width: CGFloat) -> CGFloat {
+        guard width > 0 else { return 0 }
+        let gap: CGFloat = 10  // clears the pulsing ring
+        return max(0, buttonsEnd + gap - (width - avatarSize) / 2)
+    }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -45,18 +59,25 @@ struct PresenceHeader: View {
                     .accessibilityLabel("Recent activity")
                 pill
             }
+            .offset(x: Self.avatarShift(buttonsEnd: buttonsEnd, width: width))
             .frame(maxWidth: .infinity)
 
             HStack(spacing: 0) {
-                ideasButton
-                todosButton
+                HStack(spacing: 0) {
+                    ideasButton
+                    todosButton
+                }
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("presenceHeader")).maxX } action: { buttonsEnd = $0 }
                 Spacer()
                 FloatingIconButton(systemName: "gearshape", action: onSettings)
                     .accessibilityLabel("Settings")
             }
             .padding(.horizontal, 16)
             .padding(.top, 6)
+            .clearOfWindowControls()
         }
+        .coordinateSpace(.named("presenceHeader"))
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .padding(.top, 4)
         .padding(.bottom, 10)
         // Fades the transcript out as it passes underneath, rather than
@@ -77,7 +98,7 @@ struct PresenceHeader: View {
     }
 
     private var avatar: some View {
-        MarlowAvatar(size: 52)
+        MarlowAvatar(size: Self.avatarSize)
             .overlay {
                 // A slow breath on the ring rather than a spinner: the
                 // status at the foot of the chat says what is happening,

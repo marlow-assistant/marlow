@@ -41,6 +41,14 @@ targets:
         # settings, only what the Info.plist carries.
         AppIdentifierPrefix: $(AppIdentifierPrefix)
         UILaunchScreen: {}
+        # All four, or a freeform iPad window can shrink the app like a picture
+        # instead of resizing it (docs/tasks/ipad.md). iPad only: phones keep
+        # the system default.
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
         UIBackgroundModes:
           - remote-notification
         NSUserNotificationsUsageDescription: >-

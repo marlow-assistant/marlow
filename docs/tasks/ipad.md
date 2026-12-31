@@ -32,6 +32,11 @@ screen and Return on a keyboard didn't send.
   type more; tapping send puts it away, as for typed text. Both came from
   Mike's first try (2026-12-30), apply to the phone too, and are decided in
   `KeyboardRules.swift`.
+- **The header keeps clear of the window controls** (`WindowControls.swift`):
+  side by side with another app, the red/yellow/green dots sat on the lightbulb
+  (Mike, 2026-12-30). In the narrowest window the avatar moves right to make
+  room for the buttons. The app also declares all four iPad orientations, or a
+  freeform window can shrink it like a picture.
 - **Panel shortcuts** (`PanelCommands.swift`): ⌘1 Ideas, ⌘2 To-dos, ⌘3 Marlow,
   ⌘, Settings, and Escape closes a panel. They are menu commands, so iPadOS
   lists them in the menu bar and when ⌘ is held. Off while an approval, voice

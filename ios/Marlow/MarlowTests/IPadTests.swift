@@ -50,6 +50,33 @@ struct IPadTests {
         return try #require(measured)
     }
 
+    // MARK: - Windows
+
+    /// Without all four declared, a freeform window on the simulator shrank
+    /// the app like a picture instead of resizing it (2026-12-30). Side by side
+    /// on Mike's iPad it resized properly even so.
+    @Test func declaresEveryOrientationSoWindowsResize() throws {
+        // The file itself: on a phone, `Bundle` hides the ~ipad key.
+        let plist = try #require(NSDictionary(contentsOf: Bundle.main.bundleURL.appending(path: "Info.plist")))
+        let declared = plist["UISupportedInterfaceOrientations~ipad"] as? [String]
+        #expect(Set(declared ?? []) == [
+            "UIInterfaceOrientationPortrait", "UIInterfaceOrientationPortraitUpsideDown",
+            "UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight",
+        ])
+    }
+
+    /// The narrowest window: the buttons, moved clear of the window controls,
+    /// reach past where a centred avatar starts.
+    @Test func theAvatarMakesRoomForTheButtonsInANarrowWindow() {
+        #expect(PresenceHeader.avatarShift(buttonsEnd: 172, width: 374) == 21)
+    }
+
+    @Test func theAvatarStaysCentredWhereItFits() {
+        #expect(PresenceHeader.avatarShift(buttonsEnd: 104, width: 393) == 0)
+        #expect(PresenceHeader.avatarShift(buttonsEnd: 172, width: 590) == 0)
+        #expect(PresenceHeader.avatarShift(buttonsEnd: 0, width: 0) == 0)
+    }
+
     // MARK: - The on-screen keyboard
 
     @Test func theKeyboardPushesTheLastMessageUp() {

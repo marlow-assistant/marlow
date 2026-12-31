@@ -2166,7 +2166,9 @@ private struct Banner<Trailing: View>: View {
             if let trailing { trailing }
         }
         .padding(.horizontal, 8)
-        .background(color)
+        // One row under the toolbar. A colour fills the safe area by default,
+        // which here is the whole toolbar and the clock.
+        .background(color, ignoresSafeAreaEdges: .horizontal)
     }
 }
 

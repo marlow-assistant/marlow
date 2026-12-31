@@ -350,6 +350,13 @@
       "part": "app",
       "category": "feature",
       "text": "Marlow now has a proper iPad app, with the conversation in a column that's comfortable to read. With a keyboard attached to an iPad or iPhone, Return sends your message, and Command with 1, 2, 3 or a comma opens Ideas, To-dos, Marlow or Settings."
+    },
+    {
+      "id": 52,
+      "date": "2026-12-30",
+      "part": "app",
+      "category": "feature",
+      "text": "On iPhone and iPad, the top of the chat has a new look. Messages now scroll all the way up behind the buttons, and Marlow's name and face glow while it's working. Tap them to see what Marlow has been doing, as before."
     }
   ]
 }

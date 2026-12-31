@@ -2,7 +2,7 @@
 
 **Status:** in progress (2026-12-30). Part 1, the basics, shipped on iOS and
 runs on Mike's iPad; the web client already had its equivalents. The standard
-toolbar is next, not started. Part 2 is direction only.
+toolbar is built on a branch and running on Mike's devices. Part 2 is direction only.
 
 Mike bought an 11-inch iPad Air (2026-12-30). The app was iPhone-only, so an
 iPad ran it as a scaled-up phone. With only the device family changed it
@@ -40,8 +40,8 @@ screen and Return on a keyboard didn't send.
   window, which rested past the end.
 - **The header keeps clear of the window controls** (`WindowControls.swift`):
   side by side with another app, the red/yellow/green dots sat on the lightbulb
-  (Mike, 2026-12-30). In the narrowest window the avatar moves right to make
-  room for the buttons. The app also declares all four iPad orientations, or a
+  (Mike, 2026-12-30). The toolbar does this by
+  itself now; voice mode's X still needs it. The app also declares all four iPad orientations, or a
   freeform window can shrink it like a picture.
 - **Panel shortcuts** (`PanelCommands.swift`): ⌘1 Ideas, ⌘2 To-dos, ⌘3 Marlow,
   ⌘, Settings, and Escape closes a panel. They are menu commands, so iPadOS
@@ -67,16 +67,27 @@ Marlow. Also Return on a hardware keyboard while *Apple's* dictation is still
 listening: `submitDraft`'s focus drop and hop exist because that text lands
 late, and Return skips both, so the last words might be lost or reappear.
 
-## Next: Apple's standard toolbar
+## Apple's standard toolbar
 
-Its own PR (Mike, 2026-12-30), on iPad and iPhone. `PresenceHeader` is drawn
-by hand, so it also has to dodge the window controls by hand. A standard
-toolbar does that itself and gives glass buttons, with the messages running
-full height behind it under a soft edge instead of fading out at the name.
-The avatar gets smaller with "Marlow" beside it, or goes.
+On iPad and iPhone (`ChatToolbar.swift`, 2026-12-30). It replaced a header
+drawn by hand, which had to dodge the window controls itself and faded the
+messages out at the name. From Mike trying it on both devices:
 
-Start with a quick version for Mike to look at on both devices. The careful
-part comes after: `BottomPin` and the scrolling count the header's height.
+- **Messages run clear to the top**, with only the buttons over them. The
+  system's own edge effect draws a dimmed band with a visible lower edge, so it
+  is off. A short fade stays behind the clock, where text ran through it.
+- **The face is as tall as the glass buttons**, sharing a capsule with the name.
+  The whole capsule glows while Marlow is working.
+- **The to-do count is blue**, drawn by us: the system's badge is always red,
+  and this is rarely urgent.
+
+A toolbar is drawn above everything inside its `NavigationStack`, so its
+buttons stayed lit and tappable over the approval card. The stack is therefore
+inside `ChatView`, with the card and voice mode outside it. Part 2 must keep
+that order.
+
+iOS only: the web client has its own header, which a browser window doesn't
+crowd.
 
 ## Part 2: panels beside the chat
 

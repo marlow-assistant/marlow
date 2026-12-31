@@ -1107,7 +1107,7 @@ forget, and push is how Marlow reaches you at all.
   the draft** (CMP-8).
 - **The notification service extension, `TurnInbox` prefetch, `PermissionCategory`, the
   app-icon badge.** Push is step 4 of the web plan.
-- **`PresenceHeader`'s gradient fade and floating layout.** What matters is that the
+- **The iOS toolbar's glass and the fade behind the clock.** What matters is that the
   header does not scroll and the visible region starts under it.
 - **The window itself** (WIN-2).
 

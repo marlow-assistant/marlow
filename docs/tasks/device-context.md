@@ -1,7 +1,7 @@
 # Which device a message came from
 
-**Status:** built on the server, iOS and web (2026-12-31), waiting for Mike to try
-it on his box.
+**Status:** shipped on the server, iOS and web (2026-12-31). Mike tried it from his
+iPad against his box. Not seen: the web app, or an Android tablet.
 
 Marlow got a guide to its own app (`identity/APP.md`) but wasn't told whether it was
 talking to an iPhone, an iPad or a browser, so it had to give every version of the

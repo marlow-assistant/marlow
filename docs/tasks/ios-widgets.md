@@ -1,6 +1,6 @@
 # The Today widget
 
-**Status:** built on iOS (2026-12-31), waiting for Mike to try it. iPhone and
+**Status:** shipped on iOS (2026-12-31); Mike has it on his iPad. iPhone and
 iPad only: a web app can't put a widget on the Home Screen, so the web client
 has no equivalent (Mike, 2026-12-31).
 
@@ -45,7 +45,7 @@ Seen on the iPad simulator against the dev server (2026-12-31): fetching, both t
 a cold launch from a tap, a tick showing after leaving a full-screen Marlow, the kept
 list with the server off, a to-do turning overdue, medium and large at two text
 sizes and in dark mode.
-Not seen: a real device, the small one with real data, the Lock Screen one, StandBy.
+Not seen: the small one with real data, the Lock Screen one, StandBy.
 
 StandBy, on a charging iPhone, can show the small one with its titles while locked,
 if someone adds it there. iOS hides the titles when widgets are turned off for a

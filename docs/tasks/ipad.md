@@ -4,7 +4,8 @@
 runs on Mike's iPad; the web client already had its equivalents. The standard
 toolbar shipped on iOS the same day. Part 2, panels beside the chat, shipped on
 iOS and the web client (2026-12-31). Part 3, dragging things into
-the chat, and part 4, reading beside the chat, are built on both.
+the chat, and part 4, reading beside the chat, shipped on both the same day; Mike
+hasn't said how either feels in use.
 
 Mike bought an 11-inch iPad Air (2026-12-30). The app was iPhone-only, so an
 iPad ran it as a scaled-up phone. With only the device family changed it

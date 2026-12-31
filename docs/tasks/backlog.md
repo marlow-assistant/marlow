@@ -33,12 +33,10 @@ Tags: *not started*, *specced* (ready for an implementor), *in progress*,
   chats and calendar tools are on main; go-live runbook in
   `marlow-for-l-golive.md`. *in progress*
 - **iPad** (`ipad.md`): the basics, Apple's standard toolbar and panels beside the
-  chat are done. Dragging things into the chat and reading beside it are built on
-  iOS and web, waiting for Mike to try them. *in progress*
-- **Today widget** (`ios-widgets.md`): built for iPhone and iPad, waiting for Mike
-  to try it. Ticking a to-do off from the widget is a possible next step. *in progress*
-- **Device context** (`device-context.md`): which device a message came from, told to
-  Marlow. Built on the server and both clients, waiting for Mike to try it. *in progress*
+  chat are done. Dragging things into the chat and reading beside it shipped on
+  iOS and web; waiting to hear how they feel in use. *watching*
+- **Today widget** (`ios-widgets.md`): shipped for iPhone and iPad. Ticking a to-do
+  off from the widget is a possible next step. *not started*
 - **Native iOS for L, then TestFlight** (`ios-testflight.md`): a cable
   build now with the web app as a fallback; TestFlight with Taylor first,
   then L. *not started*

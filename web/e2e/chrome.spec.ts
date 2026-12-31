@@ -1,6 +1,6 @@
 // The chat's chrome matches the iOS app (PresenceHeader, Settings, the Marlow
 // sheet). Geometry, not screenshots; runs on desktop and Pixel 7.
-import { closeOf, panelOf, composerInput, expect, frames, pairingInvite, rectOf, send, test, waitDone, replyOf, uniq } from "./fixtures";
+import { closeOf, ensureOverflow, panelOf, setScrollTop, composerInput, expect, frames, pairingInvite, rectOf, send, test, waitDone, replyOf, uniq } from "./fixtures";
 
 test("the header: avatar centred, lightbulb left, gear right on one row, both 44x44", async ({ page }) => {
   const header = page.locator("header.presence");
@@ -134,16 +134,34 @@ test("a panel opens beside the chat in a wide window, and the approval card cove
   expect(settings.right).toBe(page.viewportSize()!.width);
   expect(settings.left).toBeGreaterThanOrEqual(c.right);
 
+  // A question Settings has already put up must not cover the card either.
+  await panelOf(page, "Settings").getByRole("button", { name: "Server connection" }).click();
   const token = uniq("approve");
   await send(page, `#approve ${token}`, token);
   const card = page.getByTestId("permission");
   await expect(card).toBeVisible({ timeout: 40_000 });
+  // Dispatched, since the card's backdrop takes real clicks by now.
+  await panelOf(page, "Settings").getByRole("button", { name: "Unpair" }).dispatchEvent("click");
   const onTop = await page.evaluate(
-    ([x, y]) => !!document.elementFromPoint(x, y)?.closest(".modal-backdrop"),
+    ([x, y]) => !!document.elementFromPoint(x, y)?.closest(".modal-backdrop")?.querySelector("[data-testid=permission]"),
     [settings.left + 40, settings.top + 120],
   );
   expect(onTop, "the card's backdrop is over the panel").toBe(true);
   await card.getByRole("button", { name: "Deny" }).click();
   await expect(card).toHaveCount(0);
   await expect(panelOf(page, "Settings")).toBeVisible();
+});
+
+test("a docked panel stays docked when a keyboard shortens the window, and the end of the chat stays in view", async ({ page }) => {
+  test.skip(page.viewportSize()!.width < 900, "a phone gets a sheet");
+  await page.setViewportSize({ width: 940, height: 720 });
+  await ensureOverflow(page);
+  await setScrollTop(page, "bottom");
+  await page.getByRole("button", { name: /^To-dos/ }).click();
+  await expect(panelOf(page, "To-dos")).toHaveAttribute("data-dock", "left");
+  const fromEnd = () => page.getByTestId("transcript").evaluate((s) => s.scrollHeight - s.scrollTop - s.clientHeight);
+  await expect.poll(fromEnd).toBeLessThanOrEqual(1);
+  await page.setViewportSize({ width: 940, height: 400 });
+  await frames(page);
+  await expect(panelOf(page, "To-dos")).toHaveAttribute("data-dock", "left");
 });

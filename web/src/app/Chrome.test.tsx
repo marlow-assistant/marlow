@@ -207,6 +207,20 @@ describe("panels in a wide window", () => {
     expect(screen.getByRole("complementary", { name: "To-dos" })).toBeTruthy();
   });
 
+  it("fetches the open list again when a reply ends, in an error too", async () => {
+    const at = (status: ChatMessage["status"]) => [{ id: "a1", role: "assistant", status, text: "x", createdAt: 1 } as unknown as ChatMessage];
+    const todos = wideApi.todos as ReturnType<typeof vi.fn>;
+    const location = new LocationWatcher({ sharing: "off", geolocation: undefined, isVisible: () => true });
+    const el = (status: ChatMessage["status"]) => (
+      <Chat store={stubStore({ messages: at(status) })} location={location} api={wideApi} token="abcdef123456" face={DEFAULT_FACE} onFace={() => {}} onEffort={() => {}} onUnpair={() => {}} bundledChanges={NO_CHANGES} />
+    );
+    const { rerender } = render(el("running"));
+    fireEvent.click(button("To-dos"));
+    const before = todos.mock.calls.length;
+    rerender(el("error"));
+    expect(todos.mock.calls.length).toBe(before + 1);
+  });
+
   it("becomes a sheet when the window narrows, still open, and docks again when it widens", () => {
     chat();
     fireEvent.click(button("To-dos"));

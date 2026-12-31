@@ -5,8 +5,10 @@ import { createContext, useContext, useSyncExternalStore, type ReactNode } from 
 export type PanelName = "ideas" | "todos" | "marlow" | "settings";
 
 /** iOS's widths: 520 of chat beside a 380 panel. The height keeps a phone on
- * its side out: wide enough, but too short for a list. */
-export const DOCK_QUERY = "(min-width: 900px) and (min-height: 500px)";
+ * its side out: wide enough, but too short for a list. It is the screen's, not
+ * the window's, which an Android tablet's keyboard shrinks: the panel would
+ * become a sheet over the field being typed in. */
+export const DOCK_QUERY = "(min-width: 900px) and (min-device-height: 500px)";
 
 /** Each on its own button's side; Marlow's is in the middle, and opens on the
  * right (Mike, 2026-12-30). */

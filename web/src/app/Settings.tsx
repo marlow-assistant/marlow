@@ -97,6 +97,10 @@ export interface SettingsProps {
   /** Chat's, so the switch here and the card it raises agree. Optional so a
    * test that isn't about updates needn't build one. */
   whatsNew?: Pick<WhatsNewModel, "entries" | "muted" | "setMuted" | "acknowledge">;
+  /** What the chat beside it is doing with sound: a voice sample stops for
+   * either, and none plays into the mic. */
+  chatAudio?: "mic" | "reading" | null;
+  onVoiceSample?: () => void;
   /** Injected for tests. */
   host?: string;
   webBuild?: string;
@@ -137,7 +141,7 @@ export function Settings(p: SettingsProps) {
     () => (p.voiceEngine === undefined ? browserVoiceEngine() : p.voiceEngine),
     [p.voiceEngine],
   );
-  const voice = useVoiceChoice(voiceEngine);
+  const voice = useVoiceChoice(voiceEngine, p.chatAudio ?? null, p.onVoiceSample);
   const currentModel = modelChoice(p.serverModel);
   const [modelError, setModelError] = useState(false);
   // Server state, not a device copy like effort: the box reads it for every
@@ -771,7 +775,11 @@ const NO_BROWSER_VOICE: SpeechFallback = {
  * after load; where Phonon can run, its voices keep the row up. A hook because
  * the main pane's row names the choice and the pane below it lists them; null
  * where there is nothing to choose. */
-function useVoiceChoice(engine: VoiceEngine | null): { summary: string; picker: ReactNode } | null {
+function useVoiceChoice(
+  engine: VoiceEngine | null,
+  chatAudio: "mic" | "reading" | null,
+  onSample: (() => void) | undefined,
+): { summary: string; picker: ReactNode } | null {
   const [voices, setVoices] = useState(() => (engine ? choosableVoices(engine.synth.getVoices()) : []));
   const [chosen, setChosen] = useState<string | null>(null);
   // A tap before the stored choice has loaded wins over it.
@@ -822,6 +830,17 @@ function useVoiceChoice(engine: VoiceEngine | null): { summary: string; picker: 
     },
     [],
   );
+
+  // The session goes too: held for playback, it would keep the mic from
+  // recording. The browser's own voice is left alone: cancelling it here would
+  // cut off the reply that has just started in the same voice.
+  useEffect(() => {
+    if (!chatAudio) return;
+    waiting.current = false;
+    speech.current?.stopSpeaking();
+    releaseSession.current?.();
+    releaseSession.current = null;
+  }, [chatAudio]);
 
   if (voices.length === 0 && !phonon) return null;
 
@@ -876,13 +895,17 @@ function useVoiceChoice(engine: VoiceEngine | null): { summary: string; picker: 
       setChosen(null);
       void kvDelete(KV_VOICE).catch(() => {});
     } else if ("accent" in voice) {
-      holdSession();
       setChosen(phononVoiceKey(voice.name));
       void kvSet(KV_VOICE, phononVoiceKey(voice.name)).catch(() => {});
+      if (chatAudio === "mic") return;
+      onSample?.();
+      holdSession();
       previewPhonon(voice);
     } else {
       setChosen(voiceKey(voice));
       void kvSet(KV_VOICE, voiceKey(voice)).catch(() => {});
+      if (chatAudio === "mic") return;
+      onSample?.();
       speech.current?.stopSpeaking();
       waiting.current = false;
       holdSession();

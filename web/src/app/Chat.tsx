@@ -190,15 +190,25 @@ export function Chat({
   };
 
   // A sheet is fetched on opening and soon closed. Beside the chat it stays
-  // while Marlow changes what it lists, so each finished reply fetches again.
-  const finished = messages.filter((m) => m.role === "assistant" && m.status === "done").length;
+  // while Marlow changes what it lists, so each reply that ends fetches again, a
+  // failed one too: it may have changed something first.
+  const ended = messages.filter((m) => m.role === "assistant" && (m.status === "done" || m.status === "error")).length;
+  // Coming back to the page as well; `useIdeas` and `useTodos` do their own.
+  const [returns, setReturns] = useState(0);
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") setReturns((n) => n + 1);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
   useEffect(() => {
     if (!docks) return;
     if (sheet === "ideas") ideas.refresh();
     if (sheet === "todos") todos.refresh();
-    // Only a finished reply: opening fetches for itself.
+    // Only a reply ending: opening fetches for itself.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [finished]);
+  }, [ended]);
 
   // --- geometry helpers ------------------------------------------------------
 
@@ -393,9 +403,12 @@ export function Chat({
     const s = scrollerRef.current;
     if (!s || typeof ResizeObserver === "undefined") return;
     let lastHeight = s.clientHeight;
+    // The width too: a panel opening beside the chat re-wraps every row.
+    let lastWidth = s.clientWidth;
     const ro = new ResizeObserver(() => {
-      if (s.clientHeight !== lastHeight) {
+      if (s.clientHeight !== lastHeight || s.clientWidth !== lastWidth) {
         lastHeight = s.clientHeight;
+        lastWidth = s.clientWidth;
         if (!farRef.current && !following.current) scrollToBottom();
         measureFar();
       }
@@ -589,7 +602,7 @@ export function Chat({
           onClose={() => setSheet(null)}
         />
       )}
-      {sheet === "marlow" && <MarlowSheet api={api} face={face} onFace={onFace} refresh={docks ? finished : 0} onClose={() => setSheet(null)} />}
+      {sheet === "marlow" && <MarlowSheet api={api} face={face} onFace={onFace} refresh={docks ? ended + returns : 0} onClose={() => setSheet(null)} />}
       {sheet === "settings" && (
         <Settings
           api={api}
@@ -609,6 +622,8 @@ export function Chat({
           onUnpair={onUnpair}
           onClose={() => setSheet(null)}
           whatsNew={whatsNew}
+          chatAudio={voiceOpen || dictating ? "mic" : reading !== null ? "reading" : null}
+          onVoiceSample={() => reader?.stop()}
         />
       )}
       {/* "Marlow was updated" (docs/tasks/whats-new.md). Not urgent, so it

@@ -25,7 +25,7 @@ final class ActivityStore: ObservableObject {
 
     private let api: ActivityAPI
     private let deviceToken: String
-    private var nextBefore: Double?
+    private(set) var nextBefore: Double?
 
     init(api: ActivityAPI = APIClient(), deviceToken: String) {
         self.api = api
@@ -64,21 +64,36 @@ final class ActivityStore: ObservableObject {
     }
 
     func refresh() async {
-        await load(before: nil, replacing: true)
+        await load(before: nil, .replace)
+    }
+
+    /// Refreshes a list that stays on screen: older pages someone has loaded
+    /// and may be reading stay, unless the newest page doesn't reach them and
+    /// would leave a gap.
+    func update() async {
+        await load(before: nil, .update)
     }
 
     func loadMore() async {
         guard hasMore, let nextBefore else { return }
-        await load(before: nextBefore, replacing: false)
+        await load(before: nextBefore, .append)
     }
 
-    private func load(before: Double?, replacing: Bool) async {
+    private enum Merge { case replace, append, update }
+
+    private func load(before: Double?, _ merge: Merge) async {
         guard !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
         do {
             let page = try await api.activity(limit: Self.pageSize, before: before, deviceToken: deviceToken)
-            if replacing {
+            let pageIds = Set(page.entries.map(\.turnId))
+            if merge == .update, entries.contains(where: { pageIds.contains($0.turnId) }) {
+                entries = page.entries + entries.filter { !pageIds.contains($0.turnId) }
+                errorMessage = nil
+                return
+            }
+            if merge != .append {
                 entries = page.entries
             } else {
                 // De-duplicated by id anyway: the cursor is exact, but a row

@@ -127,9 +127,11 @@ const phononCanRun = () => {
 };
 const settle = () => act(() => new Promise<void>((r) => setTimeout(r, 0)));
 
-function open(engine: VoiceEngine | null = { synth: synth as unknown as VoiceEngine["synth"], makeUtterance: (t) => new FakeUtterance(t) as unknown as SpeechSynthesisUtterance }) {
+function open(engine: VoiceEngine | null = { synth: synth as unknown as VoiceEngine["synth"], makeUtterance: (t) => new FakeUtterance(t) as unknown as SpeechSynthesisUtterance }, chatAudio: "mic" | "reading" | null = null, onVoiceSample = () => {}) {
   return render(
     <Settings
+      chatAudio={chatAudio}
+      onVoiceSample={onVoiceSample}
       api={{} as Api}
       token="tok-abcdef"
       reauthNeeded={false}
@@ -160,6 +162,27 @@ const group = () => {
   return screen.getByRole("radiogroup", { name: "Voice" });
 };
 const voiceRow = () => screen.getByRole("button", { name: /^Voice/ });
+
+describe("Settings › Voice beside the chat", () => {
+  const engine = () => ({ synth: synth as unknown as VoiceEngine["synth"], makeUtterance: (t: string) => new FakeUtterance(t) as unknown as SpeechSynthesisUtterance });
+
+  it("a pick while the mic is on is kept but not spoken into it", () => {
+    synth.voices = [voice("Daniel", "en-GB")];
+    open(engine(), "mic");
+    fireEvent.click(within(group()).getByRole("radio", { name: /Daniel/ }));
+    expect(within(group()).getByRole("radio", { name: /Daniel/ }).getAttribute("aria-checked")).toBe("true");
+    expect(synth.spoken).toHaveLength(0);
+  });
+
+  it("a sample stops the reply being read aloud", () => {
+    synth.voices = [voice("Daniel", "en-GB")];
+    const onVoiceSample = vi.fn();
+    open(engine(), "reading", onVoiceSample);
+    fireEvent.click(within(group()).getByRole("radio", { name: /Daniel/ }));
+    expect(onVoiceSample).toHaveBeenCalledTimes(1);
+    expect(synth.spoken).toHaveLength(1);
+  });
+});
 
 describe("Settings › Voice", () => {
   it("lists the English voices, not the novelty ones, under Automatic", () => {

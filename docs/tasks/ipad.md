@@ -2,7 +2,8 @@
 
 **Status:** in progress (2026-12-30). Part 1, the basics, shipped on iOS and
 runs on Mike's iPad; the web client already had its equivalents. The standard
-toolbar shipped on iOS the same day. Part 2 is direction only.
+toolbar shipped on iOS the same day. Part 2, panels beside the chat, is built on
+iOS and the web client. Dragging a file into the chat is not started.
 
 Mike bought an 11-inch iPad Air (2026-12-30). The app was iPhone-only, so an
 iPad ran it as a scaled-up phone. With only the device family changed it
@@ -91,13 +92,32 @@ crowd.
 
 ## Part 2: panels beside the chat
 
-After Mike has used part 1 for a few days. To-dos, Ideas or Activity docked
-beside the conversation when the window is wide, so Talk about it can put a
-to-do in the composer with the list still showing; today's sheets when it is
-narrow. Drag a file or photo into the chat.
+In a window at least 900pt wide, Ideas, To-dos, the Marlow panel and Settings
+open beside the chat in a 380pt column, and you can keep typing. Narrower, they
+are the sheets they were. The same on both clients (`PanelPlacement.swift`,
+`web/src/app/Dock.tsx`). A phone on its side is wide enough but too short for a
+list, so it keeps the sheets.
 
-- **An approval must still cover everything**, a docked panel included. Today
-  that holds because `activeSheet` is nil while a request is pending
-  (`ChatView`), which a docked panel wouldn't go through.
-- Both clients: a desktop browser has the same empty width.
-- Not planned: several windows (there is one conversation) and Pencil.
+- **Each opens on its button's side** (Mike, 2026-12-30): Ideas and To-dos on
+  the left, Settings on the right. Marlow's button is in the middle, and he chose
+  the right. SwiftUI's `inspector` only goes on the right, so the column is ours.
+- **One at a time.** Its own button closes it, as does its X.
+- **Talk about it and Do it leave the list open.**
+- **An approval covers everything**, the panel included, and so does voice mode:
+  both are applied outside the chat and the panel. A sheet used to be dismissed
+  by a request, taking its dialogs along; a docked panel isn't, so each dialog a
+  panel puts up must close when `PanelDock.isCovered` goes true (Unpair, Turn off
+  Garmin, the snooze picker). **A new one in any panel needs the same.**
+- **A docked panel stays open while things change**, which a sheet never did. It
+  fetches again when a reply ends, in an error too, and when the app comes back.
+  Activity keeps the older pages already loaded.
+- **Voice samples in Settings** and the chat's own sound stop each other, and no
+  sample plays while the mic is on.
+- **Rotating** swaps the panel for its sheet and back. On iOS those are separate
+  view trees: the Marlow panel keeps its tab, but a pane opened inside Settings, a
+  file opened in Memory, and a half-typed reason in Ideas are lost. The web
+  client keeps them.
+
+Still to do: drag a file or photo into the chat, on both clients.
+
+Not planned: several windows (there is one conversation) and Pencil.

@@ -31,13 +31,18 @@ enum PanelPlacement {
 /// What a panel needs to know when it is beside the chat rather than a sheet.
 struct PanelDock {
     var close: () -> Void
-    /// Goes up when Marlow finishes a reply. A sheet is fetched on opening and
+    /// Goes up when a reply ends and when the app comes back. A sheet is fetched on opening and
     /// soon closed; a docked panel stays while Marlow changes what it lists.
     var refresh: Int
     /// By the approval card or voice mode. Anything the panel has presented
     /// must get out of the card's way: dismissing `ChatView`'s own sheet used
     /// to take it along.
     var isCovered: Bool
+    /// Dictation or voice mode: no voice sample may play into it.
+    var micInUse: Bool
+    /// A reply being read aloud. It and a voice sample stop each other.
+    var isReading: Bool
+    var stopReading: () -> Void
 }
 
 extension EnvironmentValues {

@@ -145,7 +145,7 @@ export function MarlowSheet({ api, face, onFace, onClose, refresh = 0, timeZone,
         </div>
       )}
       <div className="sheet-body">
-        {openFile && <FileView api={api} target={openFile} zone={zone} />}
+        {openFile && <FileView api={api} refresh={refresh} target={openFile} zone={zone} />}
         {choosingFace && (
           <div className="sheet-faces">
             <FaceGrid face={face} onFace={onFace} scrollToCurrent />
@@ -177,14 +177,14 @@ export function MarlowSheet({ api, face, onFace, onClose, refresh = 0, timeZone,
           {visited.has("you") && (
             <div hidden={selected !== "you"}>
               <IdentityGate identity={identity}>
-                {(index) => <KindPanel api={api} files={index.files} kind="user" emptyText="USER.md isn't there yet." zone={zone} onOpen={setOpenFile} />}
+                {(index) => <KindPanel api={api} refresh={refresh} files={index.files} kind="user" emptyText="USER.md isn't there yet." zone={zone} onOpen={setOpenFile} />}
               </IdentityGate>
             </div>
           )}
           {visited.has("soul") && (
             <div hidden={selected !== "soul"}>
               <IdentityGate identity={identity}>
-                {(index) => <KindPanel api={api} files={index.files} kind="soul" emptyText="SOUL.md isn't there yet." zone={zone} onOpen={setOpenFile} showsInstructions />}
+                {(index) => <KindPanel api={api} refresh={refresh} files={index.files} kind="soul" emptyText="SOUL.md isn't there yet." zone={zone} onOpen={setOpenFile} showsInstructions />}
               </IdentityGate>
             </div>
           )}
@@ -229,6 +229,8 @@ function ActivityPanel({ api, refresh, zone, now }: { api: ViewApi; refresh: num
   const [showBackground, setShowBackground] = useState(true);
   const [outputs, setOutputs] = useState<ReadonlyMap<string, Output>>(new Map());
   const busy = useRef(false);
+  /** What `entries` holds, for a load to merge into. */
+  const shown = useRef<ActivityEntry[]>([]);
 
   useEffect(() => {
     let live = true;
@@ -243,14 +245,24 @@ function ActivityPanel({ api, refresh, zone, now }: { api: ViewApi; refresh: num
   }, []);
 
   const load = useCallback(
-    async (before: number | undefined, replace: boolean) => {
+    async (before: number | undefined, how: "replace" | "append" | "update") => {
       if (busy.current) return;
       busy.current = true;
       setLoading(true);
       try {
         const page = decodeActivityPage(await api.activity(before));
-        setEntries((held) => (replace ? page.entries : mergeEntries(held, page.entries)));
-        setNextBefore(page.nextBefore);
+        // An update happens under someone reading: older pages they loaded
+        // stay, unless the newest page doesn't reach them and would leave a gap.
+        const known = new Set(shown.current.map((e) => e.turnId));
+        const keep = how === "update" && page.entries.some((e) => known.has(e.turnId));
+        shown.current =
+          how === "append"
+            ? mergeEntries(shown.current, page.entries)
+            : keep
+              ? mergeEntries(page.entries, shown.current)
+              : page.entries;
+        setEntries(shown.current);
+        if (!keep) setNextBefore(page.nextBefore);
         setError(null);
         setLoaded(true);
       } catch (e) {
@@ -264,7 +276,7 @@ function ActivityPanel({ api, refresh, zone, now }: { api: ViewApi; refresh: num
   );
 
   useEffect(() => {
-    void load(undefined, true);
+    void load(undefined, "update");
   }, [load, refresh]);
 
   // Ids loading or loaded, kept in a ref rather than read from `outputs` so two
@@ -306,7 +318,7 @@ function ActivityPanel({ api, refresh, zone, now }: { api: ViewApi; refresh: num
   );
 
   if (sections.length === 0 && !hasMore) {
-    if (error) return <ErrorBlock message={error} onRetry={() => void load(undefined, true)} />;
+    if (error) return <ErrorBlock message={error} onRetry={() => void load(undefined, "replace")} />;
     if (!loaded) return <p className="sheet-empty">Loading…</p>;
     return (
       <div>
@@ -353,11 +365,11 @@ function ActivityPanel({ api, refresh, zone, now }: { api: ViewApi; refresh: num
       {error && (
         <ErrorBlock
           message={error}
-          onRetry={() => void (hasMore ? load(nextBefore ?? undefined, false) : load(undefined, true))}
+          onRetry={() => void (hasMore ? load(nextBefore ?? undefined, "append") : load(undefined, "replace"))}
         />
       )}
       {hasMore && !error && (
-        <button type="button" className="view-more" disabled={loading} onClick={() => void load(nextBefore ?? undefined, false)}>
+        <button type="button" className="view-more" disabled={loading} onClick={() => void load(nextBefore ?? undefined, "append")}>
           {loading ? "Loading…" : "Load more"}
         </button>
       )}
@@ -683,6 +695,7 @@ function MemoryPanel({
 /** You and Soul: the file rendered in place; Soul adds the row that opens CLAUDE.md. */
 function KindPanel({
   api,
+  refresh,
   files,
   kind,
   emptyText,
@@ -691,6 +704,7 @@ function KindPanel({
   showsInstructions = false,
 }: {
   api: ViewApi;
+  refresh: number;
   files: readonly IdentityFileInfo[];
   kind: "user" | "soul";
   emptyText: string;
@@ -703,7 +717,7 @@ function KindPanel({
   const instructions = showsInstructions ? fileOfKind(files, "instructions") : null;
   return (
     <div>
-      <FileView api={api} target={{ id: file.id, title: IdentityFormat.title(file.id, file.kind), kind: file.kind }} zone={zone} />
+      <FileView api={api} refresh={refresh} target={{ id: file.id, title: IdentityFormat.title(file.id, file.kind), kind: file.kind }} zone={zone} />
       {instructions && (
         <button
           type="button"
@@ -754,10 +768,12 @@ function ScheduleRow({
 
 function FileView({
   api,
+  refresh,
   target,
   zone,
 }: {
   api: ViewApi;
+  refresh: number;
   target: OpenTarget;
   zone: string;
 }) {
@@ -777,7 +793,7 @@ function FileView({
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, refresh]);
 
   if (!file) {
     return error ? <ErrorBlock message={error} onRetry={() => void load()} /> : <p className="sheet-empty">Loading…</p>;

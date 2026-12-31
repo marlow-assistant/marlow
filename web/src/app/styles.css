@@ -1839,11 +1839,10 @@ button {
   margin: 0 auto;
 }
 
-/* Beside the chat rather than over it (Dock.tsx, DOCK_QUERY). In the chat's own
-   layer, so voice mode and the approval card cover it too. */
+/* Beside the chat rather than over it (Dock.tsx, DOCK_QUERY). It keeps the
+   sheet's z-index: that holds its own dialogs (Unpair) under the approval card. */
 .sheet[data-dock] {
   position: relative;
-  z-index: auto;
   flex: 0 0 380px;
   min-width: 0;
   margin: 0;

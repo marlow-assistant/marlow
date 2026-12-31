@@ -7,6 +7,7 @@ struct GarminPane: View {
     @ObservedObject var model: GarminModel
     let deviceToken: String?
     @State private var confirming = false
+    @Environment(\.panelDock) private var dock
 
     var body: some View {
         Form {
@@ -69,6 +70,9 @@ struct GarminPane: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(GarminFormat.confirmMessage)
+        }
+        .onChange(of: dock?.isCovered) { _, covered in
+            if covered == true { confirming = false }
         }
     }
 }

@@ -49,7 +49,8 @@ struct ChatView: View {
     @State private var openedPanel: PanelCommand?
     @State private var docksPanels = false
     @State private var windowWidth: CGFloat = 0
-    /// Bumped when a turn completes: see `PanelDock.refresh`.
+    @State private var marlowTab: MarlowView.Panel = .activity
+    /// Bumped when a turn ends: see `PanelDock.refresh`.
     @State private var panelRefresh = 0
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     /// The "Marlow was updated" card (docs/tasks/whats-new.md), raised by
@@ -182,8 +183,13 @@ struct ChatView: View {
         // back underneath, rather than dumping the user out to the transcript.
         .sheet(item: Binding(get: { activeSheet }, set: {
             if $0 == nil && store.pendingPermission == nil {
-                // A docked panel isn't this sheet: closing What's new leaves it.
-                if !docksPanels { openedPanel = nil }
+                // The panel first, as `activeSheet` does: turning the iPad with
+                // the update card up over a docked panel swaps the card for the
+                // panel's sheet, and closing that isn't having read the news.
+                if openedPanel != nil, !docksPanels {
+                    openedPanel = nil
+                    return
+                }
                 // OK and a swipe both land here.
                 // Not on the approval card's dismissal, which skips this
                 // block: the card comes back once the request is answered.
@@ -266,13 +272,20 @@ struct ChatView: View {
                     .environment(\.panelDock, PanelDock(
                         close: { self.openedPanel = nil },
                         refresh: panelRefresh,
-                        isCovered: permissionCardRequest != nil || showingVoiceMode
+                        isCovered: permissionCardRequest != nil || showingVoiceMode,
+                        micInUse: dictation.isRecording || showingVoiceMode,
+                        isReading: reader.readingID != nil,
+                        stopReading: { reader.stop() }
                     ))
                     .frame(width: PanelPlacement.panelWidth)
                 if edge == .leading { Divider().ignoresSafeArea() }
             }
             .transition(.move(edge: edge == .leading ? .leading : .trailing))
         }
+    }
+
+    private var endedReplies: Int {
+        store.messages.count { $0.role == .assistant && ($0.status == .done || $0.status == .error) }
     }
 
     private func placePanels() {
@@ -286,7 +299,7 @@ struct ChatView: View {
         case .todos:
             TodosPanel(store: todosStore, onTalkAbout: talkAbout)
         case .marlow:
-            MarlowView(marlow: makeMarlowStore(), activity: makeActivityStore(), usage: makeUsageStore())
+            MarlowView(selection: $marlowTab, marlow: makeMarlowStore(), activity: makeActivityStore(), usage: makeUsageStore())
         case .settings:
             SettingsView(store: store, whatsNew: whatsNew, stopDictation: { dictation.stop() })
         }
@@ -304,12 +317,6 @@ struct ChatView: View {
             // APNs, and leaving it queued would sound it a second time on the
             // next completion.
             let turnIds = store.takeCompletedAssistantTurns()
-            // Whatever is docked may list something this turn just changed.
-            if docksPanels, let openedPanel {
-                panelRefresh += 1
-                if openedPanel == .ideas { Task { await ideasStore.refresh() } }
-                if openedPanel == .todos { Task { await todosStore.refresh() } }
-            }
             guard scenePhase == .active else { return }
             var needsForegroundSound = false
             // No short-circuit: every id has to be consumed, or a suppression
@@ -337,6 +344,14 @@ struct ChatView: View {
                 // here would be the second of two taps for one event.
                 ChatHaptics.replyFinished()
             }
+        }
+        // Whatever is docked may list something this turn just changed, a failed
+        // one too.
+        .onChange(of: endedReplies) { _, _ in
+            guard docksPanels, let openedPanel else { return }
+            panelRefresh += 1
+            if openedPanel == .ideas { Task { await ideasStore.refresh() } }
+            if openedPanel == .todos { Task { await todosStore.refresh() } }
         }
         // The reply beginning to write itself — Mike's ask, 2026-09-11: the
         // wait between send and any visible answer is the whole of Marlow's
@@ -395,6 +410,7 @@ struct ChatView: View {
                 Task { await store.drainShareOutbox() }
                 Task { await ideasStore.refresh() }
                 Task { await todosStore.refresh() }
+                panelRefresh += 1
                 Task { await pullPreferences() }
                 // A box can be updated while the app sits in the background.
                 // The present covers news that waited behind something else.
@@ -426,6 +442,7 @@ struct ChatView: View {
         // Settings' voice samples would play over the reply.
         .onChange(of: openedPanel) { _, panel in
             if panel == .settings { reader.stop() }
+            if panel == .marlow { marlowTab = .activity }
         }
         .task { Self.ensureDictationAssets() }
         // What the share extension left while the box was out of reach.

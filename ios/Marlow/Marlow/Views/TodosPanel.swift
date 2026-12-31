@@ -108,7 +108,8 @@ struct TodosPanel: View {
             onAccept: { Task { await store.accept(todo) } },
             onDrop: { Task { await store.drop(todo) } },
             onSnooze: { until in Task { await store.snooze(todo, until: until) } },
-            onPickTime: { picking = todo },
+            // The row's menu can outlast the approval card's arrival.
+            onPickTime: { if dock?.isCovered != true { picking = todo } },
             onMove: { to in move(todo, to: to, in: group.todos) },
             onTalkAbout: { onTalkAbout(todo) }
         )

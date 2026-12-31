@@ -13,13 +13,16 @@ struct MarlowView: View {
     @StateObject private var activity: ActivityStore
     @StateObject private var usage: UsageStore
     @Environment(\.panelDock) private var dock
-    @State private var selection: Panel = .activity
+    /// `ChatView`'s, so rotating between beside the chat and a sheet keeps the tab.
+    @Binding private var selection: Panel
 
     init(
+        selection: Binding<Panel>,
         marlow: @autoclosure @escaping () -> MarlowStore,
         activity: @autoclosure @escaping () -> ActivityStore,
         usage: @autoclosure @escaping () -> UsageStore
     ) {
+        _selection = selection
         _marlow = StateObject(wrappedValue: marlow())
         _activity = StateObject(wrappedValue: activity())
         _usage = StateObject(wrappedValue: usage())
@@ -78,12 +81,19 @@ struct MarlowView: View {
         // Beside the chat, a keyboard up for the composer pushed the face into
         // the clock. Nothing here is typed into.
         .ignoresSafeArea(dock == nil ? [] : .keyboard, edges: .bottom)
-        .task(id: dock?.refresh) {
-            async let a: Void = activity.refresh()
-            async let m: Void = marlow.refresh()
-            async let u: Void = usage.refresh()
-            _ = await (a, m, u)
+        .task { await refresh() }
+        // Not `.task(id:)`, which would cancel a load still on its way and
+        // show that as a failure.
+        .onChange(of: dock?.refresh) { old, new in
+            if old != nil, new != nil { Task { await refresh() } }
         }
+    }
+
+    private func refresh() async {
+        async let a: Void = activity.update()
+        async let m: Void = marlow.refresh()
+        async let u: Void = usage.refresh()
+        _ = await (a, m, u)
     }
 
     @ViewBuilder

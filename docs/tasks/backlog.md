@@ -35,6 +35,8 @@ Tags: *not started*, *specced* (ready for an implementor), *in progress*,
 - **iPad** (`ipad.md`): the basics, Apple's standard toolbar and panels beside the
   chat are done. Dragging things into the chat and reading beside it are built on
   iOS and web, waiting for Mike to try them. *in progress*
+- **Today widget** (`ios-widgets.md`): built for iPhone and iPad, waiting for Mike
+  to try it. Ticking a to-do off from the widget is a possible next step. *in progress*
 - **Native iOS for L, then TestFlight** (`ios-testflight.md`): a cable
   build now with the web app as a fallback; TestFlight with Taylor first,
   then L. *not started*

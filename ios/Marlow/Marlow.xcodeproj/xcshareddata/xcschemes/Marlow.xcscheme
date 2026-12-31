@@ -63,6 +63,20 @@
                ReferencedContainer = "container:Marlow.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "YES"
+            buildForProfiling = "YES"
+            buildForArchiving = "YES"
+            buildForAnalyzing = "YES">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "4E0FEC581F4F05B2501807C5"
+               BuildableName = "MarlowToday.appex"
+               BlueprintName = "MarlowToday"
+               ReferencedContainer = "container:Marlow.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
    <TestAction

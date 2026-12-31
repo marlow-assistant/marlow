@@ -490,6 +490,11 @@ struct ChatView: View {
         #endif
         // Launch fetch; later foregrounds go through `onChange(of: scenePhase)`.
         .task { await ideasStore.refresh() }
+        // A tap on the Today widget. Under an approval card or voice mode the
+        // panel waits its turn, as any other does.
+        .onOpenURL { url in
+            if let panel = TodayLink.panel(for: url), !showingPreview { openedPanel = panel }
+        }
         .task { await todosStore.refresh() }
         .task { await pullPreferences() }
         .task { await whatsNew.refresh() }

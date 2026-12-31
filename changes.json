@@ -1,5 +1,5 @@
 {
-  "_readme": "What the user is told changed. Policy and format: docs/tasks/whats-new.md. Add an entry in the same PR as the change; ids only go up and are never reused. 5 is skipped (a retired device test entry): the next id is 56.",
+  "_readme": "What the user is told changed. Policy and format: docs/tasks/whats-new.md. Add an entry in the same PR as the change; ids only go up and are never reused. 5 is skipped (a retired device test entry): the next id is 57.",
   "entries": [
     {
       "id": 1,
@@ -378,6 +378,13 @@
       "part": "app",
       "category": "feature",
       "text": "In a wide window, such as an iPad on its side, a photo or file you tap opens beside the chat, so you can ask about it while you look at it. Hold one of Marlow's replies and choose Open beside chat to keep it there too. In a browser this works for photos and text files; PDFs still download."
+    },
+    {
+      "id": 56,
+      "date": "2026-12-31",
+      "part": "app",
+      "category": "feature",
+      "text": "On iPhone and iPad, Marlow has a Today widget with your next to-dos and its top idea. Hold an empty spot on the Home Screen, tap Edit, then Add Widget, and choose Marlow. The Lock Screen one shows only how many to-dos are due."
     }
   ]
 }

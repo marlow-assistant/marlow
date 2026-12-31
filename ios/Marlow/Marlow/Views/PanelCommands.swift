@@ -71,3 +71,13 @@ struct PanelCommands: Commands {
             .disabled(opener?.isEnabled != true)
     }
 }
+
+extension TodayLink {
+    static func panel(for url: URL) -> PanelCommand? {
+        switch url {
+        case todos: return .todos
+        case ideas: return .ideas
+        default: return nil
+        }
+    }
+}

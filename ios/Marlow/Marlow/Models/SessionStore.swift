@@ -1,4 +1,5 @@
 import Foundation
+import WidgetKit
 import Combine
 
 /// App-wide pairing state. The device_token is the source of truth for
@@ -39,6 +40,7 @@ final class SessionStore: ObservableObject {
         self.deviceToken = deviceToken
         notice = nil
         syncSharedCredential()
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     func signOut(notice: String? = nil) {
@@ -46,6 +48,7 @@ final class SessionStore: ObservableObject {
         deviceToken = nil
         self.notice = notice
         syncSharedCredential()
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     /// The notification service extension is a separate executable and cannot
@@ -67,6 +70,7 @@ final class SessionStore: ObservableObject {
             // Messages shared and waiting to be sent are content, and the
             // token they would go out with is gone.
             ShareOutbox.shared.clear()
+            TodayFeed.paired.forget()
         }
     }
 }

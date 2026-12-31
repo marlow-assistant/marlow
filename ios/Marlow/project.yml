@@ -92,6 +92,9 @@ targets:
       # Same reason: the share sheet's "Marlow" is the .appex inside this app.
       - target: MarlowShare
         embed: true
+      # And the widget.
+      - target: MarlowToday
+        embed: true
       - package: FluidAudio
         product: FluidAudio
     postBuildScripts:
@@ -190,6 +193,39 @@ targets:
         CURRENT_PROJECT_VERSION: "1"
         GENERATE_INFOPLIST_FILE: YES
         SKIP_INSTALL: YES
+  # The Today widget (docs/tasks/ios-widgets.md).
+  MarlowToday:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: MarlowToday
+      # Only what it uses, not all of Shared: iOS gives a widget about 30MB.
+      - path: Shared/NotificationShared.swift
+      - path: Shared/PairedHost.swift
+      - path: Marlow/Models/TodayFeed.swift
+      - path: Marlow/Models/ListModels.swift
+      - path: Marlow/Models/TodoFormat.swift
+      - path: Marlow/Models/IdeaFormat.swift
+    info:
+      path: MarlowToday/Info.plist
+      properties:
+        CFBundleDisplayName: Marlow
+        AppIdentifierPrefix: $(AppIdentifierPrefix)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        # Must be prefixed by the app's bundle id — iOS rejects an embedded
+        # extension whose identifier is not a child of its container app's.
+        PRODUCT_BUNDLE_IDENTIFIER: com.mikemason.Marlow.Today
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: MarlowToday/MarlowToday.entitlements
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        SKIP_INSTALL: YES
   MarlowTests:
     type: bundle.unit-test
     platform: iOS
@@ -210,6 +246,7 @@ schemes:
         Marlow: all
         MarlowNotificationService: all
         MarlowShare: all
+        MarlowToday: all
         MarlowTests: [test]
     test:
       config: Debug

@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 @main
 struct MarlowApp: App {
@@ -41,6 +42,13 @@ struct MarlowApp: App {
                     if phase == .active {
                         Task { await AppIconSync.activated() }
                     }
+                    // For the Today widget, on the way out and not as the lists
+                    // change: while the app is in front iOS takes one request and
+                    // throttles the rest, so the one at launch won and a to-do
+                    // ticked after it stayed on the widget (2026-12-31). In a smaller
+                    // iPad window, Home only slides Marlow aside and it stays
+                    // `.active`, so the widget waits for its own next refresh.
+                    if phase == .background { WidgetCenter.shared.reloadAllTimelines() }
                 }
                 .onChange(of: session.isPaired) { _, isPaired in
                     if isPaired {

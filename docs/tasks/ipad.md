@@ -1,9 +1,9 @@
 # Marlow on iPad
 
-**Status:** in progress (2026-12-30). Part 1, the basics, shipped on iOS and
+**Status:** in progress (2026-12-31). Part 1, the basics, shipped on iOS and
 runs on Mike's iPad; the web client already had its equivalents. The standard
-toolbar shipped on iOS the same day. Part 2, panels beside the chat, is built on
-iOS and the web client. Dragging a file into the chat is not started.
+toolbar shipped on iOS the same day. Part 2, panels beside the chat, shipped on
+iOS and the web client (2026-12-31). Dragging a file into the chat is not started.
 
 Mike bought an 11-inch iPad Air (2026-12-30). The app was iPhone-only, so an
 iPad ran it as a scaled-up phone. With only the device family changed it

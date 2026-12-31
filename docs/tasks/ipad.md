@@ -52,13 +52,17 @@ screen and Return on a keyboard didn't send.
 An iPad is one more paired device. The box pushes to every paired device, so
 both ring, and opening one doesn't clear the badge on the other.
 
-**Still owed on a real iPad:** Shift-Return adding a line and Escape closing
+**Seen working on Mike's iPad (2026-12-30):** our dictation with the keyboard
+up, the camera, rotating, and resizing beside another app. The keyboard and
+dictation changes are fine on his phone too.
+
+**Not yet tried on a real iPad** (no hardware keyboard to hand, so What's new
+doesn't promise Shift-Return): Shift-Return adding a line and Escape closing
 a panel (the simulator's test keys never delivered either one), fast typing
 straight after Return, voice mode and its download, a push, and sharing into
 Marlow. Also Return on a hardware keyboard while *Apple's* dictation is still
 listening: `submitDraft`'s focus drop and hop exist because that text lands
 late, and Return skips both, so the last words might be lost or reappear.
-Seen working there: our dictation, with the keyboard up, and the camera.
 
 ## Part 2: panels beside the chat
 

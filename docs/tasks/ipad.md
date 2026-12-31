@@ -2,7 +2,7 @@
 
 **Status:** in progress (2026-12-30). Part 1, the basics, shipped on iOS and
 runs on Mike's iPad; the web client already had its equivalents. The standard
-toolbar is built on a branch and running on Mike's devices. Part 2 is direction only.
+toolbar shipped on iOS the same day. Part 2 is direction only.
 
 Mike bought an 11-inch iPad Air (2026-12-30). The app was iPhone-only, so an
 iPad ran it as a scaled-up phone. With only the device family changed it

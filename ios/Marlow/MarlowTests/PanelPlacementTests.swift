@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import Marlow
 
@@ -39,5 +40,27 @@ struct PanelPlacementTests {
     /// keyboard shortcut pressed twice leaves it open, as before.
     @Test func aSheetIsNotClosedByItsButton() {
         #expect(PanelPlacement.afterTap(.todos, open: .todos, docked: false) == .todos)
+    }
+
+    /// Half the window, for a page of text, as long as the chat keeps its share.
+    @Test func theReadingPaneSharesTheWindowWithTheChat() {
+        #expect(PanelPlacement.readingWidth(window: 1180) == 590)
+        #expect(PanelPlacement.readingWidth(window: 1000) == 480)
+        #expect(PanelPlacement.readingWidth(window: 900) == 380)
+        #expect(PanelPlacement.readingWidth(window: 2400) == 800)
+    }
+
+    @Test func whatIsReadHasATitle() {
+        let a = URL(fileURLWithPath: "/tmp/a.jpg"), b = URL(fileURLWithPath: "/tmp/b.jpg")
+        #expect(Reading.photos([a, b], start: b).title == "Photos")
+        #expect(Reading.photos([a], start: a).title == "Photo")
+        #expect(Reading.file(URL(fileURLWithPath: "/tmp/Lease.pdf"), name: "Lease.pdf").title == "Lease.pdf")
+        #expect(Reading.reply(id: UUID(), text: "Hi").title == "Reply")
+    }
+
+    /// Opening another photo from the same message has to move the viewer.
+    @Test func theSamePhotosFromAnotherStartAreNotTheSameReading() {
+        let a = URL(fileURLWithPath: "/tmp/a.jpg"), b = URL(fileURLWithPath: "/tmp/b.jpg")
+        #expect(Reading.photos([a, b], start: a) != Reading.photos([a, b], start: b))
     }
 }

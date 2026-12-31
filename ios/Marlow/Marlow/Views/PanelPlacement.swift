@@ -13,6 +13,12 @@ enum PanelPlacement {
         isTall && width >= chatWidth + panelWidth
     }
 
+    /// Half the window for something to read, which needs more than a list
+    /// does, as long as the chat keeps its share.
+    static func readingWidth(window: CGFloat) -> CGFloat {
+        max(panelWidth, min(window / 2, window - chatWidth, 800))
+    }
+
     static func edge(of panel: PanelCommand) -> HorizontalEdge {
         switch panel {
         case .ideas, .todos: return .leading

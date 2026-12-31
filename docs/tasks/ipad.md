@@ -4,7 +4,7 @@
 runs on Mike's iPad; the web client already had its equivalents. The standard
 toolbar shipped on iOS the same day. Part 2, panels beside the chat, shipped on
 iOS and the web client (2026-12-31). Part 3, dragging things into
-the chat, is built on both.
+the chat, and part 4, reading beside the chat, are built on both.
 
 Mike bought an 11-inch iPad Air (2026-12-30). The app was iPhone-only, so an
 iPad ran it as a scaled-up phone. With only the device family changed it
@@ -143,5 +143,27 @@ text goes in the message field, under what is typed. Nothing is sent.
 Seen on the iPad simulator (2026-12-31): Safari's address, and a photo from
 Photos dropped on the message field itself. Not seen on an iPad: Mail and Files,
 or several items in one drag.
+
+## Part 4: read beside the chat
+
+Where panels dock, a photo or file tapped in a message opens beside the chat
+instead of over it, so Mike can ask about a page while looking at it. A finished
+reply opens there too, from its long-press menu, to keep a table or a plan in
+view while the chat moves on.
+
+- **On the right**, in a panel's place: one at a time with the panels, so opening
+  one closes the other. It gets half the window, as long as the chat keeps
+  520pt: a page of text needs more than a list does.
+- **Full screen** is one tap from the pane. On iPad that viewer also has Share
+  and Markup.
+- **iOS** (`ReadingPane.swift`) puts the system's Quick Look viewer in the pane, so
+  it shows whatever a tapped file showed before: PDF, Office, text, photos.
+- **Web** (`ReadingPane.tsx`) shows photos and text files. PDFs and Office files
+  still download: the page's security policy blocks the browser's own PDF viewer
+  (`openAttachment.ts`). Text goes in as plain text, never as a page.
+- **Narrower windows and phones** are unchanged. Narrowing the window with
+  something open turns the pane into a sheet.
+- **Left out:** web links, which would open without Mike's Safari sign-ins, and
+  Marlow's memory files, which already open in the Marlow panel.
 
 Not planned: several windows (there is one conversation) and Pencil.

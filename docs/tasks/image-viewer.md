@@ -11,7 +11,8 @@ in a multi-image message, and nothing showed it any larger.
 
 - **Tap a photo in a message**, old ones included, to see it whole on a full
   screen, and swipe between that message's photos. A grey square still
-  downloading opens nothing.
+  downloading opens nothing. In a window wide enough to dock panels it opens
+  beside the chat, with full screen one tap away (`ipad.md`, part 4).
 - **iOS** uses the system Quick Look viewer, not the custom `ImageViewer` the
   spec asked for: swiping, zoom and sharing come with it.
   `ChatMessage.photoSlots` gives the order and `ChatStore.photoURL(filename:)`

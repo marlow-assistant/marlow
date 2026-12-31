@@ -48,6 +48,9 @@ struct ChatView: View {
     /// else a sheet.
     @State private var openedPanel: PanelCommand?
     @State private var docksPanels = false
+    /// A photo, file or reply opened beside the chat, in a panel's place: one at
+    /// a time with `openedPanel`.
+    @State private var reading: Reading?
     @State private var windowWidth: CGFloat = 0
     @State private var marlowTab: MarlowView.Panel = .activity
     /// Bumped when a turn ends: see `PanelDock.refresh`.
@@ -191,6 +194,10 @@ struct ChatView: View {
                     openedPanel = nil
                     return
                 }
+                if reading != nil, !docksPanels {
+                    reading = nil
+                    return
+                }
                 // OK and a swipe both land here.
                 // Not on the approval card's dismissal, which skips this
                 // block: the card comes back once the request is answered.
@@ -204,6 +211,9 @@ struct ChatView: View {
             case .panel(let panel):
                 panelContent(panel)
                     .presentationSizing(PanelSheetSizing())
+            case .reading(let reading):
+                ReadingPane(reading: reading, onPreview: { showingPreview = $0 })
+                    .presentationSizing(.page)
             case .whatsNew:
                 WhatsNewSheet(store: whatsNew)
             }
@@ -258,6 +268,7 @@ struct ChatView: View {
             dockedPanel(on: .trailing)
         }
         .animation(.snappy(duration: 0.3), value: docksPanels ? openedPanel : nil)
+        .animation(.snappy(duration: 0.3), value: docksPanels && reading != nil)
         .frame(maxWidth: .infinity)
         // The whole window, panel included.
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0; placePanels() }
@@ -271,19 +282,34 @@ struct ChatView: View {
             HStack(spacing: 0) {
                 if edge == .trailing { Divider().ignoresSafeArea() }
                 panelContent(openedPanel)
-                    .environment(\.panelDock, PanelDock(
-                        close: { self.openedPanel = nil },
-                        refresh: panelRefresh,
-                        isCovered: permissionCardRequest != nil || showingVoiceMode,
-                        micInUse: dictation.isRecording || showingVoiceMode,
-                        isReading: reader.readingID != nil,
-                        stopReading: { reader.stop() }
-                    ))
+                    .environment(\.panelDock, panelDock { self.openedPanel = nil })
                     .frame(width: PanelPlacement.panelWidth)
                 if edge == .leading { Divider().ignoresSafeArea() }
             }
             .transition(.move(edge: edge == .leading ? .leading : .trailing))
+        } else if docksPanels, edge == .trailing, let reading {
+            HStack(spacing: 0) {
+                Divider().ignoresSafeArea()
+                ReadingPane(reading: reading, onPreview: { showingPreview = $0 })
+                    // A new viewer for each: Quick Look is given its files once.
+                    .id(reading)
+                    .environment(\.panelDock, panelDock { self.reading = nil })
+                    .frame(width: PanelPlacement.readingWidth(window: windowWidth))
+            }
+            .ignoresSafeArea(.keyboard)
+            .transition(.move(edge: .trailing))
         }
+    }
+
+    private func panelDock(close: @escaping () -> Void) -> PanelDock {
+        PanelDock(
+            close: close,
+            refresh: panelRefresh,
+            isCovered: permissionCardRequest != nil || showingVoiceMode,
+            micInUse: dictation.isRecording || showingVoiceMode,
+            isReading: reader.readingID != nil,
+            stopReading: { reader.stop() }
+        )
     }
 
     private var endedReplies: Int {
@@ -443,6 +469,7 @@ struct ChatView: View {
         }
         // Settings' voice samples would play over the reply.
         .onChange(of: openedPanel) { _, panel in
+            if panel != nil { reading = nil }
             if panel == .settings { reader.stop() }
             if panel == .marlow { marlowTab = .activity }
         }
@@ -646,7 +673,8 @@ struct ChatView: View {
                                     isBeingRead: reader.readingID == message.id,
                                     onReadAloud: { reader.read(id: message.id, text: message.text) },
                                     onStopReading: { reader.stop() },
-                                    onPreview: { showingPreview = $0 }
+                                    onPreview: { showingPreview = $0 },
+                                    openBeside: docksPanels ? { openBeside($0) } : nil
                                 ).id(message.id)
                             }
                         }
@@ -1685,11 +1713,13 @@ struct ChatView: View {
 
     private enum ActiveSheet: Identifiable {
         case panel(PanelCommand)
+        case reading(Reading)
         case whatsNew
 
         var id: String {
             switch self {
             case .panel(let panel): return panel.title
+            case .reading: return "reading"
             case .whatsNew: return "whatsNew"
             }
         }
@@ -1702,6 +1732,11 @@ struct ChatView: View {
         openedPanel = PanelPlacement.afterTap(panel, open: openedPanel, docked: docksPanels)
         // As its own X does: the icon follows a changed face when it closes.
         if closing != openedPanel, closing == .marlow || closing == .settings { Task { await AppIconSync.reconcile() } }
+    }
+
+    private func openBeside(_ new: Reading) {
+        if let openedPanel, docksPanels { tapPanel(openedPanel) } else { openedPanel = nil }
+        reading = new
     }
 
     /// Raises the card if there is news and nothing else is in the way. Never
@@ -1719,7 +1754,7 @@ struct ChatView: View {
     /// becoming active is simply there when it appears.
     private func presentWhatsNewIfDue() {
         guard !whatsNew.pending.isEmpty, !showingWhatsNew,
-              openedPanel == nil || docksPanels, !showingVoiceMode,
+              (openedPanel == nil && reading == nil) || docksPanels, !showingVoiceMode,
               !dictation.isRecording
         else { return }
         showingWhatsNew = true
@@ -1733,6 +1768,7 @@ struct ChatView: View {
     private var activeSheet: ActiveSheet? {
         if store.pendingPermission != nil { return nil }
         if let openedPanel, !docksPanels { return .panel(openedPanel) }
+        if let reading, !docksPanels { return .reading(reading) }
         if showingWhatsNew { return .whatsNew }
         return nil
     }
@@ -2326,6 +2362,9 @@ private struct MessageRow: View {
     var onStopReading: () -> Void = {}
     /// QuickLook opened over the chat, or closed.
     let onPreview: (Bool) -> Void
+    /// Opens a photo, file or reply beside the chat; nil where there is no room,
+    /// and photos and files open full screen.
+    var openBeside: ((Reading) -> Void)? = nil
 
     /// Retrying only makes sense for a turn that originated on this device —
     /// `clientMsgId` is how `retry(_:)` finds the original text to resend.
@@ -2535,6 +2574,10 @@ private struct MessageRow: View {
     ) -> some View {
         Button {
             guard let tapped = photoURL(slots[index]) else { return }
+            if let openBeside {
+                openBeside(.photos(slots.compactMap(photoURL), start: tapped))
+                return
+            }
             photoPreviewURLs = slots.compactMap(photoURL)
             photoPreviewURL = tapped
         } label: {
@@ -2542,7 +2585,7 @@ private struct MessageRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(slots.count > 1 ? "Photo \(index + 1) of \(slots.count)" : "Photo")
-        .accessibilityHint("Opens the photo full screen")
+        .accessibilityHint(openBeside == nil ? "Opens the photo full screen" : "Opens the photo beside the chat")
     }
 
     /// One row per file after the photo grid: icon, name (truncated in the
@@ -2559,7 +2602,12 @@ private struct MessageRow: View {
                         guard openingFileId == nil else { return }
                         openingFileId = file.id
                         Task {
-                            previewURL = await openFile(file)
+                            let url = await openFile(file)
+                            if let url, let openBeside {
+                                openBeside(.file(url, name: file.name ?? "Attachment"))
+                            } else {
+                                previewURL = url
+                            }
                             openingFileId = nil
                         }
                     } label: {
@@ -2649,6 +2697,13 @@ private struct MessageRow: View {
         .contextMenu {
             copyMenu
             readAloudItem
+            if let openBeside, !isUser, message.status == .done {
+                Button {
+                    openBeside(.reply(id: message.id, text: message.text))
+                } label: {
+                    Label("Open Beside Chat", systemImage: "rectangle.righthalf.inset.filled")
+                }
+            }
         }
     }
 

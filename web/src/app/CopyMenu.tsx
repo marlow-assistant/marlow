@@ -19,12 +19,15 @@ export function Copyable({
   className,
   children,
   readAloud,
+  onBeside,
 }: {
   text: string;
   className: string;
   children: ReactNode;
   /** A finished reply's "Read aloud" (docs/tasks/read-aloud.md), under Copy. */
   readAloud?: ReadAloudItem;
+  /** Opens the reply beside the chat, where there is room for that. */
+  onBeside?: () => void;
 }) {
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const open = useRef(false);
@@ -82,7 +85,7 @@ export function Copyable({
       onPointerCancel={endPress}
     >
       {children}
-      {at && <CopyMenu text={text} at={at} readAloud={readAloud} onClose={() => setAt(null)} />}
+      {at && <CopyMenu text={text} at={at} readAloud={readAloud} onBeside={onBeside} onClose={() => setAt(null)} />}
     </div>
   );
 }
@@ -100,6 +103,7 @@ export interface ReadAloudItem {
 }
 
 const MENU_WIDTH = 132;
+const WIDE_MENU_WIDTH = 164;
 /** One item's height, and the menu's padding round them. */
 const ITEM_HEIGHT = 36;
 const MENU_PADDING = 8;
@@ -152,11 +156,13 @@ function CopyMenu({
   text,
   at,
   readAloud,
+  onBeside,
   onClose,
 }: {
   text: string;
   at: { x: number; y: number };
   readAloud?: ReadAloudItem;
+  onBeside?: () => void;
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -165,14 +171,15 @@ function CopyMenu({
   const [copied, setCopied] = useState(false);
   useMenuDismiss(ref, onClose);
 
-  const menuHeight = (readAloud ? 2 : 1) * ITEM_HEIGHT + MENU_PADDING;
+  const menuHeight = (1 + (readAloud ? 1 : 0) + (onBeside ? 1 : 0)) * ITEM_HEIGHT + MENU_PADDING;
   // Above the finger, so the hand does not cover it; below if there is no room.
-  const left = Math.max(MARGIN, Math.min(at.x - MENU_WIDTH / 2, window.innerWidth - MENU_WIDTH - MARGIN));
+  const width = onBeside ? WIDE_MENU_WIDTH : MENU_WIDTH;
+  const left = Math.max(MARGIN, Math.min(at.x - width / 2, window.innerWidth - width - MARGIN));
   const above = at.y - menuHeight - 24;
   const top = above >= MARGIN ? above : Math.min(at.y + 24, window.innerHeight - menuHeight - MARGIN);
 
   return createPortal(
-    <div className="copy-menu" role="menu" ref={ref} style={{ left, top }} data-testid="copy-menu">
+    <div className="copy-menu" role="menu" ref={ref} style={{ left, top, minWidth: width }} data-testid="copy-menu">
       <button
         type="button"
         role="menuitem"
@@ -200,6 +207,18 @@ function CopyMenu({
           }}
         >
           {readAloud.reading ? "Stop reading" : "Read aloud"}
+        </button>
+      )}
+      {onBeside && (
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            onBeside();
+            close.current();
+          }}
+        >
+          Open beside chat
         </button>
       )}
     </div>,

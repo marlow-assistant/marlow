@@ -174,6 +174,7 @@ button {
 }
 
 .chat {
+  position: relative; /* for .drop-cue */
   flex: 1;
   min-width: 0;
   /* The presence header's pill row: gap + pill + bottom padding, 44px at the
@@ -1104,6 +1105,26 @@ button {
   flex: none;
   padding: 0 12px;
   padding-bottom: max(8px, env(safe-area-inset-bottom));
+}
+
+/* While a file, link or text from another app is held over the chat. */
+.drop-cue {
+  position: absolute;
+  inset: 8px;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--accent);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  pointer-events: none;
+}
+
+.drop-cue span {
+  padding: 12px 18px;
+  border-radius: 999px;
+  background: var(--bg-2);
+  font-weight: 600;
 }
 
 /* STA-5: at the foot, outside the scroller, just above the composer. */

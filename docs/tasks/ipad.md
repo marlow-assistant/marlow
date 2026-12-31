@@ -3,7 +3,8 @@
 **Status:** in progress (2026-12-31). Part 1, the basics, shipped on iOS and
 runs on Mike's iPad; the web client already had its equivalents. The standard
 toolbar shipped on iOS the same day. Part 2, panels beside the chat, shipped on
-iOS and the web client (2026-12-31). Dragging a file into the chat is not started.
+iOS and the web client (2026-12-31). Part 3, dragging things into
+the chat, is built on both.
 
 Mike bought an 11-inch iPad Air (2026-12-30). The app was iPhone-only, so an
 iPad ran it as a scaled-up phone. With only the device family changed it
@@ -121,6 +122,26 @@ list, so it keeps the sheets.
   file opened in Memory, and a half-typed reason in Ideas are lost. The web
   client keeps them.
 
-Still to do: drag a file or photo into the chat, on both clients.
+## Part 3: drag things into the chat
+
+Hold a photo, file, link or selected text in another app and drop it on the chat.
+On iPad that is two windows side by side; in a browser, a drag from the desktop.
+Files and photos are staged like any others (same caps, same notices); a link or
+text goes in the message field, under what is typed. Nothing is sent.
+
+- **iOS** (`ChatDrop.swift`) reads a drop with the share sheet's loader
+  (`ShareItemLoader`), so both give the same result. A share is loaded one item
+  at a time for the extension's memory limit; **a drop must start every load
+  before it waits for any**, or iPadOS lets the later items go.
+- **Web** (`useChatDrop.ts`) listens on the window. A browser opens a file
+  dropped anywhere on a page in that tab, which would lose the chat, so a drop on
+  a panel is refused rather than ignored. A drag that starts in the page is left
+  alone.
+- **Refused** under an approval card, voice mode or a sheet, where it would land
+  out of sight, and during a dictation, which owns the message field.
+
+Seen on the iPad simulator (2026-12-31): Safari's address, and a photo from
+Photos dropped on the message field itself. Not seen on an iPad: Mail and Files,
+or several items in one drag.
 
 Not planned: several windows (there is one conversation) and Pencil.

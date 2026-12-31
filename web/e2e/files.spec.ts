@@ -587,3 +587,52 @@ test("Phase 4: the service worker answers the share-target POST with a 303 to th
   await expect(composerInput(page)).toHaveValue("Shared title\nShared text");
   expect(new URL(page.url()).searchParams.has("share")).toBe(false);
 });
+
+/** Dispatches a drag from another app over `selector`: Playwright's mouse can't carry files. */
+async function dragOver(page: Page, selector: string, what: { files?: { name: string; type: string; text: string }[]; text?: string }, drop = true) {
+  return page.evaluate(
+    ([sel, w, doDrop]) => {
+      const data = new DataTransfer();
+      for (const f of w.files ?? []) data.items.add(new File([f.text], f.name, { type: f.type }));
+      if (w.text) data.setData("text/plain", w.text);
+      const el = document.querySelector(sel)!;
+      const fire = (type: string) => {
+        const e = new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: data });
+        el.dispatchEvent(e);
+        return e.defaultPrevented;
+      };
+      fire("dragenter");
+      const over = fire("dragover");
+      return { over, dropped: doDrop ? fire("drop") : null };
+    },
+    [selector, what, drop] as const,
+  );
+}
+
+const PDF = { name: "Lease.pdf", type: "application/pdf", text: "%PDF-1.7\n" };
+
+test("a file dragged over the chat shows where it will go, and dropping it stages it", async ({ page }) => {
+  const cue = page.getByTestId("drop-cue");
+  await dragOver(page, ".transcript", { files: [PDF] }, false);
+  await expect(cue).toBeVisible();
+  await dragOver(page, ".transcript", { files: [PDF, { name: "Budget.numbers", type: "", text: "x" }] });
+  await expect(cue).toHaveCount(0);
+  await expect(page.getByTestId("file-chip")).toHaveCount(2);
+});
+
+test("a link dropped on the chat goes in the message, under what is typed", async ({ page }) => {
+  const field = page.getByRole("textbox", { name: "Message" });
+  await field.fill("What's this?");
+  await dragOver(page, ".transcript", { text: "https://example.com/a" });
+  await expect(field).toHaveValue("What's this?\nhttps://example.com/a");
+});
+
+// The browser's own answer to a file dropped on a page is to open it in the
+// tab, which would lose the chat.
+test("a file dropped on Settings is not staged and doesn't replace the page", async ({ page }) => {
+  await page.getByRole("button", { name: "Settings" }).click();
+  const r = await dragOver(page, ".sheet", { files: [PDF] });
+  expect(r).toEqual({ over: true, dropped: true });
+  await expect(page.getByTestId("drop-cue")).toHaveCount(0);
+  await expect(page.getByTestId("file-chip")).toHaveCount(0);
+});

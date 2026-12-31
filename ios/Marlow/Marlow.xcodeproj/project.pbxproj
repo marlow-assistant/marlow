@@ -16,10 +16,12 @@
 		083308FA7256C0CA0F7D8E6B /* ImageDownscaler.swift in Sources */ = {isa = PBXBuildFile; fileRef = E9A17CE42DD85E49952EDCC0 /* ImageDownscaler.swift */; };
 		09C8D99A1B2514700B5FC885 /* APIModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2356110E1A41CE3456CE9E03 /* APIModels.swift */; };
 		0A08C3FE2DC8C17BEB11C110 /* IdeaFormat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 665F5412D0F0D508619705E1 /* IdeaFormat.swift */; };
+		0B7153F8F596E350C9B0594F /* ChatDrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4B931F25BDEED24B4525072 /* ChatDrop.swift */; };
 		0DACD43090675F50780037A4 /* APNsRegistrar.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8B9C565452150C64A48F81A /* APNsRegistrar.swift */; };
 		0E155A360B4112453A3BAC7E /* MarlowNotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = BE1AB4A7305D64141040C1EE /* MarlowNotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		12AD25A07269B3FD44E78041 /* SettingsPanes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6292A786C7901D508F0E4381 /* SettingsPanes.swift */; };
 		13822A594F67E1283E8A0B6A /* PreferenceSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C23E2382D445E1F670304AE /* PreferenceSyncTests.swift */; };
+		14DF8B027092487AA57614ED /* ChatDropTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3EAD4AD386D47585B93CD42 /* ChatDropTests.swift */; };
 		16ABCEFACABFC53B75CEB108 /* IdeasStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DAF4B312064C372364ADA58 /* IdeasStore.swift */; };
 		1E25B42B454A308C9559CEC1 /* PreferenceSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 550BFE2945F5FD822E5B02DC /* PreferenceSync.swift */; };
 		1F23D4DCA75F278C583A09F2 /* VoiceModeAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81873588C6FED40EC66D0E85 /* VoiceModeAudio.swift */; };
@@ -372,6 +374,7 @@
 		A13B23193DE7421E96310A66 /* ActivityFormat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityFormat.swift; sourceTree = "<group>"; };
 		A1A5E4221854C3DF2A88D562 /* MarlowFace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarlowFace.swift; sourceTree = "<group>"; };
 		A40996C3194D60272314B218 /* ChatStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatStore.swift; sourceTree = "<group>"; };
+		A4B931F25BDEED24B4525072 /* ChatDrop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatDrop.swift; sourceTree = "<group>"; };
 		A7403C368CFD26EDC6543268 /* CameraPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraPicker.swift; sourceTree = "<group>"; };
 		A7884A8E754BD0EA4C2B3FFA /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 		A7F221BC303FBDBDFDC2CEBE /* ShareOutboxTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareOutboxTests.swift; sourceTree = "<group>"; };
@@ -421,6 +424,7 @@
 		DFDB1D79DF9B2A50F0FEE45A /* Marlow.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Marlow.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		E2810A1EC297144C020C3EBD /* VoiceModeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceModeView.swift; sourceTree = "<group>"; };
 		E2FD3F102AEA6CD5ACCE404E /* VoiceModeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceModeTests.swift; sourceTree = "<group>"; };
+		E3EAD4AD386D47585B93CD42 /* ChatDropTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatDropTests.swift; sourceTree = "<group>"; };
 		E46114685CA4F85A16C44C2B /* ShareActivationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareActivationTests.swift; sourceTree = "<group>"; };
 		E81DCE4CCD4686B7DE8A7B9C /* TodoQuoteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodoQuoteTests.swift; sourceTree = "<group>"; };
 		E9A17CE42DD85E49952EDCC0 /* ImageDownscaler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageDownscaler.swift; sourceTree = "<group>"; };
@@ -629,6 +633,7 @@
 				B50524E3714591E6851AAD78 /* ActivityList.swift */,
 				A7403C368CFD26EDC6543268 /* CameraPicker.swift */,
 				D6C7BB5429A83F3EF0199BD7 /* ChatChrome.swift */,
+				A4B931F25BDEED24B4525072 /* ChatDrop.swift */,
 				78A8B0427DC30620E5165D6B /* ChatToolbar.swift */,
 				A910D93E922C95DB660C5CCD /* ChatView.swift */,
 				4E2DF0FEEBF6B690DB659DB0 /* FacePicker.swift */,
@@ -666,6 +671,7 @@
 				EAF49D8EA0C82A3AE84A376F /* APNsRegistrarTests.swift */,
 				995BEA0B4ECBE59B1D110B08 /* AttachmentFileTests.swift */,
 				3F4EFF9C3955AC8F43460FCF /* BottomPinTests.swift */,
+				E3EAD4AD386D47585B93CD42 /* ChatDropTests.swift */,
 				03F0825BF029267FFF31E189 /* ChatPresenceTests.swift */,
 				6617AD7B25E6C20B85D78DCC /* ChatStoreFileTests.swift */,
 				9C84E1AF47EEF00E2F74C084 /* ChatStoreTests.swift */,
@@ -936,6 +942,7 @@
 				B4A0EBE9B997544FBD8BFAA6 /* CameraPicker.swift in Sources */,
 				749B2E5E779D99D54A227AF8 /* ChatAPI.swift in Sources */,
 				273EF6E33A9A3CD9A2D62A2E /* ChatChrome.swift in Sources */,
+				0B7153F8F596E350C9B0594F /* ChatDrop.swift in Sources */,
 				E4906A726FFA820997C655B3 /* ChatHaptics.swift in Sources */,
 				6907C4C8BBCDDDBC8BBB82E0 /* ChatMessage.swift in Sources */,
 				84E2A16DA220DD09F219A8F6 /* ChatPresence.swift in Sources */,
@@ -1056,6 +1063,7 @@
 				38F99301A9882456C73B0A0D /* ActivityTests.swift in Sources */,
 				A5E0C00D391D505E9E8F1C21 /* AttachmentFileTests.swift in Sources */,
 				020AAC12542ACA3266F9FFF7 /* BottomPinTests.swift in Sources */,
+				14DF8B027092487AA57614ED /* ChatDropTests.swift in Sources */,
 				A2E33289B335CE6D58815D72 /* ChatPresenceTests.swift in Sources */,
 				D5C433EFF838359C8E5A76CA /* ChatStoreFileTests.swift in Sources */,
 				A8BCCDAEDFE63DC735453902 /* ChatStoreTests.swift in Sources */,

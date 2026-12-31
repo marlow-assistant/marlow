@@ -84,6 +84,7 @@ struct ChatView: View {
     /// (docs/tasks/ios-image-input.md trap #3: captured and cleared together,
     /// or a send could carry the text without the attachments or vice versa).
     @State private var pendingAttachments = StagedAttachments()
+    @State private var isDropTargeted = false
     /// The to-do a Talk about it tap staged above the composer, sent with the
     /// next message (typed, dictated, or the chip alone) and cleared with it.
     @State private var pendingTodo: Todo?
@@ -499,6 +500,14 @@ struct ChatView: View {
             footer.readableColumn()
         }
         .overlay(alignment: .top) { StatusBarFade() }
+        .overlay { if isDropTargeted { ChatDropCue() } }
+        .onDrop(of: [.item], delegate: ChatDrop(
+            // Under a card, a sheet or voice mode it would land out of sight,
+            // and a dictation undoes anything put in the field.
+            isBlocked: isDictating || showingVoiceMode || permissionCardRequest != nil || activeSheet != nil,
+            isTargeted: $isDropTargeted,
+            receive: receiveDrop
+        ))
     }
 
     /// Everything under the transcript, in the same column as the messages.
@@ -1464,11 +1473,10 @@ struct ChatView: View {
     /// The only refusals are the count and the sizes, and each says so.
     private func stageFiles(at urls: [URL]) {
         Task {
-            var firstRefusal: StagedAttachments.Refusal?
-            var unreadable = 0
+            var tally = StagingTally()
             for url in urls {
                 if pendingAttachments.count >= AttachmentLimits.maxItems {
-                    firstRefusal = firstRefusal ?? .tooMany
+                    tally.refuse(.tooMany)
                     break
                 }
                 let outcome = await Task.detached(priority: .userInitiated) { () -> AttachmentIntake.Outcome in
@@ -1476,24 +1484,28 @@ struct ChatView: View {
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                     return AttachmentIntake.read(fileAt: url)
                 }.value
-                let refusal: StagedAttachments.Refusal?
-                switch outcome {
-                case .photo(let jpeg): refusal = pendingAttachments.addPhoto(jpeg)
-                case .file(let file): refusal = pendingAttachments.addFile(file)
-                case .tooLarge(let name): refusal = .fileTooLarge(name: name)
-                case .unreadable:
-                    unreadable += 1
-                    refusal = nil
+                tally.add(outcome, to: &pendingAttachments)
+            }
+            if let notice = tally.notice { store.showPermissionNotice(notice) }
+        }
+    }
+
+    /// Dragged in from another app. Files and photos are staged like any
+    /// others; a link or a selection goes in the message field.
+    private func receiveDrop(_ providers: [NSItemProvider]) {
+        // Here, not in the Task: see `ShareItemLoader.begin`.
+        let drop = ShareItemLoader.beginDrop(providers, room: AttachmentLimits.maxItems - pendingAttachments.count)
+        Task {
+            var tally = StagingTally()
+            if drop.leftSomeOut { tally.refuse(.tooMany) }
+            for load in drop.loads {
+                switch await load() {
+                case .text(let words): draft = ChatDrop.joined(draft, words)
+                case .attachment(let outcome): tally.add(outcome, to: &pendingAttachments)
+                case nil: break
                 }
-                firstRefusal = firstRefusal ?? refusal
             }
-            if let firstRefusal {
-                store.showPermissionNotice(firstRefusal.notice)
-            } else if unreadable > 0 {
-                store.showPermissionNotice(
-                    unreadable == 1 ? "Couldn't read that file." : "Couldn't read \(unreadable) of those files."
-                )
-            }
+            if let notice = tally.notice { store.showPermissionNotice(notice) }
         }
     }
 

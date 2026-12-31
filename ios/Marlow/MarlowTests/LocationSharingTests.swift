@@ -223,4 +223,31 @@ struct LocationSharingTests {
         #expect(sent[0].location == OutgoingLocation(latitude: 1, longitude: 2, accuracyM: 30, place: "Here"))
         #expect(sent[1].location == nil)
     }
+
+    @MainActor
+    @Test func theStoreSaysHowWideTheWindowIsAtSendTime() async throws {
+        let (defaults, name) = makeDefaults()
+        defer { defaults.removePersistentDomain(forName: name) }
+        let fake = FakeChatAPI()
+        await fake.stubSend(.success(MessageResponse(turnId: "t1")))
+        await fake.stubTurns([.success(.fixture(status: "done", resultText: "ok"))])
+        let store = ChatStore(
+            deviceToken: "tok", client: fake, persistURL: makeTempTranscriptURL(),
+            policy: .test(), preferences: defaults
+        )
+        defer { store.cancelActiveWork() }
+
+        store.send(text: "first")
+        await awaitSettled(store)
+        store.windowIsWide = true
+        store.send(text: "second")
+        await awaitSettled(store)
+
+        let sent = try requireCount(await fake.sentMessages, 2)
+        // Unknown, not narrow: a message resent at launch goes before layout.
+        #expect(sent[0].device?.wide == nil)
+        #expect(sent[0].device?.wire["wide"] == nil)
+        #expect(sent[1].device?.wide == true)
+        #expect(sent[0].device?.kind == OutgoingDevice.Kind.current)
+    }
 }

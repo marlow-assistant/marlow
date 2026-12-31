@@ -1,3 +1,4 @@
+import { deviceKind } from "../lib/device";
 import { useEffect, useState, type FormEvent } from "react";
 import { Api, HttpError, TransportError } from "../lib/api";
 import { DEFAULT_FACE } from "../lib/faces";
@@ -156,14 +157,12 @@ export function Pairing({ onPaired, notice }: { onPaired: (token: string) => voi
 
 function defaultDeviceName(): string {
   const ua = navigator.userAgent;
-  // Checked first: every iOS user agent says "like Mac OS X", and iPadOS asks
-  // for desktop sites by default and then claims to be a Mac outright; only
-  // touch points give it away.
-  const os = /iPhone/.test(ua)
+  const kind = deviceKind();
+  const os = kind === "iphone"
     ? "iPhone"
-    : /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)
+    : kind === "ipad"
       ? "iPad"
-      : /Android/.test(ua)
+      : kind === "android"
         ? "Android"
         : /Mac OS X/.test(ua)
           ? "Mac"

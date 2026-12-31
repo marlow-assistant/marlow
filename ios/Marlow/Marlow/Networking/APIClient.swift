@@ -94,6 +94,7 @@ final class APIClient {
         files: [OutgoingFile] = [],
         effort: ThinkingEffort = .default,
         location: OutgoingLocation? = nil,
+        device: OutgoingDevice? = nil,
         ideaId: String? = nil,
         todoId: String? = nil,
         spoken: Bool = false,
@@ -131,6 +132,8 @@ final class APIClient {
             if let place = location.place { wire["place"] = place }
             body["location"] = wire
         }
+        // Optional server-side: an older server ignores the key.
+        if let device { body["device"] = device.wire }
         // Present only on a "Do it" from the Ideas panel, ABSENT on every other
         // send. The server records the acceptance and tells Marlow which idea
         // it was; an id it doesn't recognise is dropped and the message still

@@ -470,6 +470,8 @@ final class ChatStore: ObservableObject {
     /// Read at send time for the `location` the message carries. Nil result =
     /// attach nothing (see `LocationProvider.currentLocation`).
     private let currentLocation: @MainActor () -> OutgoingLocation?
+    /// Whether panels open beside the chat; nil until `ChatView` has measured.
+    var windowIsWide: Bool?
 
     private var healthTask: Task<Void, Never>?
     private var activeTasks: [UUID: Task<Void, Never>] = [:]
@@ -887,12 +889,13 @@ final class ChatStore: ObservableObject {
         // must not carry a position that has since aged past the freshness
         // window, and nothing at all is the correct thing to send then.
         let location = currentLocation()
+        let device = OutgoingDevice(kind: .current, wide: windowIsWide)
         return try await withThrowingTaskGroup(of: MessageResponse.self) { group in
             group.addTask { [client, deviceToken] in
                 try await client.sendMessage(
                     text: text, clientMsgId: clientMsgId,
                     imagesBase64: imagesBase64, files: files, effort: effort,
-                    location: location, ideaId: ideaId, todoId: todoId, spoken: spoken, timeout: timeout,
+                    location: location, device: device, ideaId: ideaId, todoId: todoId, spoken: spoken, timeout: timeout,
                     deviceToken: deviceToken
                 )
             }
@@ -957,6 +960,8 @@ final class ChatStore: ObservableObject {
                     text: entry.text, clientMsgId: entry.clientMsgId,
                     imagesBase64: entry.photos.map { $0.base64EncodedString() },
                     files: entry.files.map(OutgoingFile.init), effort: effort, location: nil,
+                    // Written in another app's share sheet, not in this window.
+                    device: nil,
                     ideaId: nil, todoId: nil, spoken: false, timeout: nil, deviceToken: self.deviceToken
                 )
                 return .sent

@@ -37,6 +37,8 @@ Tags: *not started*, *specced* (ready for an implementor), *in progress*,
   iOS and web, waiting for Mike to try them. *in progress*
 - **Today widget** (`ios-widgets.md`): built for iPhone and iPad, waiting for Mike
   to try it. Ticking a to-do off from the widget is a possible next step. *in progress*
+- **Device context** (`device-context.md`): which device a message came from, told to
+  Marlow. Built on the server and both clients, waiting for Mike to try it. *in progress*
 - **Native iOS for L, then TestFlight** (`ios-testflight.md`): a cable
   build now with the web app as a fallback; TestFlight with Taylor first,
   then L. *not started*

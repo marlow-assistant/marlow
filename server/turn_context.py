@@ -508,6 +508,37 @@ def _location_sentence(now_epoch: float) -> str:
     return f" Their device put them {place}, reported {when}."
 
 
+_DEVICE_KINDS = {
+    "iphone": "an iPhone",
+    "ipad": "an iPad",
+    "android": "an Android device",
+    "computer": "a computer",
+}
+_DEVICE_APPS = {"ios": "the iPhone and iPad app", "web": "the web app"}
+
+
+def describe_device(raw: object) -> str | None:
+    """What a message was sent from, as words for the context line, or None for
+    absent or unrecognised (docs/tasks/device-context.md). Never raises.
+
+    Closed sets: every word comes from this file, none from the client, because
+    it goes into the prompt."""
+    if not isinstance(raw, dict):
+        return None
+    kind, app, wide = raw.get("kind"), raw.get("app"), raw.get("wide")
+    if not (isinstance(kind, str) and isinstance(app, str)):
+        return None
+    if kind not in _DEVICE_KINDS or app not in _DEVICE_APPS:
+        return None
+    window = ""
+    if wide is True:
+        window = ", in a wide window"
+    elif wide is False and kind in ("ipad", "computer"):
+        # A phone is always narrow, so there it says nothing.
+        window = ", in a narrow window"
+    return f"{_DEVICE_KINDS[kind]} ({_DEVICE_APPS[app]}){window}"
+
+
 # Prepended to a message spoken in voice mode (docs/tasks/voice-mode-hands-free.md,
 # Mike 2026-10-20: "be cautious of longer answers"). Every word of the reply
 # is read out in full, so length is the user's time, and markdown is noise:
@@ -569,6 +600,7 @@ def build_turn_context(
     resume: bool,
     session_id: str | None = None,
     source: str | None = None,
+    device: str | None = None,
     now: datetime | None = None,
 ) -> str:
     """The one-line block, or "" when there is nothing worth saying.
@@ -623,6 +655,8 @@ def build_turn_context(
         # Never raises.
         proposals = _stale_proposals_sentence() if source in active_turn.ATTENDED_SOURCES else ""
         where = _location_sentence(time.time() if now is None else now.timestamp()) + _day_sentence()
+        if device:
+            where += f" This message came from {device}."
         # Last of the reads and just before the gap, for the gap's reason: it
         # moves a cursor, so nothing that can still fail and drop the block
         # may come after it. Never raises. Local zone when the phone gave one,
@@ -653,9 +687,10 @@ def prepend_turn_context(
     resume: bool,
     session_id: str | None = None,
     source: str | None = None,
+    device: str | None = None,
 ) -> str:
     """Prompt with the context block in front, or unchanged if there is none.
 
     `resume` is required here for the same reason as in `build_turn_context`."""
-    context = build_turn_context(session_id=session_id, source=source, resume=resume)
+    context = build_turn_context(session_id=session_id, source=source, resume=resume, device=device)
     return f"{context}\n\n{prompt}" if context else prompt

@@ -666,6 +666,23 @@ struct APIClientTests {
         #expect(body["spoken"] == nil, "absent rather than false: an older server never sees the key")
     }
 
+    // MARK: - The device a message came from (docs/tasks/device-context.md)
+
+    @Test func sendMessageCarriesTheDevice() async throws {
+        StubURLProtocol.respond(json: #"{"turn_id": "t32"}"#, status: 202)
+
+        _ = try await makeClient().sendMessage(
+            text: "hi", device: OutgoingDevice(kind: .ipad, wide: true), deviceToken: "tok"
+        )
+
+        let body = try #require(StubURLProtocol.lastBodyJSON)
+        let device = try #require(body["device"] as? [String: Any])
+        #expect(device.keys.sorted() == ["app", "kind", "wide"], "never the device's name or model")
+        #expect(device["kind"] as? String == "ipad")
+        #expect(device["app"] as? String == "ios")
+        #expect(device["wide"] as? Bool == true)
+    }
+
     @Test func sendMessageHasNoIdeaIdKeyOnANormalSend() async throws {
         StubURLProtocol.respond(json: #"{"turn_id": "t21"}"#, status: 202)
 

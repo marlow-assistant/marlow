@@ -630,6 +630,19 @@ describe("CMP-6 files", () => {
   });
 });
 
+describe("the device a message is sent from", () => {
+  it("is read per attempt: a retry after the window narrows says so", async () => {
+    let wide = true;
+    h = makeHarness({ store: { device: () => ({ kind: "computer", app: "web", wide }) } });
+    h.server.script("POST /v1/message", json({ detail: "busy" }, 503));
+    await h.store.send("hi");
+    expect(posts()[0].body.device).toEqual({ kind: "computer", app: "web", wide: true });
+    wide = false;
+    await advance(4_000);
+    expect(posts()[1].body.device).toEqual({ kind: "computer", app: "web", wide: false });
+  });
+});
+
 describe("CMP-7 timezone and effort", () => {
   it("every message carries the timezone and the effort", async () => {
     h = makeHarness({ store: { initialEffort: "medium" } });

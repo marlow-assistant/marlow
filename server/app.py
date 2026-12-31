@@ -72,7 +72,7 @@ from server.permissions import PermissionRequest, permission_registry, similar_g
 from server.push import PushPayload, PushType, broadcast_nowait as push_broadcast_nowait
 from server.queue import TurnStatus, work_queue
 from server.transcribe import transcriber
-from server.turn_context import _schedule_zone, is_valid_timezone
+from server.turn_context import _schedule_zone, describe_device, is_valid_timezone
 from server.usage_state import usage_state
 
 logger = get_logger(__name__)
@@ -251,6 +251,10 @@ class MessageRequest(BaseModel):
     # `Any`, read as `is True`: warn-and-drop like the fields above, so a
     # malformed value reads as typed instead of 422ing the message.
     spoken: Any = None
+    # What this message was sent from: {"kind", "app", "wide"}
+    # (docs/tasks/device-context.md). `Any`, warn-and-drop like the fields
+    # above: anything outside describe_device's closed sets is no device.
+    device: Any = None
 
 
 def _parse_location(raw: dict[str, Any] | None) -> Location | None:
@@ -569,6 +573,10 @@ async def post_message(
     else:
         prompt = body.text
 
+    device = describe_device(body.device)
+    if device is None and body.device is not None:
+        logger.warning("ignoring unrecognised device %.80r", body.device)
+
     turn_id = work_queue.enqueue(
         prompt,
         in_conversation=True,
@@ -579,6 +587,7 @@ async def post_message(
         file_attachments=file_attachments,
         effort=effort,
         spoken=body.spoken is True,
+        device=device,
         # A retry whose row already existed under another turn_id (the first
         # turn ERRORed, or the queue's 600s window forgot it): the row is not
         # rewritten, so this turn's reply names it. Ignored by enqueue if the

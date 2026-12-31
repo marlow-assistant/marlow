@@ -29,6 +29,11 @@ struct ChatToolbar: ToolbarContent {
     let onIdeas: () -> Void
     let onTodos: () -> Void
 
+    /// The bar doesn't grow with the text size, so what is in it stops growing
+    /// too: the count was cut off by the glass, and the name would not fit
+    /// beside the buttons in a narrow iPad window.
+    private static let largestText = DynamicTypeSize.large
+
     /// The system's own toolbar buttons are this tall.
     private static let glassHeight: CGFloat = 44
 
@@ -41,6 +46,7 @@ struct ChatToolbar: ToolbarContent {
                             Circle().fill(Color.accentColor).frame(width: 8, height: 8).offset(x: 4, y: -2)
                         }
                     }
+                    .dynamicTypeSize(...Self.largestText)
             }
             .accessibilityLabel(ideasHaveNews ? "Ideas, new" : "Ideas")
             // Not `.badge`: that is always red, and this count is rarely urgent
@@ -50,6 +56,7 @@ struct ChatToolbar: ToolbarContent {
                     .overlay(alignment: .topTrailing) {
                         if todosBadge > 0 { CountBadge(count: todosBadge).offset(x: 5, y: -7) }
                     }
+                    .dynamicTypeSize(...Self.largestText)
             }
             .accessibilityLabel(todosBadge > 0 ? "To-dos, \(todosBadge) need attention" : "To-dos")
         }
@@ -57,11 +64,13 @@ struct ChatToolbar: ToolbarContent {
             Button(action: onAvatar) {
                 HStack(spacing: 8) {
                     MarlowAvatar(size: Self.glassHeight)
-                    Text("Marlow").font(.headline)
+                    Text("Marlow").font(.headline).lineLimit(1).fixedSize()
                 }
                 .padding(.trailing, 16)
                 .modifier(GlassCapsule())
                 .overlay { WorkingGlow(isWorking: isWorking) }
+                .contentShape(Capsule())
+                .dynamicTypeSize(...Self.largestText)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(isWorking ? "Marlow is working. Recent activity" : "Marlow. Recent activity")

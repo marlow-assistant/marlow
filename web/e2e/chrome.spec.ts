@@ -171,3 +171,16 @@ test("a docked panel stays docked when a keyboard shortens the window, and the e
   await frames(page);
   await expect(panelOf(page, "To-dos")).toHaveAttribute("data-dock", "left");
 });
+
+test("Settings: every choice has room inside its segment, Approximate too", async ({ page }) => {
+  await page.getByRole("button", { name: "Settings" }).click();
+  const room = await panelOf(page, "Settings").locator(".segment").evaluateAll((all) =>
+    all.map((b) => {
+      const text = document.createRange();
+      text.selectNodeContents(b);
+      return [b.textContent, (b.getBoundingClientRect().width - text.getBoundingClientRect().width) / 2] as const;
+    }),
+  );
+  expect(room.map(([label]) => label)).toContain("Approximate");
+  for (const [label, side] of room) expect(side, `${label}: space each side`).toBeGreaterThanOrEqual(10);
+});

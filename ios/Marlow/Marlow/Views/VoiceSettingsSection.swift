@@ -53,8 +53,11 @@ struct VoiceSettingsSection: View {
                 } label: {
                     Label(preview.isPlaying ? "Stop" : "Play a sample",
                           systemImage: preview.isPlaying ? "stop.fill" : "play.fill")
+                        // Disabled, iPadOS leaves the icon blue and turns the
+                        // words black, which reads as a button that is broken.
+                        .foregroundStyle(micInUse ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.tint))
                 }
-                .disabled(dock?.micInUse == true)
+                .disabled(micInUse)
                 Spacer()
                 Button("Delete (\(size))", role: .destructive) {
                     preview.release()
@@ -68,6 +71,8 @@ struct VoiceSettingsSection: View {
             Button("Download (\(size))") { models.download(.phonon) }
         }
     }
+
+    private var micInUse: Bool { dock?.micInUse == true }
 
     private var voiceSelection: Binding<NeuralVoice> {
         Binding(

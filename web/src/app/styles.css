@@ -2038,7 +2038,9 @@ button {
    ~356px and overflowed a 360px phone. The cap only bites there. */
 .segment {
   font-size: min(1rem, 4.4vw);
-  flex: 1;
+  /* From the label's width, not equal shares: a third of a docked Settings
+     panel left "Approximate" touching its ends (2026-12-31). */
+  flex: 1 1 auto;
   min-height: 36px;
   border: 0;
   border-radius: 7px;

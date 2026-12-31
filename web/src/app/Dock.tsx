@@ -8,10 +8,10 @@ export type PanelName = "ideas" | "todos" | "marlow" | "settings";
  * its side out: wide enough, but too short for a list. */
 export const DOCK_QUERY = "(min-width: 900px) and (min-height: 500px)";
 
-/** Each on its own button's side; Marlow's is in the middle, so it joins the
- * other lists (Mike, 2026-12-30). */
+/** Each on its own button's side; Marlow's is in the middle, and opens on the
+ * right (Mike, 2026-12-30). */
 export function sideOf(panel: PanelName): "left" | "right" {
-  return panel === "settings" ? "right" : "left";
+  return panel === "ideas" || panel === "todos" ? "left" : "right";
 }
 
 function subscribe(fn: () => void): () => void {

@@ -20,12 +20,12 @@ struct PanelPlacementTests {
         #expect(!PanelPlacement.docks(width: 956, isTall: false))
     }
 
-    /// Each on its own button's side; Marlow's is in the middle, so it joins
-    /// the other lists.
+    /// Each on its own button's side; Marlow's is in the middle, and opens on
+    /// the right (Mike, 2026-12-30).
     @Test func aPanelOpensOnItsButtonsSide() {
         #expect(PanelPlacement.edge(of: .ideas) == .leading)
         #expect(PanelPlacement.edge(of: .todos) == .leading)
-        #expect(PanelPlacement.edge(of: .marlow) == .leading)
+        #expect(PanelPlacement.edge(of: .marlow) == .trailing)
         #expect(PanelPlacement.edge(of: .settings) == .trailing)
     }
 

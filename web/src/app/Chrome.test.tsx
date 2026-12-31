@@ -181,7 +181,7 @@ describe("panels in a wide window", () => {
     expect(side("To-dos")).toBe("left");
     expect(screen.queryByRole("complementary", { name: "Ideas" })).toBeNull();
     fireEvent.click(button("Recent activity"));
-    expect(side("Marlow")).toBe("left");
+    expect(side("Marlow")).toBe("right");
     fireEvent.click(button("Settings"));
     expect(side("Settings")).toBe("right");
     // Not a dialog: the chat beside it still works.

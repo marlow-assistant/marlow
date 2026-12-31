@@ -14,7 +14,11 @@ enum PanelPlacement {
     }
 
     static func edge(of panel: PanelCommand) -> HorizontalEdge {
-        panel == .settings ? .trailing : .leading
+        switch panel {
+        case .ideas, .todos: return .leading
+        // Marlow's button is in the middle; Mike chose the right (2026-12-30).
+        case .marlow, .settings: return .trailing
+        }
     }
 
     /// What is open after a tap on a panel's button. Beside the chat the button

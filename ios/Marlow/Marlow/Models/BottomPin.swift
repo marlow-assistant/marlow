@@ -58,10 +58,13 @@ final class BottomPin {
     private var holdUntil = Date.distantPast
     private var launchUntil = Date.distantPast
 
-    /// A finger took the transcript: it goes where the finger says.
-    func letGo() {
-        holdUntil = .distantPast
-        launchUntil = .distantPast
+    /// A finger is on the transcript: it goes where the finger says.
+    var isTouched = false {
+        didSet {
+            guard isTouched else { return }
+            holdUntil = .distantPast
+            launchUntil = .distantPast
+        }
     }
 
     func changed(from old: Layout, to new: Layout, now: Date = Date()) -> Action {
@@ -82,6 +85,9 @@ final class BottomPin {
             guard !new.fits else { return .none }
             return newWidth ? .jump : .glide
         }
-        return holding && !new.fits ? .jump : .none
+        if holding, !new.fits { return .jump }
+        // The keyboard left, and took nothing with it: SwiftUI gives the room
+        // back but leaves the messages where the keyboard had pushed them.
+        return new.isPastTheEnd && !isTouched ? .glide : .none
     }
 }

@@ -84,8 +84,24 @@ struct BottomPinTests {
         let pin = BottomPin()
         let narrow = layout(width: 400)
         #expect(pin.changed(from: layout(), to: narrow, now: now) == .jump)
-        pin.letGo()
+        pin.isTouched = true
+        pin.isTouched = false
         #expect(pin.changed(from: narrow, to: layout(300, content: 3040, width: 400), now: now.addingTimeInterval(0.2)) == .none)
+    }
+
+    /// The iPad's hide-keyboard key: the room comes back at once and nothing
+    /// else moves the messages down into it, which left a gap under the last
+    /// one (Mike, 2026-12-30). Measured.
+    @Test func theKeyboardLeavingBringsTheLastMessageBackDown() {
+        func at(_ height: CGFloat) -> BottomPin.Layout {
+            .init(contentHeight: 993, offset: 628, container: CGSize(width: 495, height: height), topInset: 132)
+        }
+        #expect(BottomPin().changed(from: at(216), to: at(519), now: now) == .glide)
+
+        // Dragged away by a finger, the scroll view settles itself.
+        let dragged = BottomPin()
+        dragged.isTouched = true
+        #expect(dragged.changed(from: at(216), to: at(519), now: now) == .none)
     }
 
     /// Bouncing past the end is the finger's business.

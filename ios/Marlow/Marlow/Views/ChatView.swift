@@ -642,7 +642,7 @@ struct ChatView: View {
                     }
                 }
                 .onScrollPhaseChange { _, phase in
-                    if phase == .tracking || phase == .interacting { bottomPin.letGo() }
+                    bottomPin.isTouched = phase == .tracking || phase == .interacting
                 }
                 .onPreferenceChange(FollowedRowFramesKey.self) { frames in
                     followStreamingReply(frames: frames, proxy: proxy)

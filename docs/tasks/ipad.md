@@ -1,7 +1,7 @@
 # Marlow on iPad
 
 **Status:** in progress (2026-12-30). Part 1, the basics, is built on a branch
-and not yet tried on an iPad. Part 2 is direction only.
+and running on Mike's iPad, with a round of tweaks under way. Part 2 is direction only.
 
 Mike bought an 11-inch iPad Air (2026-12-30). The app was iPhone-only, so an
 iPad ran it as a scaled-up phone. With only the device family changed it
@@ -25,6 +25,12 @@ screen and Return on a keyboard didn't send.
   `onKeyPress` was tried first and doesn't work: iPadOS submits and drops the
   focus even when the app says it handled the key. The web client already
   sends on Return.
+- **The on-screen keyboard pushes the last message up** instead of covering it,
+  for someone already at the bottom; older messages being read stay put. **Starting
+  dictation leaves the keyboard as it was**: the text field is hidden under the
+  level bars rather than removed, which is what dropped it. Both came from
+  Mike's first try (2026-12-30), apply to the phone too, and are decided in
+  `KeyboardRules.swift`.
 - **Panel shortcuts** (`PanelCommands.swift`): ⌘1 Ideas, ⌘2 To-dos, ⌘3 Marlow,
   ⌘, Settings, and Escape closes a panel. They are menu commands, so iPadOS
   lists them in the menu bar and when ⌘ is held. Off while an approval, voice
@@ -37,8 +43,9 @@ both ring, and opening one doesn't clear the badge on the other.
 
 **Still owed on a real iPad:** Shift-Return adding a line and Escape closing
 a panel (the simulator's test keys never delivered either one), fast typing
-straight after Return, voice mode and its download, dictation, the camera, a
-push, and sharing into Marlow.
+straight after Return, dictation with the keyboard up, voice mode and its
+download, a push, and sharing into Marlow. Seen working there: dictation and
+the camera.
 
 ## Part 2: panels beside the chat
 

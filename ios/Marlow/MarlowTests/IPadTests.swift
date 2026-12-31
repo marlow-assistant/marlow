@@ -50,6 +50,31 @@ struct IPadTests {
         return try #require(measured)
     }
 
+    // MARK: - The on-screen keyboard
+
+    @Test func theKeyboardPushesTheLastMessageUp() {
+        #expect(KeyboardRules.keepsLastMessageInView(oldHeight: 1000, newHeight: 640, isFarFromBottom: false))
+    }
+
+    @Test func theKeyboardLeavesSomeoneReadingOlderMessagesAlone() {
+        #expect(!KeyboardRules.keepsLastMessageInView(oldHeight: 1000, newHeight: 640, isFarFromBottom: true))
+    }
+
+    /// The keyboard leaving gives room back; the first measurement (from 0) is
+    /// launch, where the initial anchor has already placed the transcript.
+    @Test func growingOrFirstMeasuringNeverScrolls() {
+        #expect(!KeyboardRules.keepsLastMessageInView(oldHeight: 640, newHeight: 1000, isFarFromBottom: false))
+        #expect(!KeyboardRules.keepsLastMessageInView(oldHeight: 0, newHeight: 640, isFarFromBottom: false))
+    }
+
+    /// The field keeps its focus while dictating, so Return can arrive then.
+    /// It must send what was said, not the draft without it.
+    @Test func returnWhileDictatingFinishesAndSends() {
+        #expect(KeyboardRules.submit(isRecording: true, canSend: true) == .finishDictation)
+        #expect(KeyboardRules.submit(isRecording: false, canSend: true) == .sendDraft)
+        #expect(KeyboardRules.submit(isRecording: false, canSend: false) == .nothing)
+    }
+
     // MARK: - Panel shortcuts
 
     @Test func panelShortcutsWorkFromThePlainChat() {

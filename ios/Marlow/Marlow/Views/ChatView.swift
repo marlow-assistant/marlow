@@ -781,7 +781,13 @@ struct ChatView: View {
                             if g.size.height != viewportHeight { viewportHeight = g.size.height }
                         }
                         .onChange(of: g.size.height) { _, h in
+                            let keepBottom = KeyboardRules.keepsLastMessageInView(
+                                oldHeight: viewportHeight, newHeight: h, isFarFromBottom: isFarFromBottom
+                            )
                             if h != viewportHeight { viewportHeight = h }
+                            if keepBottom, let last = store.messages.last {
+                                withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
+                            }
                         }
                 }
             }
@@ -894,6 +900,33 @@ struct ChatView: View {
         }
     }
 
+    /// The mic is on, or what it heard is being written out.
+    private var isDictating: Bool { dictation.isRecording || dictation.isTranscribing }
+
+    @ViewBuilder private var dictationStatus: some View {
+        if dictation.isRecording {
+            LevelMeterView(levelMeter: dictation.levelMeter)
+                .frame(height: 36)
+                // Air before the stop button so it reads as its own
+                // control, not the meter's last bar.
+                .padding(.trailing, 10)
+                // The + is hidden while recording; keep the bars off
+                // the pill's rounded edge.
+                .padding(.leading, 12)
+        } else if dictation.isTranscribing {
+            // Recognition now runs over the whole recording *after*
+            // Mike stops (DictationController, "record first,
+            // transcribe once"), so there is a real gap here where
+            // nothing has landed yet. Without this the field snaps
+            // back to empty and it reads as the mic having failed.
+            HStack(spacing: 8) {
+                ProgressView()
+                Text("Transcribing…").foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
     private var composer: some View {
         // spacing 0, because each control below carries its own 34x44 tap
         // target — the transparent margin inside those frames *is* the gap
@@ -979,45 +1012,29 @@ struct ChatView: View {
                     ? "Attach an image or a file from the camera, the photo library, the Files app or the clipboard"
                     : "Attach an image or a file from the photo library, the Files app or the clipboard")
             }
-            // Swaps in for the text field while dictating — the Claude
+            // Covers the text field while dictating — the Claude
             // iOS app does the same thing: replace the thing you'd type
             // into with a live "yes, I hear you" indicator, since a tap
             // to start gives no other feedback that the mic caught
             // anything until the transcript lands on send.
-            if dictation.isRecording {
-                LevelMeterView(levelMeter: dictation.levelMeter)
-                    .frame(height: 36)
-                    .padding(.vertical, 4)
-                    // Air before the stop button so it reads as its own
-                    // control, not the meter's last bar.
-                    .padding(.trailing, 10)
-                    // The + is hidden while recording; keep the bars off
-                    // the pill's rounded edge.
-                    .padding(.leading, 12)
-            } else if dictation.isTranscribing {
-                // Recognition now runs over the whole recording *after*
-                // Mike stops (DictationController, "record first,
-                // transcribe once"), so there is a real gap here where
-                // nothing has landed yet. Without this the field snaps
-                // back to empty and it reads as the mic having failed.
-                HStack(spacing: 8) {
-                    ProgressView()
-                    Text("Transcribing…").foregroundStyle(.secondary)
-                }
-                .frame(height: 36, alignment: .leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 4)
-            } else {
+            //
+            // The field is hidden, not removed: removing it dropped its
+            // focus, so the keyboard vanished under someone who had it up
+            // and came back when the words landed (Mike, on iPad,
+            // 2026-12-30). The keyboard now stays as it was found.
+            TextField("Message Marlow", text: $draft, axis: .vertical)
                 // Plain, inside the pill: the pill is the border now.
                 // Vertical padding centres one line against the 44pt
                 // controls and lets further lines grow the pill upward.
-                TextField("Message Marlow", text: $draft, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .lineLimit(1...5)
-                    .focused($draftFocused)
-                    .onSubmit { submitDraftFromKeyboard() }
-                    .padding(.vertical, 11)
-            }
+                .textFieldStyle(.plain)
+                .lineLimit(1...5)
+                .focused($draftFocused)
+                .onSubmit { submitDraftFromKeyboard() }
+                .padding(.vertical, 11)
+                .opacity(isDictating ? 0 : 1)
+                .allowsHitTesting(!isDictating)
+                .accessibilityHidden(isDictating)
+                .overlay { dictationStatus }
             // Push-to-dictate (docs/tasks/voice-mode.md): tap to start,
             // tap again to stop. Which button ends it decides where the
             // transcript goes — stop means "let me look at it," send means
@@ -1182,7 +1199,11 @@ struct ChatView: View {
     /// (iPad simulator, 2026-12-30).
     private func submitDraftFromKeyboard() {
         draftFocused = true
-        if canSend { sendDraft() }
+        switch KeyboardRules.submit(isRecording: dictation.isRecording, canSend: canSend) {
+        case .sendDraft: sendDraft()
+        case .finishDictation: dictation.stopAndSend()
+        case .nothing: break
+        }
     }
 
     private func sendDraft() {

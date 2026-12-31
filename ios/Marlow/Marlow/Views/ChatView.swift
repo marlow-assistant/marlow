@@ -1073,6 +1073,10 @@ struct ChatView: View {
                     // "finish and send," which is Mike's ask (2026-08-16) and
                     // the reason this button is no longer inert mid-dictation.
                     if dictation.isRecording {
+                        // Tapping send puts the keyboard away here as it does
+                        // for typed text; stopping keeps it, to type more
+                        // (Mike, 2026-12-30, as the Claude app does).
+                        draftFocused = false
                         dictation.stopAndSend()
                     } else {
                         submitDraft()

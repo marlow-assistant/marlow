@@ -28,7 +28,8 @@ screen and Return on a keyboard didn't send.
 - **The on-screen keyboard pushes the last message up** instead of covering it,
   for someone already at the bottom; older messages being read stay put. **Starting
   dictation leaves the keyboard as it was**: the text field is hidden under the
-  level bars rather than removed, which is what dropped it. Both came from
+  level bars rather than removed, which is what dropped it. Stopping keeps it up, to
+  type more; tapping send puts it away, as for typed text. Both came from
   Mike's first try (2026-12-30), apply to the phone too, and are decided in
   `KeyboardRules.swift`.
 - **Panel shortcuts** (`PanelCommands.swift`): ⌘1 Ideas, ⌘2 To-dos, ⌘3 Marlow,

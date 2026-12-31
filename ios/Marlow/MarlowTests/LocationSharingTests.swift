@@ -244,7 +244,10 @@ struct LocationSharingTests {
         await awaitSettled(store)
 
         let sent = try requireCount(await fake.sentMessages, 2)
-        #expect(sent.map(\.device?.wide) == [false, true])
+        // Unknown, not narrow: a message resent at launch goes before layout.
+        #expect(sent[0].device?.wide == nil)
+        #expect(sent[0].device?.wire["wide"] == nil)
+        #expect(sent[1].device?.wide == true)
         #expect(sent[0].device?.kind == OutgoingDevice.Kind.current)
     }
 }

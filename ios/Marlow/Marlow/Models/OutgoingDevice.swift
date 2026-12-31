@@ -13,8 +13,14 @@ struct OutgoingDevice: Equatable, Sendable {
     }
 
     let kind: Kind
-    /// Whether panels open beside the chat (`PanelPlacement`).
-    let wide: Bool
+    /// Whether panels open beside the chat (`PanelPlacement`). Nil, and absent
+    /// on the wire, until the window has been measured: a message resent at
+    /// launch goes out before layout, and "narrow" would be a guess.
+    let wide: Bool?
 
-    var wire: [String: Any] { ["kind": kind.rawValue, "app": "ios", "wide": wide] }
+    var wire: [String: Any] {
+        var fields: [String: Any] = ["kind": kind.rawValue, "app": "ios"]
+        if let wide { fields["wide"] = wide }
+        return fields
+    }
 }

@@ -132,6 +132,7 @@ describe("Pairing", () => {
   ])("names the device %s", (expected, ua, touchPoints) => {
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue(ua);
     Object.defineProperty(navigator, "maxTouchPoints", { configurable: true, value: touchPoints });
+    vi.stubGlobal("screen", { width: 820, height: 1180 });
     render(<Pairing onPaired={() => {}} />);
     expect((screen.getByLabelText("Device name") as HTMLInputElement).value).toBe(expected);
   });

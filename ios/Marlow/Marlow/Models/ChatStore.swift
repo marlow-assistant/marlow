@@ -470,8 +470,8 @@ final class ChatStore: ObservableObject {
     /// Read at send time for the `location` the message carries. Nil result =
     /// attach nothing (see `LocationProvider.currentLocation`).
     private let currentLocation: @MainActor () -> OutgoingLocation?
-    /// Whether panels open beside the chat; `ChatView` keeps it current.
-    var windowIsWide = false
+    /// Whether panels open beside the chat; nil until `ChatView` has measured.
+    var windowIsWide: Bool?
 
     private var healthTask: Task<Void, Never>?
     private var activeTasks: [UUID: Task<Void, Never>] = [:]

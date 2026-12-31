@@ -1,11 +1,28 @@
 import SwiftUI
 
-/// The chat's top row as a standard toolbar: the system draws the glass, keeps
-/// it clear of the iPad window controls and softens the messages passing
-/// behind it (docs/tasks/ipad.md).
+/// The chat's top row: Ideas and To-dos, Marlow's face and name, Settings.
+///
+/// A standard toolbar, so the system draws the glass and keeps it clear of the
+/// iPad's window controls. It replaced a header drawn by hand, which had to do
+/// both itself (Mike, 2026-12-30, docs/tasks/ipad.md).
+///
+/// The face says whose conversation this is, and its glow says that Marlow is
+/// working, from anywhere in the transcript. What it is doing is said at the
+/// foot of the chat (`WorkingIndicator`), not here (Mike, 2026-12-22: it
+/// belongs lower down, where the web had it). The model and effort were here
+/// once too, and are in Settings (2026-10-12, Mike: low value).
+///
+/// Tapping the face opens what Marlow has done. Settings stays on the gear,
+/// Mike's call, 2026-09-28.
 struct ChatToolbar: ToolbarContent {
+    /// A turn is in flight.
     let isWorking: Bool
+    /// A spotlight is waiting, or an idea has arrived since the panel was last
+    /// opened (`IdeaFormat.showsDot`). A dot, never a count.
     let ideasHaveNews: Bool
+    /// Overdue to-dos plus suggestions waiting on an answer
+    /// (`TodoFormat.badgeCount`); no badge at 0. A count, because how many is
+    /// the point.
     let todosBadge: Int
     let onSettings: () -> Void
     let onAvatar: () -> Void

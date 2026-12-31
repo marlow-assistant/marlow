@@ -65,18 +65,6 @@ struct IPadTests {
         ])
     }
 
-    /// The narrowest window: the buttons, moved clear of the window controls,
-    /// reach past where a centred avatar starts.
-    @Test func theAvatarMakesRoomForTheButtonsInANarrowWindow() {
-        #expect(PresenceHeader.avatarShift(buttonsEnd: 172, width: 374) == 21)
-    }
-
-    @Test func theAvatarStaysCentredWhereItFits() {
-        #expect(PresenceHeader.avatarShift(buttonsEnd: 104, width: 393) == 0)
-        #expect(PresenceHeader.avatarShift(buttonsEnd: 172, width: 590) == 0)
-        #expect(PresenceHeader.avatarShift(buttonsEnd: 0, width: 0) == 0)
-    }
-
     // MARK: - The on-screen keyboard
 
     /// The field keeps its focus while dictating, so Return can arrive then.

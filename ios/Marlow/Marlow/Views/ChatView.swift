@@ -117,7 +117,7 @@ struct ChatView: View {
     /// The draft as it stood when dictation began, until its words land.
     @State private var draftBeforeDictation: String?
     /// The height of the readable transcript: the scroll view's own frame,
-    /// which the header's `.safeAreaInset` has already shortened. Not
+    /// which the toolbar has already shortened. Not
     /// `viewportHeight`, which includes the strip under the header.
     ///
     /// Measured on the simulator (2026-09-29): the `"transcript"` coordinate
@@ -127,6 +127,7 @@ struct ChatView: View {
     /// lands a row's bottom at exactly this height. So the readable region
     /// in that space is `0...readableHeight`.
     @State private var readableHeight: CGFloat = 0
+    @State private var statusBarHeight: CGFloat = 0
 
     init(deviceToken: String, location: LocationProvider) {
         _store = StateObject(wrappedValue: ChatStore(
@@ -149,7 +150,26 @@ struct ChatView: View {
     #endif
 
     var body: some View {
-        chatWithLifecycle
+        // The stack is in here, not round ChatView, so voice mode and the
+        // approval card below go over the toolbar too. A toolbar is drawn above
+        // everything inside its stack, so its buttons stayed on top of both.
+        NavigationStack {
+            chatWithLifecycle
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ChatToolbar(
+                    isWorking: ChatPresence.status(in: store.messages) != nil,
+                    ideasHaveNews: ideasStore.showsDot,
+                    todosBadge: todosStore.badgeCount,
+                    onSettings: { showingSettings = true },
+                    onAvatar: { showingMarlow = true },
+                    onIdeas: { showingIdeas = true },
+                    onTodos: { showingTodos = true }
+                )
+            }
+        }
+        .environment(\.statusBarHeight, statusBarHeight)
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { statusBarHeight = $0 }
         .focusedSceneValue(\.panelOpener, PanelOpener(
             isEnabled: PanelOpener.isEnabled(
                 approvalPending: store.pendingPermission != nil,
@@ -158,25 +178,6 @@ struct ChatView: View {
             ),
             open: openPanel
         ))
-        // No navigation bar: `PresenceHeader` floats over the transcript and
-        // carries everything the bar did — the face and the gear (the
-        // "Sonnet/Low" diagnostic Mike asked for on 2026-08-27 lived here as
-        // a chip until 2026-10-12; it is in Settings now). Hidden rather than
-        // restyled because a bar reserves its height whether or not anything
-        // scrolls under it, and the point of floating is that the transcript
-        // gets that height back.
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ChatToolbar(
-                isWorking: ChatPresence.status(in: store.messages) != nil,
-                ideasHaveNews: ideasStore.showsDot,
-                todosBadge: todosStore.badgeCount,
-                onSettings: { showingSettings = true },
-                onAvatar: { showingMarlow = true },
-                onIdeas: { showingIdeas = true },
-                onTodos: { showingTodos = true }
-            )
-        }
         // One `.sheet`, not two independent ones: SwiftUI only ever presents
         // one sheet at a time from a given view, and stacking a second
         // `.sheet(isPresented:)` for Settings alongside the permission
@@ -222,8 +223,7 @@ struct ChatView: View {
                 WhatsNewSheet(store: whatsNew)
             }
         }
-        // Above everything in ChatView, the floating `PresenceHeader`
-        // included, and an overlay rather than a row so the transcript's
+        // Above everything in ChatView, and an overlay rather than a row so the transcript's
         // layout is untouched: no scroll jump when a request arrives or is
         // answered. Not while dictating — see `permissionPillRequest`.
         // Under the approval card, never over it: a request that arrives
@@ -711,9 +711,6 @@ struct ChatView: View {
                         Image(systemName: "arrow.down")
                             .font(.headline.bold())
                             .frame(width: 44, height: 44)
-                            // Same material and hairline as the gear in
-                            // `PresenceHeader` (`FloatingIconButton`), so
-                            // the two floating controls read as one family.
                             .background(.regularMaterial, in: Circle())
                             .overlay(Circle().stroke(Color.primary.opacity(0.08), lineWidth: 0.5))
                             .shadow(radius: 3, y: 1)
@@ -2169,8 +2166,6 @@ private struct Banner<Trailing: View>: View {
             if let trailing { trailing }
         }
         .padding(.horizontal, 8)
-        // Inside the colour: the strip is the window's top row when it shows.
-        .clearOfWindowControls()
         .background(color)
     }
 }
@@ -2685,9 +2680,7 @@ private struct ReadingAloudPill: View {
 }
 
 #Preview {
-    NavigationStack {
-        ChatView(deviceToken: "preview-token", location: LocationProvider())
-            .environmentObject(SessionStore())
-            .environmentObject(LocationProvider())
-    }
+    ChatView(deviceToken: "preview-token", location: LocationProvider())
+        .environmentObject(SessionStore())
+        .environmentObject(LocationProvider())
 }

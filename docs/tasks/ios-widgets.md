@@ -27,6 +27,7 @@ next, without opening the app.
   a to-do ticked there can stay on the widget until its next refresh. Otherwise iOS refreshes it about every half hour, or less often if
   it is rationing, and only when the box can be reached, so Tailscale has to be on.
 - **The last answer is kept** in the App Group for when the box can't be reached.
+  To-dos and ideas are kept separately, so one failing doesn't cost the other.
   Unpairing deletes it, and so does the box refusing the token, so a phone that has
   been shut out stops showing the list at its next refresh.
 - **It redraws without fetching** at midnight and when a timed to-do falls due or a
@@ -37,7 +38,9 @@ next, without opening the app.
   app, so no web page or other app can use it.
 
 Seen on the iPad simulator against the dev server (2026-12-31): fetching, both taps,
-a cold launch from a tap. Not seen: a real device, the Lock Screen one, StandBy.
+a cold launch from a tap, a tick showing after leaving a full-screen Marlow, the kept
+list with the server off, a to-do turning overdue, medium and large at two text sizes.
+Not seen: a real device, the small one with real data, the Lock Screen one, StandBy.
 
 StandBy, on a charging iPhone, can show the small one with its titles while locked,
 if someone adds it there. iOS hides the titles when widgets are turned off for a

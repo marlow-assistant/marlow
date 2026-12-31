@@ -159,6 +159,7 @@ final class IdeasStore: ObservableObject {
         } catch {
             return false
         }
+        TodayRefresh.changed()
         if let sent { reasons[idea.id] = sent }
         return true
     }

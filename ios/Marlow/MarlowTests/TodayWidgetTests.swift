@@ -90,7 +90,7 @@ struct TodayWidgetTests {
     }
 
     @Test func fetchesBothListsAsThePairedDevice() async {
-        let feed = TodayFeed(token: "tok", baseURL: base, cacheFile: cacheFile()) { request in
+        let feed = TodayFeed(credential: .token("tok"), baseURL: base, cacheFile: cacheFile()) { request in
             #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer tok")
             #expect(request.url!.host == "box.example")
             return answer(request)
@@ -102,12 +102,12 @@ struct TodayWidgetTests {
 
     @Test func outOfReachItShowsTheLastAnswer() async {
         let file = cacheFile()
-        _ = await TodayFeed(token: "tok", baseURL: base, cacheFile: file) { answer($0) }.load()
-        let offline = TodayFeed(token: "tok", baseURL: base, cacheFile: file) { _ in throw URLError(.timedOut) }
+        _ = await TodayFeed(credential: .token("tok"), baseURL: base, cacheFile: file) { answer($0) }.load()
+        let offline = TodayFeed(credential: .token("tok"), baseURL: base, cacheFile: file) { _ in throw URLError(.timedOut) }
         guard case .ready(let lists) = await offline.load() else { Issue.record("not ready"); return }
         #expect(lists.todos.map(\.id) == ["t1"])
 
-        let never = TodayFeed(token: "tok", baseURL: base, cacheFile: cacheFile()) { _ in throw URLError(.timedOut) }
+        let never = TodayFeed(credential: .token("tok"), baseURL: base, cacheFile: cacheFile()) { _ in throw URLError(.timedOut) }
         #expect(await never.load() == .unreachable)
     }
 
@@ -115,13 +115,41 @@ struct TodayWidgetTests {
     @Test func anUnpairedDeviceShowsNothingItKept() async {
         for status in [nil, 401] as [Int?] {
             let file = cacheFile()
-            _ = await TodayFeed(token: "tok", baseURL: base, cacheFile: file) { answer($0) }.load()
-            let feed = TodayFeed(token: status == nil ? nil : "tok", baseURL: base, cacheFile: file) {
+            _ = await TodayFeed(credential: .token("tok"), baseURL: base, cacheFile: file) { answer($0) }.load()
+            let feed = TodayFeed(credential: status == nil ? .missing : .token("tok"), baseURL: base, cacheFile: file) {
                 answer($0, status: status ?? 200)
             }
             #expect(await feed.load() == .unpaired)
             #expect(!FileManager.default.fileExists(atPath: file.path))
         }
+    }
+
+    /// Before the first unlock after a restart the Keychain can't be read. That
+    /// isn't signed out, so the kept answer stays.
+    @Test func aLockedKeychainIsNotUnpaired() async {
+        let file = cacheFile()
+        let locked = { TodayFeed(credential: .unreadable, baseURL: base, cacheFile: file) { answer($0) } }
+        #expect(await locked().load() == .unreachable)
+        _ = await TodayFeed(credential: .token("tok"), baseURL: base, cacheFile: file) { answer($0) }.load()
+        guard case .ready(let lists) = await locked().load() else { Issue.record("not ready"); return }
+        #expect(lists.todos.map(\.id) == ["t1"])
+    }
+
+    /// No answer about ideas doesn't cost the to-dos, or the ideas kept before.
+    @Test func oneListFailingLeavesTheOther() async {
+        let file = cacheFile()
+        let ideasDown = { TodayFeed(credential: .token("tok"), baseURL: base, cacheFile: file) {
+            answer($0, status: $0.url!.path == "/v1/ideas" ? 500 : 200)
+        } }
+        #expect(await ideasDown().load().ids == [["t1"], []])
+        _ = await TodayFeed(credential: .token("tok"), baseURL: base, cacheFile: file) { answer($0) }.load()
+        #expect(await ideasDown().load().ids == [["t1"], ["i1"]])
+
+        // To-dos never seen: say so, not "Nothing on your list."
+        let todosDown = TodayFeed(credential: .token("tok"), baseURL: base, cacheFile: cacheFile()) {
+            answer($0, status: $0.url!.path == "/v1/todos" ? 500 : 200)
+        }
+        #expect(await todosDown.load() == .unreachable)
     }
 
     // MARK: Tapping
@@ -130,5 +158,13 @@ struct TodayWidgetTests {
         #expect(TodayLink.panel(for: TodayLink.todos) == .todos)
         #expect(TodayLink.panel(for: TodayLink.ideas) == .ideas)
         #expect(TodayLink.panel(for: URL(string: "https://example.com/todos")!) == nil)
+    }
+}
+
+private extension TodayFeed.State {
+    /// The to-dos' ids, then the ideas'. Nil when there are no lists.
+    var ids: [[String]]? {
+        guard case .ready(let lists) = self else { return nil }
+        return [lists.todos.map(\.id), lists.ideas.map(\.id)]
     }
 }

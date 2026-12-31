@@ -103,22 +103,32 @@ private struct ListsView: View {
             switch family {
             case .systemMedium:
                 HStack(alignment: .top, spacing: 16) {
-                    list(3)
+                    fitting(3) { list($0) }
                     if let idea { ideaCard(idea, lines: 4) }
                 }
             case .systemLarge:
-                VStack(alignment: .leading, spacing: 12) {
-                    list(6)
-                    if let idea {
-                        Divider()
-                        ideaCard(idea, lines: 2)
+                fitting(6) { limit in
+                    VStack(alignment: .leading, spacing: 12) {
+                        list(limit)
+                        if let idea {
+                            Divider()
+                            ideaCard(idea, lines: 2)
+                        }
                     }
                 }
             default:
-                list(3)
+                fitting(3) { list($0) }
             }
         }
         .widgetURL(TodayLink.todos)
+    }
+
+    /// As many to-dos as there is height for: that depends on the device, on
+    /// how many have a due line, and on the text size.
+    private func fitting(_ most: Int, @ViewBuilder _ content: @escaping (Int) -> some View) -> some View {
+        ViewThatFits(in: .vertical) {
+            ForEach((1...most).reversed(), id: \.self) { content($0) }
+        }
     }
 
     private var idea: Idea? { TodayFormat.idea(lists.ideas, now: now, calendar: .current) }

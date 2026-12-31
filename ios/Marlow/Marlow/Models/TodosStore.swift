@@ -183,6 +183,7 @@ final class TodosStore: ObservableObject {
                 let fresh = try await api.moveTodo(id: todo.id, before: before, deviceToken: deviceToken)
                 notice = nil
                 generation += 1
+                TodayRefresh.changed()
                 todos = fresh.filter { $0.state != .dropped }
             } catch APIError.server(let status, _) where status == 404 || status == 409 {
                 todos = TodoFormat.inOrder(todos, of: shown)
@@ -204,6 +205,7 @@ final class TodosStore: ObservableObject {
             let answered = try await send()
             notice = nil
             generation += 1
+            TodayRefresh.changed()
             if holdsPlace, held[todo.id] == nil { held[todo.id] = todo }
             // A drop answers with the item as dropped; it leaves the list.
             if answered.state == .dropped {

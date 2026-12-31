@@ -161,14 +161,18 @@ struct ChatView: View {
     }
     #endif
 
+    private func canOpenPanel(whatsNew: Bool) -> Bool {
+        PanelOpener.isEnabled(
+            approvalPending: store.pendingPermission != nil,
+            voiceMode: showingVoiceMode, whatsNew: whatsNew,
+            otherCover: showingCamera || showingPhotoPicker || showingFileImporter || showingPreview
+        )
+    }
+
     var body: some View {
         chatAndDock
         .focusedSceneValue(\.panelOpener, PanelOpener(
-            isEnabled: PanelOpener.isEnabled(
-                approvalPending: store.pendingPermission != nil,
-                voiceMode: showingVoiceMode, whatsNew: showingWhatsNew,
-                otherCover: showingCamera || showingPhotoPicker || showingFileImporter || showingPreview
-            ),
+            isEnabled: canOpenPanel(whatsNew: showingWhatsNew),
             open: tapPanel
         ))
         // One `.sheet`, not two independent ones: SwiftUI only ever presents
@@ -490,10 +494,10 @@ struct ChatView: View {
         #endif
         // Launch fetch; later foregrounds go through `onChange(of: scenePhase)`.
         .task { await ideasStore.refresh() }
-        // A tap on the Today widget. Under an approval card or voice mode the
-        // panel waits its turn, as any other does.
+        // A tap on the Today widget, under the rule for the panel keys. What's
+        // new is the exception: a tap from the Home Screen asked for the panel.
         .onOpenURL { url in
-            if let panel = TodayLink.panel(for: url), !showingPreview { openedPanel = panel }
+            if let panel = TodayLink.panel(for: url), canOpenPanel(whatsNew: false) { openedPanel = panel }
         }
         .task { await todosStore.refresh() }
         .task { await pullPreferences() }

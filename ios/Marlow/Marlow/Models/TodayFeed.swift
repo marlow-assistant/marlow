@@ -61,11 +61,11 @@ struct TodayFeed {
     }
 
     private struct Kept: Codable {
-        let todos: Data
-        let ideas: Data
+        let todos: Data?
+        let ideas: Data?
     }
 
-    let token: String?
+    let credential: SharedCredential.Reading
     let baseURL: URL
     let cacheFile: URL
     var fetch: @Sendable (URLRequest) async throws -> (Data, URLResponse)
@@ -77,55 +77,65 @@ struct TodayFeed {
     }
 
     func load() async -> State {
-        guard token != nil else {
+        let kept = (try? Data(contentsOf: cacheFile)).flatMap { try? JSONDecoder().decode(Kept.self, from: $0) }
+        guard case .token(let token) = credential else {
+            if credential == .unreadable { return state(kept) }
             forget()
             return .unpaired
         }
-        do {
-            async let todos = get("/v1/todos")
-            async let ideas = get("/v1/ideas")
-            let fresh = try await Kept(todos: todos, ideas: ideas)
-            let lists = try decoded(fresh)
-            // Readable on a locked device once it has been unlocked since a
-            // restart, as the token is: the Lock Screen widget needs it.
-            try? JSONEncoder().encode(fresh).write(
-                to: cacheFile, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
-            )
-            return .ready(lists)
-        } catch let error as URLError where error.code == .userAuthenticationRequired {
+        async let todos = get("/v1/todos", token, as: TodosResponse.self)
+        async let ideas = get("/v1/ideas", token, as: IdeasResponse.self)
+        let answers = await (todos: todos, ideas: ideas)
+        if answers.todos == .shutOut || answers.ideas == .shutOut {
             // Shut out from the box: a lost phone must stop showing the list.
             forget()
             return .unpaired
-        } catch {
-            guard let data = try? Data(contentsOf: cacheFile),
-                  let kept = try? JSONDecoder().decode(Kept.self, from: data),
-                  let lists = try? decoded(kept)
-            else { return .unreachable }
-            return .ready(lists)
         }
+        // Each on its own: no answer about ideas doesn't cost the to-dos.
+        let now = Kept(todos: answers.todos.data ?? kept?.todos, ideas: answers.ideas.data ?? kept?.ideas)
+        // Readable on a locked device once it has been unlocked since a
+        // restart, as the token is: the Lock Screen widget needs it.
+        try? JSONEncoder().encode(now).write(
+            to: cacheFile, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+        )
+        return state(now)
+    }
+
+    /// Without to-dos there is nothing to show: an empty list would claim there
+    /// are none.
+    private func state(_ kept: Kept?) -> State {
+        let decoder = JSONDecoder()
+        guard let todos = kept?.todos.flatMap({ try? decoder.decode(TodosResponse.self, from: $0) }) else {
+            return .unreachable
+        }
+        let ideas = kept?.ideas.flatMap { try? decoder.decode(IdeasResponse.self, from: $0) }
+        return .ready(TodayLists(todos: todos.todos, ideas: ideas?.ideas ?? []))
     }
 
     func forget() {
         try? FileManager.default.removeItem(at: cacheFile)
     }
 
-    private func decoded(_ kept: Kept) throws -> TodayLists {
-        let decoder = JSONDecoder()
-        return TodayLists(
-            todos: try decoder.decode(TodosResponse.self, from: kept.todos).todos,
-            ideas: try decoder.decode(IdeasResponse.self, from: kept.ideas).ideas
-        )
+    private enum Answer: Equatable {
+        case fresh(Data)
+        case shutOut
+        case none
+
+        var data: Data? {
+            guard case .fresh(let data) = self else { return nil }
+            return data
+        }
     }
 
-    private func get(_ path: String) async throws -> Data {
+    private func get<T: Decodable>(_ path: String, _ token: String, as type: T.Type) async -> Answer {
         var request = URLRequest(url: baseURL.appendingPathComponent(path))
-        request.setValue("Bearer \(token ?? "")", forHTTPHeaderField: "Authorization")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.timeoutInterval = NotificationShared.requestTimeout
-        let (data, response) = try await fetch(request)
+        guard let (data, response) = try? await fetch(request) else { return .none }
         switch (response as? HTTPURLResponse)?.statusCode {
-        case 200: return data
-        case 401: throw URLError(.userAuthenticationRequired)
-        default: throw URLError(.badServerResponse)
+        case 401: return .shutOut
+        case 200 where (try? JSONDecoder().decode(type, from: data)) != nil: return .fresh(data)
+        default: return .none
         }
     }
 }
@@ -135,7 +145,7 @@ extension TodayFeed {
     /// URL cache nothing clears.
     static var paired: TodayFeed {
         let session = URLSession(configuration: .ephemeral)
-        return TodayFeed(token: SharedCredential.load(), baseURL: PairedHost.url(), cacheFile: keptFile) {
+        return TodayFeed(credential: SharedCredential.read(), baseURL: PairedHost.url(), cacheFile: keptFile) {
             try await session.data(for: $0)
         }
     }

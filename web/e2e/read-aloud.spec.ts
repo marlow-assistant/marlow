@@ -28,7 +28,7 @@ async function fakeSpeech(page: Page): Promise<void> {
   });
 }
 
-test("holding a reply offers Read aloud; the pill stops it", async ({ newDevice }) => {
+test("holding a reply offers Read aloud; the pill stops it", async ({ newDevice }, testInfo) => {
   const { page } = await newDevice({ setup: fakeSpeech });
   const { reply } = await exchange(page);
   const bubble = reply.locator(".bubble");
@@ -37,7 +37,9 @@ test("holding a reply offers Read aloud; the pill stops it", async ({ newDevice 
   const cancels = () => page.evaluate(() => (window as unknown as { __cancels: number }).__cancels);
 
   await bubble.click({ button: "right" });
-  await expect(menu.getByRole("menuitem")).toHaveText(["Copy", "Read aloud"]);
+  // Only a window wide enough to dock has somewhere to open it beside.
+  const beside = testInfo.project.name === "desktop" ? ["Open beside chat"] : [];
+  await expect(menu.getByRole("menuitem")).toHaveText(["Copy", "Read aloud", ...beside]);
   const box = (await menu.boundingBox())!;
   expect(box.y).toBeGreaterThanOrEqual(0);
   expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height);

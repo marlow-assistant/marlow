@@ -422,10 +422,11 @@ struct ChatView: View {
             // the mic.
             StatusStrip(statuses: activeStatuses, usageText: usageHighText)
 
-            transcript
+            transcript.modifier(ClearTopEdge())
 
             footer.readableColumn()
         }
+        .overlay(alignment: .top) { StatusBarFade() }
     }
 
     /// Everything under the transcript, in the same column as the messages.

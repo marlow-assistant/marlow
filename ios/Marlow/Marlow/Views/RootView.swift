@@ -5,6 +5,7 @@ import SwiftUI
 struct RootView: View {
     @EnvironmentObject private var session: SessionStore
     @EnvironmentObject private var location: LocationProvider
+    @State private var statusBarHeight: CGFloat = 0
 
     var body: some View {
         NavigationStack {
@@ -24,6 +25,8 @@ struct RootView: View {
             }
             #endif
         }
+        .environment(\.statusBarHeight, statusBarHeight)
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { statusBarHeight = $0 }
     }
 }
 

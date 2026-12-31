@@ -12,6 +12,9 @@ struct ChatToolbar: ToolbarContent {
     let onIdeas: () -> Void
     let onTodos: () -> Void
 
+    /// The system's own toolbar buttons are this tall.
+    private static let glassHeight: CGFloat = 44
+
     var body: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarLeading) {
             Button(action: onIdeas) {
@@ -23,19 +26,27 @@ struct ChatToolbar: ToolbarContent {
                     }
             }
             .accessibilityLabel(ideasHaveNews ? "Ideas, new" : "Ideas")
-            Button(action: onTodos) { Image(systemName: "checklist") }
-                .badge(todosBadge)
-                .accessibilityLabel(todosBadge > 0 ? "To-dos, \(todosBadge) need attention" : "To-dos")
+            // Not `.badge`: that is always red, and this count is rarely urgent
+            // (Mike, 2026-12-30).
+            Button(action: onTodos) {
+                Image(systemName: "checklist")
+                    .overlay(alignment: .topTrailing) {
+                        if todosBadge > 0 { CountBadge(count: todosBadge).offset(x: 5, y: -7) }
+                    }
+            }
+            .accessibilityLabel(todosBadge > 0 ? "To-dos, \(todosBadge) need attention" : "To-dos")
         }
         ToolbarItem(placement: .principal) {
             Button(action: onAvatar) {
                 HStack(spacing: 8) {
-                    MarlowAvatar(size: 34)
+                    MarlowAvatar(size: Self.glassHeight)
                         .overlay {
                             WorkingRing(isWorking: isWorking)
                         }
                     Text("Marlow").font(.headline)
                 }
+                .padding(.trailing, 16)
+                .modifier(GlassCapsule())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(isWorking ? "Marlow is working. Recent activity" : "Marlow. Recent activity")
@@ -44,6 +55,74 @@ struct ChatToolbar: ToolbarContent {
             Button(action: onSettings) { Image(systemName: "gearshape") }
                 .accessibilityLabel("Settings")
         }
+    }
+}
+
+private struct CountBadge: View {
+    let count: Int
+
+    var body: some View {
+        Text(count > 99 ? "99+" : "\(count)")
+            .font(.system(size: 10, weight: .bold))
+            .monospacedDigit()
+            .foregroundStyle(.white)
+            .padding(.horizontal, 4)
+            .frame(minWidth: 16, minHeight: 16)
+            .background(Color.accentColor, in: Capsule())
+            .fixedSize()
+            .accessibilityHidden(true)
+    }
+}
+
+/// The glass the system puts behind toolbar buttons, which it leaves off the
+/// middle item. Messages pass right behind the name, so it needs some.
+private struct GlassCapsule: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.glassEffect(.regular.interactive(), in: .capsule)
+        } else {
+            content.background(.regularMaterial, in: Capsule())
+        }
+    }
+}
+
+/// Lets messages run to the top of the screen with only the buttons over them,
+/// rather than under a blurred band with a visible lower edge (Mike,
+/// 2026-12-30).
+struct ClearTopEdge: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.scrollEdgeEffectHidden(true, for: .top)
+        } else {
+            content
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// The strip the clock and battery sit in: the safe area outside the
+    /// navigation stack, before the toolbar adds its own height.
+    @Entry var statusBarHeight: CGFloat = 0
+}
+
+/// A short fade behind the clock and battery, and nothing below them. With no
+/// edge effect at all, message text ran straight through the clock.
+struct StatusBarFade: View {
+    @Environment(\.statusBarHeight) private var height
+
+    var body: some View {
+        LinearGradient(
+            stops: [
+                .init(color: Color(.systemBackground).opacity(0.97), location: 0),
+                .init(color: Color(.systemBackground).opacity(0.9), location: 0.65),
+                .init(color: Color(.systemBackground).opacity(0), location: 1),
+            ],
+            startPoint: .top, endPoint: .bottom
+        )
+        .frame(height: height)
+        .ignoresSafeArea(edges: .top)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

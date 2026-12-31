@@ -42,6 +42,7 @@ struct MarlowApp: App {
                     if phase == .active {
                         Task { await AppIconSync.activated() }
                     }
+                    if phase != .inactive { TodayFace.save() }
                     // For the Today widget, on the way out and not as the lists
                     // change: while the app is in front iOS takes one request and
                     // throttles the rest, so the one at launch won and a to-do

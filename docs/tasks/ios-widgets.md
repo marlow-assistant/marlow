@@ -15,6 +15,9 @@ next, without opening the app.
   idea: the spotlight one, else the first in the panel.
 - **Lock Screen, one round one:** how many to-dos are due today or overdue. No
   titles, because anyone can read a Lock Screen.
+- **Marlow's face** in the top right corner, the one chosen in Settings: an iPad
+  doesn't print the app's name under a widget (Mike, 2026-12-31). No name beside
+  it, because an iPhone does. The app saves a small copy for the widget.
 - **A tap** opens the To-dos or Ideas panel. It can't tick anything off yet.
 
 ## How it works
@@ -39,7 +42,8 @@ next, without opening the app.
 
 Seen on the iPad simulator against the dev server (2026-12-31): fetching, both taps,
 a cold launch from a tap, a tick showing after leaving a full-screen Marlow, the kept
-list with the server off, a to-do turning overdue, medium and large at two text sizes.
+list with the server off, a to-do turning overdue, medium and large at two text
+sizes and in dark mode.
 Not seen: a real device, the small one with real data, the Lock Screen one, StandBy.
 
 StandBy, on a charging iPhone, can show the small one with its titles while locked,

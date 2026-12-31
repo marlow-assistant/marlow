@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// The chat's top row: Ideas and To-dos, Marlow's face and name, Settings.
+/// The chat's top row: Ideas and To-dos, Marlow's face (and name, given room),
+/// Settings.
 ///
 /// A standard toolbar, so the system draws the glass and keeps it clear of the
 /// iPad's window controls. It replaced a header drawn by hand, which had to do
@@ -17,6 +18,9 @@ import SwiftUI
 struct ChatToolbar: ToolbarContent {
     /// A turn is in flight.
     let isWorking: Bool
+    /// Off on a phone, where the name crowded Ideas and To-dos (Mike,
+    /// 2026-12-31). The face alone still opens the panel.
+    let showsName: Bool
     /// A spotlight is waiting, or an idea has arrived since the panel was last
     /// opened (`IdeaFormat.showsDot`). A dot, never a count.
     let ideasHaveNews: Bool
@@ -64,9 +68,9 @@ struct ChatToolbar: ToolbarContent {
             Button(action: onAvatar) {
                 HStack(spacing: 8) {
                     MarlowAvatar(size: Self.glassHeight)
-                    Text("Marlow").font(.headline).lineLimit(1).fixedSize()
+                    if showsName { Text("Marlow").font(.headline).lineLimit(1).fixedSize() }
                 }
-                .padding(.trailing, 16)
+                .padding(.trailing, showsName ? 16 : 0)
                 .modifier(GlassCapsule())
                 .overlay { WorkingGlow(isWorking: isWorking) }
                 .contentShape(Capsule())

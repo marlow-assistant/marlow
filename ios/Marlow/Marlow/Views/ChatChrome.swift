@@ -46,9 +46,21 @@ struct MarlowAvatar: View {
     @AppStorage(FacePreference.storageKey) private var storedFaceID = MarlowFace.default.id
 
     var body: some View {
-        let shown = face ?? MarlowFace.with(id: storedFaceID)
-        let framing = shown.crop(crop)
-        Image(shown.imageName)
+        FaceCircle(face: face ?? MarlowFace.with(id: storedFaceID), size: size, crop: crop)
+            .overlay(Circle().stroke(Color.primary.opacity(0.12), lineWidth: 0.5))
+            .shadow(color: .black.opacity(0.25), radius: 6, y: 2)
+    }
+}
+
+/// The portrait cut to its circle, with no edge or shadow.
+struct FaceCircle: View {
+    let face: MarlowFace
+    let size: CGFloat
+    let crop: FaceCrop.Size
+
+    var body: some View {
+        let framing = face.crop(crop)
+        Image(face.imageName)
             .resizable()
             .aspectRatio(contentMode: .fill)
             // Each face sits right of centre and somewhere above the middle of
@@ -56,8 +68,6 @@ struct MarlowAvatar: View {
             .scaleEffect(framing.zoom, anchor: framing.anchor)
             .frame(width: size, height: size)
             .clipShape(Circle())
-            .overlay(Circle().stroke(Color.primary.opacity(0.12), lineWidth: 0.5))
-            .shadow(color: .black.opacity(0.25), radius: 6, y: 2)
     }
 }
 

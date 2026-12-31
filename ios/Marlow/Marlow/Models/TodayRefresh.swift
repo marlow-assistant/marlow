@@ -1,4 +1,4 @@
-import UIKit
+import SwiftUI
 import WidgetKit
 
 /// Asks iOS to redraw the Today widget once a change has reached the box.
@@ -9,5 +9,16 @@ enum TodayRefresh {
     @MainActor static func changed() {
         guard UIApplication.shared.applicationState != .active else { return }
         WidgetCenter.shared.reloadAllTimelines()
+    }
+}
+
+extension TodayFace {
+    @MainActor static func save(_ face: MarlowFace = FacePreference.current(), to file: URL = file) {
+        let renderer = ImageRenderer(content: FaceCircle(face: face, size: points, crop: .header))
+        renderer.scale = 3
+        // Readable on a locked device, like the kept lists.
+        try? renderer.uiImage?.pngData()?.write(
+            to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+        )
     }
 }

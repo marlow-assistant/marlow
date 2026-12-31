@@ -82,6 +82,7 @@ struct ChatView: View {
     @State private var scrollToBottomRequest = 0
     @FocusState private var draftFocused: Bool
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     /// What waits to go out with the next send, in attach order, at most
     /// `AttachmentLimits.maxItems` photos and files together: downscaled JPEGs
@@ -262,6 +263,7 @@ struct ChatView: View {
                 .toolbar {
                     ChatToolbar(
                         isWorking: ChatPresence.status(in: store.messages) != nil,
+                        showsName: horizontalSizeClass != .compact,
                         ideasHaveNews: ideasStore.showsDot,
                         todosBadge: todosStore.badgeCount,
                         onSettings: { tapPanel(.settings) },

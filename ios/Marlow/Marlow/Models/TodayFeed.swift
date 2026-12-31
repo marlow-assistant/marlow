@@ -151,6 +151,17 @@ extension TodayFeed {
     }
 }
 
+/// Marlow's face in the widget's corner: a small round copy the app saves
+/// (`save`), since only the app knows which face is chosen and a widget has no
+/// memory to spare for the full portraits.
+enum TodayFace {
+    static let points: CGFloat = 26
+
+    static var file: URL {
+        TodayFeed.keptFile.deletingLastPathComponent().appendingPathComponent("today-face.png")
+    }
+}
+
 /// Where a tap goes. iOS hands a widget's link to its own app directly, so the
 /// scheme is not registered and nothing else can open it.
 enum TodayLink {

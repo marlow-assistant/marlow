@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UIKit
 @testable import Marlow
 
 /// The Today widget (docs/tasks/ios-widgets.md): what it lists, when it redraws and
@@ -150,6 +151,18 @@ struct TodayWidgetTests {
             answer($0, status: $0.url!.path == "/v1/todos" ? 500 : 200)
         }
         #expect(await todosDown.load() == .unreachable)
+    }
+
+    // MARK: The face
+
+    /// The chosen one, round, and small enough for a widget.
+    @MainActor @Test func theAppSavesTheChosenFaceForTheWidget() throws {
+        let file = cacheFile()
+        TodayFace.save(.with(id: 1), to: file)
+        let first = try Data(contentsOf: file)
+        #expect(UIImage(data: first)?.cgImage?.width == 78)
+        TodayFace.save(.with(id: 4), to: file)
+        #expect(try Data(contentsOf: file) != first)
     }
 
     // MARK: Tapping

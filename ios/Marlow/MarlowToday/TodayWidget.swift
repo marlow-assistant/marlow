@@ -134,14 +134,16 @@ private struct ListsView: View {
     private var idea: Idea? { TodayFormat.idea(lists.ideas, now: now, calendar: .current) }
 
     private func list(_ limit: Int) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
                 Text("To do").font(.headline)
-                Spacer()
                 if todos.count > limit {
                     Text("\(todos.count)").font(.subheadline).foregroundStyle(.secondary)
                         .accessibilityLabel("\(todos.count) to-dos")
                 }
+                Spacer(minLength: 0)
+                // Beside an idea, the idea is what has the widget's corner.
+                if family != .systemMedium || idea == nil { FaceMark() }
             }
             if todos.isEmpty {
                 Text("Nothing on your list.").font(.subheadline).foregroundStyle(.secondary)
@@ -159,18 +161,40 @@ private struct ListsView: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private func ideaCard(_ idea: Idea, lines: Int) -> some View {
         Link(destination: TodayLink.ideas) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("Idea").font(.headline)
+                HStack {
+                    Text("Idea").font(.headline)
+                    Spacer(minLength: 0)
+                    if family == .systemMedium { FaceMark() }
+                }
                 Text("\(idea.emoji) \(idea.title)").font(.subheadline).lineLimit(lines).privacySensitive()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// Whose widget this is: an iPad doesn't print the app's name under it. No name
+/// here, because an iPhone does.
+private struct FaceMark: View {
+    var body: some View {
+        if let face = UIImage(contentsOfFile: TodayFace.file.path) {
+            Image(uiImage: face)
+                .resizable()
+                // Its own colours on a tinted Home Screen too: as one flat
+                // tint it is a plain disc.
+                .widgetAccentedRenderingMode(.fullColor)
+                .frame(width: TodayFace.points, height: TodayFace.points)
+                .overlay(Circle().strokeBorder(.primary.opacity(0.2), lineWidth: 0.5))
+                // Taller than the heading beside it, but costs the list no room.
+                .padding(.vertical, -4)
+                .accessibilityHidden(true)
         }
     }
 }

@@ -1,7 +1,8 @@
 # Marlow on iPad
 
-**Status:** in progress (2026-12-30). Part 1, the basics, is built on a branch
-and running on Mike's iPad, with a round of tweaks under way. Part 2 is direction only.
+**Status:** in progress (2026-12-30). Part 1, the basics, shipped on iOS and
+runs on Mike's iPad; the web client already had its equivalents. The standard
+toolbar is next, not started. Part 2 is direction only.
 
 Mike bought an 11-inch iPad Air (2026-12-30). The app was iPhone-only, so an
 iPad ran it as a scaled-up phone. With only the device family changed it
@@ -26,7 +27,8 @@ screen and Return on a keyboard didn't send.
   focus even when the app says it handled the key. The web client already
   sends on Return.
 - **The on-screen keyboard pushes the last message up** instead of covering it,
-  for someone already at the bottom; older messages being read stay put. **Starting
+  and lets it back down on leaving, for someone already at the bottom; older
+  messages being read stay put. **Starting
   dictation leaves the keyboard as it was**: the text field is hidden under the
   level bars rather than removed, which is what dropped it. Stopping keeps it up, to
   type more; tapping send puts it away, as for typed text. Keys pressed while the
@@ -54,7 +56,8 @@ both ring, and opening one doesn't clear the badge on the other.
 
 **Seen working on Mike's iPad (2026-12-30):** our dictation with the keyboard
 up, the camera, rotating, and resizing beside another app. The keyboard and
-dictation changes are fine on his phone too.
+dictation changes are fine on his phone too. Starting our mic while Apple's is
+still listening keeps the words from both.
 
 **Not yet tried on a real iPad** (no hardware keyboard to hand, so What's new
 doesn't promise Shift-Return): Shift-Return adding a line and Escape closing
@@ -63,6 +66,17 @@ straight after Return, voice mode and its download, a push, and sharing into
 Marlow. Also Return on a hardware keyboard while *Apple's* dictation is still
 listening: `submitDraft`'s focus drop and hop exist because that text lands
 late, and Return skips both, so the last words might be lost or reappear.
+
+## Next: Apple's standard toolbar
+
+Its own PR (Mike, 2026-12-30), on iPad and iPhone. `PresenceHeader` is drawn
+by hand, so it also has to dodge the window controls by hand. A standard
+toolbar does that itself and gives glass buttons, with the messages running
+full height behind it under a soft edge instead of fading out at the name.
+The avatar gets smaller with "Marlow" beside it, or goes.
+
+Start with a quick version for Mike to look at on both devices. The careful
+part comes after: `BottomPin` and the scrolling count the header's height.
 
 ## Part 2: panels beside the chat
 

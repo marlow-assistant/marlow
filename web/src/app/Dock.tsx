@@ -12,7 +12,7 @@ export const DOCK_QUERY = "(min-width: 900px) and (min-device-height: 500px)";
 
 /** Each on its own button's side; Marlow's is in the middle, and opens on the
  * right (Mike, 2026-12-30). */
-export function sideOf(panel: PanelName): "left" | "right" {
+export function sideOf(panel: PanelName | "reading"): "left" | "right" {
   return panel === "ideas" || panel === "todos" ? "left" : "right";
 }
 
@@ -35,11 +35,11 @@ export const DockContext = createContext(false);
 /** A panel's outer box. Beside the chat it is not a dialog: the chat still
  * works. The element is the same either way, so a resize keeps what is open
  * inside it. */
-export function Sheet({ panel, label, children }: { panel: PanelName; label: string; children: ReactNode }) {
+export function Sheet({ panel, label, children }: { panel: PanelName | "reading"; label: string; children: ReactNode }) {
   const docked = useContext(DockContext);
   return (
     <div
-      className="sheet"
+      className={panel === "reading" ? "sheet sheet-reading" : "sheet"}
       role={docked ? "complementary" : "dialog"}
       aria-label={label}
       data-dock={docked ? sideOf(panel) : undefined}

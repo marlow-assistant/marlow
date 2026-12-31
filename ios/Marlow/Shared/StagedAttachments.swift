@@ -130,3 +130,32 @@ struct StagedAttachments: Equatable {
         items.removeAll { $0.id == id }
     }
 }
+
+/// Stages a batch and keeps the one thing to say about it: the first refusal,
+/// or how many couldn't be read.
+struct StagingTally {
+    private(set) var refusal: StagedAttachments.Refusal?
+    private(set) var unreadable = 0
+
+    mutating func add(_ outcome: AttachmentIntake.Outcome, to staged: inout StagedAttachments) {
+        switch outcome {
+        case .photo(let jpeg): refuse(staged.addPhoto(jpeg))
+        case .file(let file): refuse(staged.addFile(file))
+        case .tooLarge(let name): refuse(.fileTooLarge(name: name))
+        case .unreadable: unreadable += 1
+        }
+    }
+
+    mutating func refuse(_ new: StagedAttachments.Refusal?) {
+        refusal = refusal ?? new
+    }
+
+    var notice: String? {
+        if let refusal { return refusal.notice }
+        switch unreadable {
+        case 0: return nil
+        case 1: return "Couldn't read that file."
+        default: return "Couldn't read \(unreadable) of those files."
+        }
+    }
+}

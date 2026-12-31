@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type ClipboardEvent, type KeyboardEvent, type RefObject } from "react";
+import { useChatDrop } from "./useChatDrop";
 import { useMenuDismiss } from "./CopyMenu";
 import type { Api } from "../lib/api";
 import type { ChatStore } from "../lib/chatStore";
@@ -407,8 +408,23 @@ export function Composer({
     }
   }
 
+  // A dictation owns the field, which is read-only until it ends.
+  const dropping = useChatDrop(
+    dictating !== "idle",
+    (files) => void attach(files),
+    (dropped) => {
+      const words = dropped.trim();
+      if (words) setText((t) => (t ? `${t}\n${words}` : words));
+    },
+  );
+
   return (
     <div className="composer">
+      {dropping && (
+        <div className="drop-cue" data-testid="drop-cue" aria-hidden="true">
+          <span>Drop to add to your message</span>
+        </div>
+      )}
       {imageError && <div className="notice">{imageError}</div>}
       {todo && (
         <div className="staged-todo" data-testid="staged-todo">

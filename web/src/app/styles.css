@@ -174,6 +174,7 @@ button {
 }
 
 .chat {
+  position: relative; /* for .drop-cue */
   flex: 1;
   min-width: 0;
   /* The presence header's pill row: gap + pill + bottom padding, 44px at the
@@ -1106,6 +1107,26 @@ button {
   padding-bottom: max(8px, env(safe-area-inset-bottom));
 }
 
+/* While a file, link or text from another app is held over the chat. */
+.drop-cue {
+  position: absolute;
+  inset: 8px;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--accent);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  pointer-events: none;
+}
+
+.drop-cue span {
+  padding: 12px 18px;
+  border-radius: 999px;
+  background: var(--bg-2);
+  font-weight: 600;
+}
+
 /* STA-5: at the foot, outside the scroller, just above the composer. */
 .connection {
   display: flex;
@@ -1855,6 +1876,64 @@ button {
 
 .sheet[data-dock="right"] {
   border-left: 1px solid var(--bg-3);
+}
+
+/* Something to read gets half the window, as long as the chat keeps 520px. */
+.sheet-reading[data-dock] {
+  flex-basis: min(50vw, 100vw - 520px, 800px);
+}
+
+.reading-header {
+  gap: 12px;
+}
+
+.reading-header h2 {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reading-photo {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+}
+
+.reading-photo img {
+  max-width: 100%;
+  max-height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+
+.reading-steps {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+  padding-bottom: 12px;
+}
+
+.reading-steps button {
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 1.75rem;
+}
+
+.reading-steps button:disabled {
+  color: var(--text-2);
+}
+
+.reading-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .sheet-header .sheet-x {

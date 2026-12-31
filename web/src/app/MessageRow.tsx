@@ -1,8 +1,8 @@
-import { memo, useState } from "react";
+import { memo, useContext, useState } from "react";
 import type { ChatStore } from "../lib/chatStore";
 import { segments } from "../lib/partialText";
 import { fileKind, formatSize, truncateMiddle } from "../lib/fileInfo";
-import { browserOpenDeps, openAttachment } from "../lib/openAttachment";
+import { browserOpenDeps, inlineType, openAttachment } from "../lib/openAttachment";
 import { attachmentIdsOf, imageKeysOf, type ChatMessage, type FileAttachment } from "../lib/types";
 import { Markdown, SettledMarkdown } from "../markdown/Markdown";
 import { Copyable } from "./CopyMenu";
@@ -10,6 +10,7 @@ import { FileIcon } from "./Icons";
 import { useImageUrl, useStream } from "./hooks";
 import { useReadAloud } from "./ReadAloud";
 import { PhotoViewer } from "./PhotoViewer";
+import { ReadingContext } from "./ReadingPane";
 
 export interface RowProps {
   message: ChatMessage;
@@ -99,6 +100,7 @@ function FileChip({ file, store }: { file: FileAttachment; store: ChatStore }) {
   const name = file.name ?? "File";
   const size = formatSize(file.size);
   const { id } = file;
+  const openBeside = useContext(ReadingContext);
   return (
     <button
       type="button"
@@ -108,6 +110,10 @@ function FileChip({ file, store }: { file: FileAttachment; store: ChatStore }) {
       disabled={!id}
       onClick={() => {
         if (!id) return;
+        if (openBeside && inlineType(file.mime)?.startsWith("text/")) {
+          openBeside({ kind: "text", file: { id, mime: file.mime, name: file.name } });
+          return;
+        }
         void openAttachment(
           { id, mime: file.mime, name: file.name },
           browserOpenDeps((attachmentId) => store.fetchFile(attachmentId), (m) => store.showNotice(m)),
@@ -135,7 +141,8 @@ function UserBubble({ message, store, failedReply, onImageLoad }: RowProps) {
   // The photos the viewer steps through: the loaded ones, in bubble order.
   const loaded = keys.filter((key) => have.includes(key));
   const [viewing, setViewing] = useState<string | null>(null);
-  const open = (key: string) => () => setViewing(key);
+  const openBeside = useContext(ReadingContext);
+  const open = (key: string) => () => (openBeside ? openBeside({ kind: "photos", keys: loaded, start: key }) : setViewing(key));
   return (
     <>
       <div className="user-line">
@@ -225,12 +232,13 @@ function AssistantRow({ message, store, pairedAway }: RowProps) {
   }
 }
 
-/** A finished reply: Copy and Read aloud on a long press. */
+/** A finished reply: Copy, Read aloud and, with room, Open beside chat on a long press. */
 function DoneReply({ message }: { message: ChatMessage }) {
   const readAloud = useReadAloud(message.id, message.text);
+  const openBeside = useContext(ReadingContext);
   return (
     <div className="assistant-line">
-      <Copyable text={message.text} className="bubble bubble-assistant" readAloud={readAloud}>
+      <Copyable text={message.text} className="bubble bubble-assistant" readAloud={readAloud} onBeside={openBeside ? () => openBeside({ kind: "reply", id: message.id, text: message.text }) : undefined}>
         <SettledMarkdown text={message.text} />
       </Copyable>
     </div>

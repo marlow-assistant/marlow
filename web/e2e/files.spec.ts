@@ -225,6 +225,12 @@ async function serveFiles(page: Page, atts: Att[]): Promise<{ auth: string[]; fe
   return seen;
 }
 
+/** Below the width where photos and text files open beside the chat. */
+async function narrow(page: Page): Promise<void> {
+  const { width, height } = page.viewportSize()!;
+  if (width >= 900) await page.setViewportSize({ width: 800, height });
+}
+
 const chip = (page: Page, name: string) => page.getByTestId("bubble-file").filter({ hasText: name });
 
 /** No page of the context ran the script. */
@@ -261,6 +267,7 @@ test("opening a text file shows it as text from a blob, fetched with the bearer 
   ];
   let seen!: Awaited<ReturnType<typeof serveFiles>>;
   const { page, ctx } = await newDevice({ setup: async (p) => void (seen = await serveFiles(p, atts)) });
+  await narrow(page);
   const opened = ctx.waitForEvent("page");
   await chip(page, "page.html").click();
   const tab = await opened;
@@ -303,6 +310,7 @@ test("a docx and a PDF download under their own names; a text file opens in a ta
     { id: "f-txt", mime: "text/plain", name: "notes.txt", size: 20, serve: { contentType: "text/html", body: "plain words" } },
   ];
   const { page, ctx } = await newDevice({ setup: (p) => serveFiles(p, atts).then(() => {}) });
+  await narrow(page);
   const dl = page.waitForEvent("download");
   await chip(page, "Trip notes.docx").click();
   expect((await dl).suggestedFilename()).toBe("Trip notes.docx");
@@ -335,6 +343,7 @@ test("tapping a photo in an old message opens it full screen, steps through the 
 }) => {
   const atts = [photo("p-1", [200, 60, 40]), photo("p-2", [40, 200, 60]), photo("p-3", [40, 60, 200])];
   const { page } = await newDevice({ setup: async (p) => void (await serveFiles(p, atts)) });
+  await narrow(page);
   const user = page.locator(".row[data-role=user]").filter({ hasText: "files from the phone" });
   const tiles = user.locator("img.bubble-tile");
   await expect(tiles).toHaveCount(3);
@@ -363,6 +372,7 @@ test("tapping a photo in an old message opens it full screen, steps through the 
 
 test("a single photo opens with no counter or arrows, and a tap on it closes the viewer", async ({ newDevice }) => {
   const { page } = await newDevice({ setup: async (p) => void (await serveFiles(p, [photo("p-one", [9, 9, 9])])) });
+  await narrow(page);
   const user = page.locator(".row[data-role=user]").filter({ hasText: "files from the phone" });
   await user.locator("img.bubble-image").click();
   await expect(viewer(page)).toBeVisible();
@@ -374,6 +384,7 @@ test("a single photo opens with no counter or arrows, and a tap on it closes the
 
 test("Back closes the photo viewer and leaves the app where it was", async ({ newDevice }) => {
   const { page } = await newDevice({ setup: async (p) => void (await serveFiles(p, [photo("p-back", [9, 9, 9])])) });
+  await narrow(page);
   const url = page.url();
   const user = page.locator(".row[data-role=user]").filter({ hasText: "files from the phone" });
   await user.locator("img.bubble-image").click();
@@ -392,6 +403,7 @@ test("Back closes the photo viewer and leaves the app where it was", async ({ ne
 
 test("the ✕ closes the viewer with one step of history, so the app stays put", async ({ newDevice }) => {
   const { page } = await newDevice({ setup: async (p) => void (await serveFiles(p, [photo("p-x", [9, 9, 9])])) });
+  await narrow(page);
   const url = page.url();
   const depth = await page.evaluate(() => history.length);
   const user = page.locator(".row[data-role=user]").filter({ hasText: "files from the phone" });
@@ -419,6 +431,7 @@ test("a photo landing while the viewer is open doesn't change the one on screen"
       });
     },
   });
+  await narrow(page);
   const user = page.locator(".row[data-role=user]").filter({ hasText: "files from the phone" });
   const tiles = user.locator("img.bubble-tile");
   await expect(tiles).toHaveCount(2);
@@ -439,6 +452,7 @@ test("a photo that never arrived stays a grey square that opens nothing", async 
       await p.route("**/v1/transcript/attachment/p-404", (route) => route.fulfill({ status: 404, body: "gone" }));
     },
   });
+  await narrow(page);
   const user = page.locator(".row[data-role=user]").filter({ hasText: "files from the phone" });
   await expect(user.locator("img.bubble-tile")).toHaveCount(1);
   const grey = user.locator(".bubble-tile.placeholder-image");
@@ -586,4 +600,140 @@ test("Phase 4: the service worker answers the share-target POST with a 303 to th
   await expect(page.getByTestId("file-chip")).toHaveCount(2);
   await expect(composerInput(page)).toHaveValue("Shared title\nShared text");
   expect(new URL(page.url()).searchParams.has("share")).toBe(false);
+});
+
+/** Dispatches a drag from another app over `selector`: Playwright's mouse can't carry files. */
+async function dragOver(page: Page, selector: string, what: { files?: { name: string; type: string; text: string }[]; text?: string; type?: string }, drop = true) {
+  return page.evaluate(
+    ([sel, w, doDrop]) => {
+      const data = new DataTransfer();
+      for (const f of w.files ?? []) data.items.add(new File([f.text], f.name, { type: f.type }));
+      if (w.text) data.setData(w.type ?? "text/plain", w.text);
+      const el = document.querySelector(sel)!;
+      const fire = (type: string) => {
+        const e = new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: data });
+        el.dispatchEvent(e);
+        return e.defaultPrevented;
+      };
+      fire("dragenter");
+      const over = fire("dragover");
+      return { over, dropped: doDrop ? fire("drop") : null };
+    },
+    [selector, what, drop] as const,
+  );
+}
+
+const PDF = { name: "Lease.pdf", type: "application/pdf", text: "%PDF-1.7\n" };
+
+test("a file dragged over the chat shows where it will go, and dropping it stages it", async ({ page }) => {
+  const cue = page.getByTestId("drop-cue");
+  await dragOver(page, ".transcript", { files: [PDF] }, false);
+  await expect(cue).toBeVisible();
+  await dragOver(page, ".transcript", { files: [PDF, { name: "Budget.numbers", type: "", text: "x" }] });
+  await expect(cue).toHaveCount(0);
+  await expect(page.getByTestId("file-chip")).toHaveCount(2);
+});
+
+test("a link dropped on the chat goes in the message, under what is typed", async ({ page }) => {
+  const field = page.getByRole("textbox", { name: "Message" });
+  await field.fill("What's this?");
+  await dragOver(page, ".transcript", { text: "https://example.com/a" });
+  await expect(field).toHaveValue("What's this?\nhttps://example.com/a");
+});
+
+// The browser's own answer to a file dropped on a page is to open it in the
+// tab, which would lose the chat.
+test("a file dropped on Settings is not staged and doesn't replace the page", async ({ page }) => {
+  await page.getByRole("button", { name: "Settings" }).click();
+  const r = await dragOver(page, ".sheet", { files: [PDF] });
+  expect(r).toEqual({ over: true, dropped: true });
+  await expect(page.getByTestId("drop-cue")).toHaveCount(0);
+  await expect(page.getByTestId("file-chip")).toHaveCount(0);
+});
+
+test("a file is still taken after a drag whose source left the page", async ({ page }) => {
+  await page.evaluate(() => {
+    const words = document.createElement("span");
+    document.querySelector(".transcript")!.append(words);
+    words.dispatchEvent(new DragEvent("dragstart", { bubbles: true }));
+    words.remove(); // a streaming reply finishing: its dragend never reaches the window
+  });
+  await dragOver(page, ".transcript", { files: [PDF] });
+  await expect(page.getByTestId("file-chip")).toHaveCount(1);
+});
+
+test("a link dropped where no text can go doesn't replace the page", async ({ page }) => {
+  const taken = { over: true, dropped: true };
+  const link = { text: "https://example.com/a", type: "text/uri-list" };
+  expect(await dragOver(page, ".transcript", link)).toEqual(taken);
+  const field = page.getByRole("textbox", { name: "Message" });
+  await expect(field, "a link with no plain text beside it").toHaveValue("https://example.com/a");
+  // As while dictating.
+  await field.evaluate((el: HTMLTextAreaElement) => (el.readOnly = true));
+  expect(await dragOver(page, "textarea", link)).toEqual(taken);
+});
+
+/** The reading pane (docs/tasks/ipad.md, part 4). */
+const reading = (page: Page) => page.getByRole("complementary", { name: "Reading" });
+
+test("in a wide window a photo opens beside the chat, and full screen from there", async ({ page: _, newDevice }) => {
+  test.skip(_.viewportSize()!.width < 900, "a phone gets the full-screen viewer");
+  const atts = [photo("r-1", [200, 60, 40]), photo("r-2", [40, 200, 60])];
+  const { page } = await newDevice({ setup: async (p) => void (await serveFiles(p, atts)) });
+  const user = page.locator(".row[data-role=user]").filter({ hasText: "files from the phone" });
+  await user.locator("img.bubble-tile").first().click();
+
+  await expect(viewer(page)).toHaveCount(0);
+  await expect(reading(page).getByRole("img", { name: "Photo 1 of 2" })).toBeVisible();
+  const pane = await rectOf(reading(page));
+  const chat = await rectOf(page.locator(".chat"));
+  expect(pane.left).toBeGreaterThanOrEqual(chat.right);
+  expect(chat.width).toBeGreaterThanOrEqual(520);
+  expect(pane.width, "wider than a list").toBeGreaterThan(380);
+
+  await reading(page).getByRole("button", { name: "Next photo" }).click();
+  await expect(reading(page).getByRole("img", { name: "Photo 2 of 2" })).toBeVisible();
+  await reading(page).getByRole("button", { name: "Full screen" }).click();
+  await expect(viewer(page).getByRole("img", { name: "Photo 2 of 2" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(viewer(page)).toHaveCount(0);
+  await expect(reading(page), "Escape closed the viewer only").toBeVisible();
+  await user.locator("img.bubble-tile").first().click();
+  await expect(reading(page).getByRole("img", { name: "Photo 1 of 2" }), "the same photo tapped again").toBeVisible();
+
+  // One at a time with the panels.
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(reading(page)).toHaveCount(0);
+});
+
+test("a reply opens beside the chat from its menu, and only where there is room", async ({ page }) => {
+  const token = uniq("read");
+  await send(page, token, token);
+  const reply = page.locator(".bubble-assistant").last();
+  await expect(reply).toBeVisible({ timeout: 20_000 });
+  const words = (await reply.innerText()).trim();
+  await reply.click({ button: "right" });
+  const item = page.getByRole("menuitem", { name: "Open beside chat" });
+  if (page.viewportSize()!.width < 900) {
+    await expect(page.getByRole("menuitem", { name: "Copy" })).toBeVisible();
+    await expect(item).toHaveCount(0);
+    return;
+  }
+  await item.click();
+  await expect(reading(page)).toContainText(words);
+  await reading(page).getByRole("button", { name: "Close" }).click();
+  await expect(reading(page)).toHaveCount(0);
+});
+
+test("a text file opens beside the chat as text, even one that is a web page", async ({ page: _, newDevice }) => {
+  test.skip(_.viewportSize()!.width < 900, "a phone opens it in a tab");
+  const { page } = await newDevice({
+    setup: async (p) =>
+      void (await serveFiles(p, [
+        { id: "r-html", mime: "text/plain", name: "page.html", size: SCRIPT.length, serve: { contentType: "text/html", body: SCRIPT } },
+      ])),
+  });
+  await chip(page, "page.html").click();
+  await expect(reading(page).locator("pre")).toHaveText(SCRIPT);
+  await expect(reading(page).locator("script")).toHaveCount(0);
 });

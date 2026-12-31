@@ -1,5 +1,5 @@
 {
-  "_readme": "What the user is told changed. Policy and format: docs/tasks/whats-new.md. Add an entry in the same PR as the change; ids only go up and are never reused. 5 is skipped (a retired device test entry): the next id is 52.",
+  "_readme": "What the user is told changed. Policy and format: docs/tasks/whats-new.md. Add an entry in the same PR as the change; ids only go up and are never reused. 5 is skipped (a retired device test entry): the next id is 56.",
   "entries": [
     {
       "id": 1,
@@ -364,6 +364,20 @@
       "part": "app",
       "category": "feature",
       "text": "On an iPad in landscape, or in a wide browser window, Ideas, To-dos, Marlow and Settings now open beside the chat, so you can keep typing while you look at them."
+    },
+    {
+      "id": 54,
+      "date": "2026-12-31",
+      "part": "app",
+      "category": "feature",
+      "text": "Drag a file, photo, link or selected text from another app and drop it on the chat to add it to your message. It works on an iPad with two apps side by side, and in a browser on a computer."
+    },
+    {
+      "id": 55,
+      "date": "2026-12-31",
+      "part": "app",
+      "category": "feature",
+      "text": "In a wide window, such as an iPad on its side, a photo or file you tap opens beside the chat, so you can ask about it while you look at it. Hold one of Marlow's replies and choose Open beside chat to keep it there too. In a browser this works for photos and text files; PDFs still download."
     }
   ]
 }

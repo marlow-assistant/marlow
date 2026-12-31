@@ -22,6 +22,7 @@ import { DO_IT_TEXT, IdeasPanel, quoteOf, SpotlightCard } from "./IdeasPanel";
 import { MessageRow } from "./MessageRow";
 import { NotificationsPrompt } from "./NotificationsPrompt";
 import { PermissionCard } from "./PermissionCard";
+import { ReadingContext, ReadingPane, type Reading } from "./ReadingPane";
 import { FaceImage } from "./Face";
 import { PresenceHeader } from "./Header";
 import { Settings } from "./Settings";
@@ -85,6 +86,16 @@ export function Chat({
   /** One panel at a time: beside the chat when `docks`, else a sheet over it. */
   const [sheet, setSheet] = useState<PanelName | null>(null);
   const docks = useDocks();
+  /** A photo, file or reply beside the chat, in a panel's place. */
+  const [beside, setBeside] = useState<{ reading: Reading; opened: number } | null>(null);
+  const openBeside = useCallback((r: Reading) => {
+    setSheet(null);
+    // Counted, so opening the same photo again goes back to it.
+    setBeside((b) => ({ reading: r, opened: (b?.opened ?? 0) + 1 }));
+  }, []);
+  useEffect(() => {
+    if (sheet !== null) setBeside(null);
+  }, [sheet]);
   const following = useRef<Following | null>(null);
   const localSends = useRef(new Set<string>());
   const pendingSendScroll = useRef(false);
@@ -477,6 +488,7 @@ export function Chat({
   return (
     <ReaderContext.Provider value={reader}>
     <DockContext.Provider value={docks}>
+    <ReadingContext.Provider value={docks ? openBeside : null}>
     <div className="deck">
     <div className="chat">
       <PresenceHeader
@@ -576,6 +588,7 @@ export function Chat({
           onExpire={(id) => store.expirePermission(id)}
         />
       )}
+      {sheet === null && beside && <ReadingPane key={beside.opened} reading={beside.reading} store={store} onClose={() => setBeside(null)} />}
       {sheet === "ideas" && (
         <IdeasPanel
           ideas={ideas.ideas}
@@ -630,7 +643,7 @@ export function Chat({
           waits behind everything: never over the approval card, a sheet over the chat, voice
           mode or a recording, and it shows once they are out of the way. */}
       {whatsNew.pending.length > 0 &&
-        (sheet === null || docks) &&
+        ((sheet === null && beside === null) || docks) &&
         !voiceOpen &&
         !dictating &&
         !state.pendingPermission && (
@@ -641,6 +654,7 @@ export function Chat({
           />
         )}
     </div>
+    </ReadingContext.Provider>
     </DockContext.Provider>
     </ReaderContext.Provider>
   );

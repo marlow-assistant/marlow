@@ -48,6 +48,12 @@ struct ChatView: View {
     /// else a sheet.
     @State private var openedPanel: PanelCommand?
     @State private var docksPanels = false
+    /// A photo, file or reply opened beside the chat, in a panel's place: one at
+    /// a time with `openedPanel`.
+    @State private var reading: Reading?
+    /// The pane's identity: a new viewer for each opening, since Quick Look is
+    /// given its files once, and tapping the same photo again goes back to it.
+    @State private var readingOpens = 0
     @State private var windowWidth: CGFloat = 0
     @State private var marlowTab: MarlowView.Panel = .activity
     /// Bumped when a turn ends: see `PanelDock.refresh`.
@@ -84,6 +90,7 @@ struct ChatView: View {
     /// (docs/tasks/ios-image-input.md trap #3: captured and cleared together,
     /// or a send could carry the text without the attachments or vice versa).
     @State private var pendingAttachments = StagedAttachments()
+    @State private var isDropTargeted = false
     /// The to-do a Talk about it tap staged above the composer, sent with the
     /// next message (typed, dictated, or the chip alone) and cleared with it.
     @State private var pendingTodo: Todo?
@@ -190,6 +197,10 @@ struct ChatView: View {
                     openedPanel = nil
                     return
                 }
+                if reading != nil, !docksPanels {
+                    reading = nil
+                    return
+                }
                 // OK and a swipe both land here.
                 // Not on the approval card's dismissal, which skips this
                 // block: the card comes back once the request is answered.
@@ -203,6 +214,10 @@ struct ChatView: View {
             case .panel(let panel):
                 panelContent(panel)
                     .presentationSizing(PanelSheetSizing())
+            case .reading(let reading):
+                ReadingPane(reading: reading, onPreview: { showingPreview = $0 })
+                    .id(readingOpens)
+                    .presentationSizing(.page)
             case .whatsNew:
                 WhatsNewSheet(store: whatsNew)
             }
@@ -257,9 +272,12 @@ struct ChatView: View {
             dockedPanel(on: .trailing)
         }
         .animation(.snappy(duration: 0.3), value: docksPanels ? openedPanel : nil)
+        .animation(.snappy(duration: 0.3), value: docksPanels && reading != nil)
         .frame(maxWidth: .infinity)
         // The whole window, panel included.
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0; placePanels() }
+        .onChange(of: showingPreview) { _, _ in placePanels() }
+        .onChange(of: reading == nil) { _, closed in if closed { showingPreview = false } }
         .onChange(of: verticalSizeClass) { _, _ in placePanels() }
     }
 
@@ -270,19 +288,33 @@ struct ChatView: View {
             HStack(spacing: 0) {
                 if edge == .trailing { Divider().ignoresSafeArea() }
                 panelContent(openedPanel)
-                    .environment(\.panelDock, PanelDock(
-                        close: { self.openedPanel = nil },
-                        refresh: panelRefresh,
-                        isCovered: permissionCardRequest != nil || showingVoiceMode,
-                        micInUse: dictation.isRecording || showingVoiceMode,
-                        isReading: reader.readingID != nil,
-                        stopReading: { reader.stop() }
-                    ))
+                    .environment(\.panelDock, panelDock { self.openedPanel = nil })
                     .frame(width: PanelPlacement.panelWidth)
                 if edge == .leading { Divider().ignoresSafeArea() }
             }
             .transition(.move(edge: edge == .leading ? .leading : .trailing))
+        } else if docksPanels, edge == .trailing, let reading {
+            HStack(spacing: 0) {
+                Divider().ignoresSafeArea()
+                ReadingPane(reading: reading, onPreview: { showingPreview = $0 })
+                    .id(readingOpens)
+                    .environment(\.panelDock, panelDock { self.reading = nil })
+                    .frame(width: PanelPlacement.readingWidth(window: windowWidth))
+            }
+            .ignoresSafeArea(.keyboard)
+            .transition(.move(edge: .trailing))
         }
+    }
+
+    private func panelDock(close: @escaping () -> Void) -> PanelDock {
+        PanelDock(
+            close: close,
+            refresh: panelRefresh,
+            isCovered: permissionCardRequest != nil || showingVoiceMode,
+            micInUse: dictation.isRecording || showingVoiceMode,
+            isReading: reader.readingID != nil,
+            stopReading: { reader.stop() }
+        )
     }
 
     private var endedReplies: Int {
@@ -290,6 +322,9 @@ struct ChatView: View {
     }
 
     private func placePanels() {
+        // Moving the pane between the chat's side and a sheet would close the
+        // photo it is showing full screen. It waits.
+        guard !showingPreview else { return }
         docksPanels = PanelPlacement.docks(width: windowWidth, isTall: verticalSizeClass == .regular)
     }
 
@@ -442,6 +477,7 @@ struct ChatView: View {
         }
         // Settings' voice samples would play over the reply.
         .onChange(of: openedPanel) { _, panel in
+            if panel != nil { reading = nil }
             if panel == .settings { reader.stop() }
             if panel == .marlow { marlowTab = .activity }
         }
@@ -499,6 +535,14 @@ struct ChatView: View {
             footer.readableColumn()
         }
         .overlay(alignment: .top) { StatusBarFade() }
+        .overlay { if isDropTargeted { ChatDropCue() } }
+        .onDrop(of: [.item], delegate: ChatDrop(
+            // Under a card, a sheet or voice mode it would land out of sight,
+            // and a dictation undoes anything put in the field.
+            isBlocked: isDictating || showingVoiceMode || permissionCardRequest != nil || activeSheet != nil,
+            isTargeted: $isDropTargeted,
+            receive: receiveDrop
+        ))
     }
 
     /// Everything under the transcript, in the same column as the messages.
@@ -637,7 +681,8 @@ struct ChatView: View {
                                     isBeingRead: reader.readingID == message.id,
                                     onReadAloud: { reader.read(id: message.id, text: message.text) },
                                     onStopReading: { reader.stop() },
-                                    onPreview: { showingPreview = $0 }
+                                    onPreview: { showingPreview = $0 },
+                                    openBeside: docksPanels ? { openBeside($0) } : nil
                                 ).id(message.id)
                             }
                         }
@@ -1464,11 +1509,10 @@ struct ChatView: View {
     /// The only refusals are the count and the sizes, and each says so.
     private func stageFiles(at urls: [URL]) {
         Task {
-            var firstRefusal: StagedAttachments.Refusal?
-            var unreadable = 0
+            var tally = StagingTally()
             for url in urls {
                 if pendingAttachments.count >= AttachmentLimits.maxItems {
-                    firstRefusal = firstRefusal ?? .tooMany
+                    tally.refuse(.tooMany)
                     break
                 }
                 let outcome = await Task.detached(priority: .userInitiated) { () -> AttachmentIntake.Outcome in
@@ -1476,24 +1520,32 @@ struct ChatView: View {
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                     return AttachmentIntake.read(fileAt: url)
                 }.value
-                let refusal: StagedAttachments.Refusal?
-                switch outcome {
-                case .photo(let jpeg): refusal = pendingAttachments.addPhoto(jpeg)
-                case .file(let file): refusal = pendingAttachments.addFile(file)
-                case .tooLarge(let name): refusal = .fileTooLarge(name: name)
-                case .unreadable:
-                    unreadable += 1
-                    refusal = nil
+                tally.add(outcome, to: &pendingAttachments)
+            }
+            if let notice = tally.notice { store.showPermissionNotice(notice) }
+        }
+    }
+
+    /// Dragged in from another app. Files and photos are staged like any
+    /// others; a link or a selection goes in the message field.
+    private func receiveDrop(_ providers: [NSItemProvider]) {
+        // Here, not in the Task: see `ShareItemLoader.begin`.
+        let drop = ShareItemLoader.beginDrop(providers, room: AttachmentLimits.maxItems - pendingAttachments.count)
+        Task {
+            var tally = StagingTally()
+            if drop.leftSomeOut { tally.refuse(.tooMany) }
+            for load in drop.loads {
+                switch await load() {
+                case .text(let words):
+                    let joined = ChatDrop.joined(draft, words)
+                    // A dictation begun since undoes any change it isn't told of.
+                    if draftBeforeDictation != nil { draftBeforeDictation = joined }
+                    draft = joined
+                case .attachment(let outcome): tally.add(outcome, to: &pendingAttachments)
+                case nil: break
                 }
-                firstRefusal = firstRefusal ?? refusal
             }
-            if let firstRefusal {
-                store.showPermissionNotice(firstRefusal.notice)
-            } else if unreadable > 0 {
-                store.showPermissionNotice(
-                    unreadable == 1 ? "Couldn't read that file." : "Couldn't read \(unreadable) of those files."
-                )
-            }
+            if let notice = tally.notice { store.showPermissionNotice(notice) }
         }
     }
 
@@ -1673,11 +1725,13 @@ struct ChatView: View {
 
     private enum ActiveSheet: Identifiable {
         case panel(PanelCommand)
+        case reading(Reading)
         case whatsNew
 
         var id: String {
             switch self {
             case .panel(let panel): return panel.title
+            case .reading: return "reading"
             case .whatsNew: return "whatsNew"
             }
         }
@@ -1690,6 +1744,13 @@ struct ChatView: View {
         openedPanel = PanelPlacement.afterTap(panel, open: openedPanel, docked: docksPanels)
         // As its own X does: the icon follows a changed face when it closes.
         if closing != openedPanel, closing == .marlow || closing == .settings { Task { await AppIconSync.reconcile() } }
+    }
+
+    private func openBeside(_ new: Reading) {
+        if let openedPanel, docksPanels { tapPanel(openedPanel) } else { openedPanel = nil }
+        reading = new
+        readingOpens += 1
+        showingPreview = false
     }
 
     /// Raises the card if there is news and nothing else is in the way. Never
@@ -1707,7 +1768,7 @@ struct ChatView: View {
     /// becoming active is simply there when it appears.
     private func presentWhatsNewIfDue() {
         guard !whatsNew.pending.isEmpty, !showingWhatsNew,
-              openedPanel == nil || docksPanels, !showingVoiceMode,
+              (openedPanel == nil && reading == nil) || docksPanels, !showingVoiceMode,
               !dictation.isRecording
         else { return }
         showingWhatsNew = true
@@ -1721,6 +1782,7 @@ struct ChatView: View {
     private var activeSheet: ActiveSheet? {
         if store.pendingPermission != nil { return nil }
         if let openedPanel, !docksPanels { return .panel(openedPanel) }
+        if let reading, !docksPanels { return .reading(reading) }
         if showingWhatsNew { return .whatsNew }
         return nil
     }
@@ -2314,6 +2376,9 @@ private struct MessageRow: View {
     var onStopReading: () -> Void = {}
     /// QuickLook opened over the chat, or closed.
     let onPreview: (Bool) -> Void
+    /// Opens a photo, file or reply beside the chat; nil where there is no room,
+    /// and photos and files open full screen.
+    var openBeside: ((Reading) -> Void)? = nil
 
     /// Retrying only makes sense for a turn that originated on this device —
     /// `clientMsgId` is how `retry(_:)` finds the original text to resend.
@@ -2523,6 +2588,10 @@ private struct MessageRow: View {
     ) -> some View {
         Button {
             guard let tapped = photoURL(slots[index]) else { return }
+            if let openBeside {
+                openBeside(.photos(slots.compactMap(photoURL), start: tapped))
+                return
+            }
             photoPreviewURLs = slots.compactMap(photoURL)
             photoPreviewURL = tapped
         } label: {
@@ -2530,7 +2599,7 @@ private struct MessageRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(slots.count > 1 ? "Photo \(index + 1) of \(slots.count)" : "Photo")
-        .accessibilityHint("Opens the photo full screen")
+        .accessibilityHint(openBeside == nil ? "Opens the photo full screen" : "Opens the photo beside the chat")
     }
 
     /// One row per file after the photo grid: icon, name (truncated in the
@@ -2547,7 +2616,12 @@ private struct MessageRow: View {
                         guard openingFileId == nil else { return }
                         openingFileId = file.id
                         Task {
-                            previewURL = await openFile(file)
+                            let url = await openFile(file)
+                            if let url, let openBeside {
+                                openBeside(.file(url, name: file.name ?? "Attachment"))
+                            } else {
+                                previewURL = url
+                            }
                             openingFileId = nil
                         }
                     } label: {
@@ -2637,6 +2711,13 @@ private struct MessageRow: View {
         .contextMenu {
             copyMenu
             readAloudItem
+            if let openBeside, !isUser, message.status == .done {
+                Button {
+                    openBeside(.reply(id: message.id, text: message.text))
+                } label: {
+                    Label("Open Beside Chat", systemImage: "rectangle.righthalf.inset.filled")
+                }
+            }
         }
     }
 

@@ -25,6 +25,7 @@ struct IdentityFileView: View {
 struct IdentityFileContent: View {
     @ObservedObject var loader: IdentityFileLoader
     let kind: IdentityKind
+    @Environment(\.panelDock) private var dock
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -55,6 +56,9 @@ struct IdentityFileContent: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .task { await loader.load() }
+        .onChange(of: dock?.refresh) { old, new in
+            if old != nil, new != nil { Task { await loader.load() } }
+        }
     }
 }
 

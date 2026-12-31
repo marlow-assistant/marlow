@@ -19,6 +19,9 @@ struct MarlowApp: App {
         let segmentFont = UIFontMetrics(forTextStyle: .subheadline)
             .scaledFont(for: .systemFont(ofSize: 15), maximumPointSize: 18)
         UISegmentedControl.appearance().setTitleTextAttributes([.font: segmentFont], for: .normal)
+        // Equal thirds left "Approximate" touching the ends of its segment in a
+        // docked Settings panel (Mike's iPad, 2026-12-31).
+        UISegmentedControl.appearance().apportionsSegmentWidthsByContent = true
         // Retired dictation settings and folders (see `DictationSettings`).
         // No-ops once they are gone; the folders can be large, so off-main.
         DictationSettings.retireLegacyKeys()

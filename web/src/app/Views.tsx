@@ -30,6 +30,7 @@ import {
 import type { Face } from "../lib/faces";
 import { FaceGrid, FaceImage } from "./Face";
 import "./views.css";
+import { Sheet, SheetClose } from "./Dock";
 
 type ViewApi = Pick<Api, "activity" | "activityOutput" | "identity" | "identityFile" | "usage">;
 
@@ -62,6 +63,9 @@ interface MarlowSheetProps {
   face: Face;
   onFace: (face: Face) => void;
   onClose: () => void;
+  /** Goes up when Marlow finishes a reply: beside the chat the panel stays
+   * open while what it shows changes. */
+  refresh?: number;
   /** Injected for tests; default to the browser's zone and clock. */
   timeZone?: string;
   now?: () => number;
@@ -75,7 +79,7 @@ interface MarlowSheetProps {
  * switching back does not refetch or lose a scroll position, as iOS's sheet
  * owns both stores. The identity index is fetched once per open and shared by
  * the four panels that read it. */
-export function MarlowSheet({ api, face, onFace, onClose, timeZone, now }: MarlowSheetProps) {
+export function MarlowSheet({ api, face, onFace, onClose, refresh = 0, timeZone, now }: MarlowSheetProps) {
   const zone = timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const clock = now ?? Date.now;
   const [selected, setSelected] = useState<PanelId>("activity");
@@ -83,7 +87,7 @@ export function MarlowSheet({ api, face, onFace, onClose, timeZone, now }: Marlo
   const [openFile, setOpenFile] = useState<OpenTarget | null>(null);
   const [choosingFace, setChoosingFace] = useState(false);
   const pushed = openFile !== null || choosingFace;
-  const identity = useIdentityIndex(api);
+  const identity = useIdentityIndex(api, refresh);
 
   const select = (id: PanelId) => {
     setSelected(id);
@@ -91,7 +95,7 @@ export function MarlowSheet({ api, face, onFace, onClose, timeZone, now }: Marlo
   };
 
   return (
-    <div className="sheet" role="dialog" aria-label="Marlow">
+    <Sheet panel="marlow" label="Marlow">
       <header className="sheet-header">
         {pushed ? (
           <button
@@ -109,9 +113,7 @@ export function MarlowSheet({ api, face, onFace, onClose, timeZone, now }: Marlo
         )}
         {openFile && <h2>{openFile.title}</h2>}
         {choosingFace && <h2>Avatar</h2>}
-        <button type="button" onClick={onClose}>
-          Done
-        </button>
+        <SheetClose onClose={onClose} />
       </header>
       {/* Marlow's face heads the sheet with the name under it, in place of a
           title in the bar (iOS FaceHeader). A tap opens the face picker
@@ -143,7 +145,7 @@ export function MarlowSheet({ api, face, onFace, onClose, timeZone, now }: Marlo
         </div>
       )}
       <div className="sheet-body">
-        {openFile && <FileView api={api} target={openFile} zone={zone} />}
+        {openFile && <FileView api={api} refresh={refresh} target={openFile} zone={zone} />}
         {choosingFace && (
           <div className="sheet-faces">
             <FaceGrid face={face} onFace={onFace} scrollToCurrent />
@@ -151,11 +153,11 @@ export function MarlowSheet({ api, face, onFace, onClose, timeZone, now }: Marlo
         )}
         <div hidden={pushed}>
           <div hidden={selected !== "activity"}>
-            <ActivityPanel api={api} zone={zone} now={clock} />
+            <ActivityPanel api={api} refresh={refresh} zone={zone} now={clock} />
           </div>
           {visited.has("usage") && (
             <div hidden={selected !== "usage"}>
-              <UsagePanel api={api} active={selected === "usage"} zone={zone} now={clock} />
+              <UsagePanel api={api} refresh={refresh} active={selected === "usage"} zone={zone} now={clock} />
             </div>
           )}
           {visited.has("schedule") && (
@@ -175,20 +177,20 @@ export function MarlowSheet({ api, face, onFace, onClose, timeZone, now }: Marlo
           {visited.has("you") && (
             <div hidden={selected !== "you"}>
               <IdentityGate identity={identity}>
-                {(index) => <KindPanel api={api} files={index.files} kind="user" emptyText="USER.md isn't there yet." zone={zone} onOpen={setOpenFile} />}
+                {(index) => <KindPanel api={api} refresh={refresh} files={index.files} kind="user" emptyText="USER.md isn't there yet." zone={zone} onOpen={setOpenFile} />}
               </IdentityGate>
             </div>
           )}
           {visited.has("soul") && (
             <div hidden={selected !== "soul"}>
               <IdentityGate identity={identity}>
-                {(index) => <KindPanel api={api} files={index.files} kind="soul" emptyText="SOUL.md isn't there yet." zone={zone} onOpen={setOpenFile} showsInstructions />}
+                {(index) => <KindPanel api={api} refresh={refresh} files={index.files} kind="soul" emptyText="SOUL.md isn't there yet." zone={zone} onOpen={setOpenFile} showsInstructions />}
               </IdentityGate>
             </div>
           )}
         </div>
       </div>
-    </div>
+    </Sheet>
   );
 }
 
@@ -213,7 +215,7 @@ function ErrorBlock({ message, onRetry }: { message: string; onRetry: () => void
 /** What a background job said, fetched when its row is first expanded. */
 type Output = { state: "loading" } | { state: "failed" } | { state: "loaded"; text: string };
 
-function ActivityPanel({ api, zone, now }: { api: ViewApi; zone: string; now: () => number }) {
+function ActivityPanel({ api, refresh, zone, now }: { api: ViewApi; refresh: number; zone: string; now: () => number }) {
   const [entries, setEntries] = useState<ActivityEntry[]>([]);
   const [nextBefore, setNextBefore] = useState<number | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -227,6 +229,8 @@ function ActivityPanel({ api, zone, now }: { api: ViewApi; zone: string; now: ()
   const [showBackground, setShowBackground] = useState(true);
   const [outputs, setOutputs] = useState<ReadonlyMap<string, Output>>(new Map());
   const busy = useRef(false);
+  /** What `entries` holds, for a load to merge into. */
+  const shown = useRef<ActivityEntry[]>([]);
 
   useEffect(() => {
     let live = true;
@@ -241,14 +245,24 @@ function ActivityPanel({ api, zone, now }: { api: ViewApi; zone: string; now: ()
   }, []);
 
   const load = useCallback(
-    async (before: number | undefined, replace: boolean) => {
+    async (before: number | undefined, how: "replace" | "append" | "update") => {
       if (busy.current) return;
       busy.current = true;
       setLoading(true);
       try {
         const page = decodeActivityPage(await api.activity(before));
-        setEntries((held) => (replace ? page.entries : mergeEntries(held, page.entries)));
-        setNextBefore(page.nextBefore);
+        // An update happens under someone reading: older pages they loaded
+        // stay, unless the newest page doesn't reach them and would leave a gap.
+        const known = new Set(shown.current.map((e) => e.turnId));
+        const keep = how === "update" && page.entries.some((e) => known.has(e.turnId));
+        shown.current =
+          how === "append"
+            ? mergeEntries(shown.current, page.entries)
+            : keep
+              ? mergeEntries(page.entries, shown.current)
+              : page.entries;
+        setEntries(shown.current);
+        if (!keep) setNextBefore(page.nextBefore);
         setError(null);
         setLoaded(true);
       } catch (e) {
@@ -262,8 +276,8 @@ function ActivityPanel({ api, zone, now }: { api: ViewApi; zone: string; now: ()
   );
 
   useEffect(() => {
-    void load(undefined, true);
-  }, [load]);
+    void load(undefined, "update");
+  }, [load, refresh]);
 
   // Ids loading or loaded, kept in a ref rather than read from `outputs` so two
   // taps before a re-render can't both see "not fetched yet". A failure leaves
@@ -304,7 +318,7 @@ function ActivityPanel({ api, zone, now }: { api: ViewApi; zone: string; now: ()
   );
 
   if (sections.length === 0 && !hasMore) {
-    if (error) return <ErrorBlock message={error} onRetry={() => void load(undefined, true)} />;
+    if (error) return <ErrorBlock message={error} onRetry={() => void load(undefined, "replace")} />;
     if (!loaded) return <p className="sheet-empty">Loading…</p>;
     return (
       <div>
@@ -351,11 +365,11 @@ function ActivityPanel({ api, zone, now }: { api: ViewApi; zone: string; now: ()
       {error && (
         <ErrorBlock
           message={error}
-          onRetry={() => void (hasMore ? load(nextBefore ?? undefined, false) : load(undefined, true))}
+          onRetry={() => void (hasMore ? load(nextBefore ?? undefined, "append") : load(undefined, "replace"))}
         />
       )}
       {hasMore && !error && (
-        <button type="button" className="view-more" disabled={loading} onClick={() => void load(nextBefore ?? undefined, false)}>
+        <button type="button" className="view-more" disabled={loading} onClick={() => void load(nextBefore ?? undefined, "append")}>
           {loading ? "Loading…" : "Load more"}
         </button>
       )}
@@ -443,7 +457,7 @@ function ActivityRow({
  * Read fresh each time the panel is shown, as iOS's `.task` does: the panel
  * stays mounted once visited, and a reading left on screen goes stale as
  * Marlow runs. A later failure keeps what is shown. */
-function UsagePanel({ api, active, zone, now }: { api: ViewApi; active: boolean; zone: string; now: () => number }) {
+function UsagePanel({ api, refresh, active, zone, now }: { api: ViewApi; refresh: number; active: boolean; zone: string; now: () => number }) {
   const [report, setReport] = useState<UsageReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const busy = useRef(false);
@@ -463,7 +477,7 @@ function UsagePanel({ api, active, zone, now }: { api: ViewApi; active: boolean;
 
   useEffect(() => {
     if (active) void load();
-  }, [active, load]);
+  }, [active, load, refresh]);
 
   if (!report) {
     return error ? <ErrorBlock message={error} onRetry={() => void load()} /> : <p className="sheet-empty">Loading…</p>;
@@ -566,7 +580,7 @@ interface IdentityLoad {
   reload: () => void;
 }
 
-function useIdentityIndex(api: ViewApi): IdentityLoad {
+function useIdentityIndex(api: ViewApi, refresh: number): IdentityLoad {
   const [index, setIndex] = useState<IdentityIndex | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -581,7 +595,7 @@ function useIdentityIndex(api: ViewApi): IdentityLoad {
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, refresh]);
 
   return { index, error, reload: () => void load() };
 }
@@ -681,6 +695,7 @@ function MemoryPanel({
 /** You and Soul: the file rendered in place; Soul adds the row that opens CLAUDE.md. */
 function KindPanel({
   api,
+  refresh,
   files,
   kind,
   emptyText,
@@ -689,6 +704,7 @@ function KindPanel({
   showsInstructions = false,
 }: {
   api: ViewApi;
+  refresh: number;
   files: readonly IdentityFileInfo[];
   kind: "user" | "soul";
   emptyText: string;
@@ -701,7 +717,7 @@ function KindPanel({
   const instructions = showsInstructions ? fileOfKind(files, "instructions") : null;
   return (
     <div>
-      <FileView api={api} target={{ id: file.id, title: IdentityFormat.title(file.id, file.kind), kind: file.kind }} zone={zone} />
+      <FileView api={api} refresh={refresh} target={{ id: file.id, title: IdentityFormat.title(file.id, file.kind), kind: file.kind }} zone={zone} />
       {instructions && (
         <button
           type="button"
@@ -752,10 +768,12 @@ function ScheduleRow({
 
 function FileView({
   api,
+  refresh,
   target,
   zone,
 }: {
   api: ViewApi;
+  refresh: number;
   target: OpenTarget;
   zone: string;
 }) {
@@ -775,7 +793,7 @@ function FileView({
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, refresh]);
 
   if (!file) {
     return error ? <ErrorBlock message={error} onRetry={() => void load()} /> : <p className="sheet-empty">Loading…</p>;

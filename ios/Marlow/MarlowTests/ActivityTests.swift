@@ -245,6 +245,35 @@ struct ActivityStoreTests {
         #expect(store.entries.map(\.turnId) == ["b", "a"])
     }
 
+    /// Beside the chat the list is refreshed under someone reading it: the
+    /// older pages they loaded stay, and so does where Load more goes on from.
+    @Test func updatingKeepsTheOlderPagesAlreadyLoaded() async {
+        let api = FakeActivityAPI(pages: [
+            ActivityPage(entries: [e("c", 3), e("b", 2)], nextBefore: 2),
+            ActivityPage(entries: [e("a", 1)], nextBefore: 1),
+            ActivityPage(entries: [e("d", 4), e("c", 3)], nextBefore: 3),
+        ])
+        let store = ActivityStore(api: api, deviceToken: "tok")
+        await store.refresh()
+        await store.loadMore()
+        await store.update()
+        #expect(store.entries.map(\.turnId) == ["d", "c", "b", "a"])
+        #expect(store.nextBefore == 1)
+    }
+
+    /// More new turns than a page holds: keeping the old rows would hide a gap.
+    @Test func updatingStartsOverWhenTheNewestPageDoesNotReachWhatWasShown() async {
+        let api = FakeActivityAPI(pages: [
+            ActivityPage(entries: [e("a", 1)], nextBefore: nil),
+            ActivityPage(entries: [e("d", 4), e("c", 3)], nextBefore: 3),
+        ])
+        let store = ActivityStore(api: api, deviceToken: "tok")
+        await store.refresh()
+        await store.update()
+        #expect(store.entries.map(\.turnId) == ["d", "c"])
+        #expect(store.nextBefore == 3)
+    }
+
     @Test func aFailureKeepsWhatWasShownAndSaysSo() async {
         let api = FakeActivityAPI(pages: [ActivityPage(entries: [e("a", 1)], nextBefore: 1)])
         let store = ActivityStore(api: api, deviceToken: "tok")

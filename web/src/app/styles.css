@@ -167,7 +167,15 @@ button {
 
 /* --- chat layout --------------------------------------------------------- */
 
+/* The chat, and in a wide window the open panel beside it (`Dock.tsx`). */
+.deck {
+  height: 100%;
+  display: flex;
+}
+
 .chat {
+  flex: 1;
+  min-width: 0;
   /* The presence header's pill row: gap + pill + bottom padding, 44px at the
      default text size. On .chat, not .presence, so the transcript's top
      padding can clear it too; the pill's line is in rem, so this is as well. */
@@ -1831,6 +1839,29 @@ button {
   margin: 0 auto;
 }
 
+/* Beside the chat rather than over it (Dock.tsx, DOCK_QUERY). It keeps the
+   sheet's z-index: that holds its own dialogs (Unpair) under the approval card. */
+.sheet[data-dock] {
+  position: relative;
+  flex: 0 0 380px;
+  min-width: 0;
+  margin: 0;
+}
+
+.sheet[data-dock="left"] {
+  order: -1;
+  border-right: 1px solid var(--bg-3);
+}
+
+.sheet[data-dock="right"] {
+  border-left: 1px solid var(--bg-3);
+}
+
+.sheet-header .sheet-x {
+  min-width: 44px;
+  font-size: 1.125rem;
+}
+
 .sheet-header {
   display: flex;
   align-items: center;
@@ -2007,7 +2038,9 @@ button {
    ~356px and overflowed a 360px phone. The cap only bites there. */
 .segment {
   font-size: min(1rem, 4.4vw);
-  flex: 1;
+  /* From the label's width, not equal shares: a third of a docked Settings
+     panel left "Approximate" touching its ends (2026-12-31). */
+  flex: 1 1 auto;
   min-height: 36px;
   border: 0;
   border-radius: 7px;

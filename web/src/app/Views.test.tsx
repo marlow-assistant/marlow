@@ -51,6 +51,45 @@ function renderViews(api: ReturnType<typeof fakeApi>, panel: Panel, onClose = ()
   return r;
 }
 
+describe("beside the chat, when a reply finishes", () => {
+  const sheet = (api: ReturnType<typeof fakeApi>, refresh: number) => (
+    <MarlowSheet api={api} face={DEFAULT_FACE} onFace={() => {}} onClose={() => {}} refresh={refresh} timeZone={TZ} now={() => NOW} />
+  );
+
+  it("adds the new activity and keeps the older pages already loaded", async () => {
+    const api = fakeApi();
+    api.activity
+      .mockResolvedValueOnce({ entries: [rawEntry("b", NOW - 3600_000, { label: "consolidate" })], next_before: 100 })
+      .mockResolvedValueOnce({ entries: [rawEntry("a", NOW - 86400_000, { label: "weekly-digest" })], next_before: 50 })
+      .mockResolvedValueOnce({
+        entries: [rawEntry("c", NOW - 60_000, { label: "ideas" }), rawEntry("b", NOW - 3600_000, { label: "consolidate" })],
+        next_before: 100,
+      })
+      .mockResolvedValue({ entries: [], next_before: null });
+    const { rerender } = render(sheet(api, 0));
+    fireEvent.click(await screen.findByRole("button", { name: "Load more" }));
+    await screen.findByText("Weekly digest");
+    rerender(sheet(api, 1));
+    await screen.findByText("Overnight ideas");
+    expect(screen.getByText("Weekly digest")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+    await waitFor(() => expect(api.activity).toHaveBeenLastCalledWith(50));
+  });
+
+  it("reads an open file again", async () => {
+    const file = { id: "USER.md", kind: "user", size: 10, modified_at: NOW / 1000 };
+    const api = fakeApi({ identity: vi.fn().mockResolvedValue({ files: [file], schedules: [] }) });
+    api.identityFile
+      .mockResolvedValueOnce({ ...file, text: "Likes tea", truncated: false })
+      .mockResolvedValue({ ...file, text: "Likes tea and mornings", truncated: false });
+    const { rerender } = render(sheet(api, 0));
+    fireEvent.click(screen.getByRole("button", { name: "You" }));
+    await screen.findByText("Likes tea");
+    rerender(sheet(api, 1));
+    await screen.findByText("Likes tea and mornings");
+  });
+});
+
 describe("activity view", () => {
   it("shows first page newest first, loads more, stops at null next_before", async () => {
     const api = fakeApi();

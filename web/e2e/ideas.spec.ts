@@ -1,7 +1,7 @@
 // The ideas panel (docs/tasks/ideas-panel.md, "v1") on the real client in a real
 // browser; runs on desktop and Pixel 7. /v1/ideas is stubbed with page.route, so
 // this tests the client against the contract, not the server half.
-import { expect, rectOf, test } from "./fixtures";
+import { closeOf, panelOf, expect, rectOf, test } from "./fixtures";
 import type { Page } from "./fixtures";
 
 const IDEAS = [
@@ -66,14 +66,14 @@ test("the spotlight sits above the composer, outside the transcript; the panel l
   await expect(page.getByTestId("transcript").getByText("Rebook the Montreal flight", { exact: true })).toHaveCount(0);
 
   await spotlight.getByText("Rebook the Montreal flight").click();
-  const panel = page.getByRole("dialog", { name: "Ideas" });
+  const panel = panelOf(page, "Ideas");
   await expect(panel.getByRole("heading", { name: "For you now" })).toBeVisible();
   await expect(panel.getByRole("heading", { name: "Things I can do" })).toBeVisible();
   const card = panel.getByRole("article", { name: "Remind me about tire pressure" });
   await expect(card).toContainText("Van");
   // A phone-width card does not scroll sideways.
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await panel.getByRole("button", { name: "Done" }).click();
+  await closeOf(panel).click();
   await expect(panel).toHaveCount(0);
 });
 
@@ -81,7 +81,7 @@ test("Not now on a panel card dismisses, then takes a reason", async ({ newDevic
   const dismissals: unknown[] = [];
   const { page } = await newDevice({ setup: (p) => stubIdeas(p, dismissals) });
   await page.getByRole("button", { name: "Ideas" }).click();
-  const panel = page.getByRole("dialog", { name: "Ideas" });
+  const panel = panelOf(page, "Ideas");
   await panel.getByRole("article", { name: "Remind me about tire pressure" }).getByRole("button", { name: "Not now" }).click();
   await expect.poll(() => dismissals.length).toBe(1);
   await expect(panel.getByText("Dismissed — add a reason")).toBeVisible();

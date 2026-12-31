@@ -4,7 +4,7 @@
 // pixel7 project the finger is real touch input, through CDP; on desktop it's
 // the mouse. /v1/todos is stubbed with page.route, so this tests the client
 // against the contract, not the server half.
-import { expect, test } from "./fixtures";
+import { closeOf, panelOf, expect, test } from "./fixtures";
 import type { Page } from "./fixtures";
 
 interface Wire {
@@ -50,7 +50,7 @@ async function stubTodos(page: Page, count: number, moves: unknown[]) {
 
 async function openTodos(page: Page) {
   await page.getByRole("button", { name: /^To-dos/ }).click();
-  const panel = page.getByRole("dialog", { name: "To-dos" });
+  const panel = panelOf(page, "To-dos");
   await expect(panel.getByRole("listitem", { name: "Item 1", exact: true })).toBeVisible();
   return panel;
 }
@@ -97,7 +97,7 @@ test("dragging a row by its handle moves it, and the order holds after reopening
   await expect.poll(() => moves).toEqual([{ id: "t4", before: "t2" }]);
   expect(await shown(page)).toEqual(["Item 1", "Item 4", "Item 2", "Item 3"]);
 
-  await panel.getByRole("button", { name: "Done", exact: true }).click();
+  await closeOf(panel).click();
   await openTodos(page);
   expect(await shown(page)).toEqual(["Item 1", "Item 4", "Item 2", "Item 3"]);
 });

@@ -64,6 +64,7 @@ struct ServerConnectionView: View {
     let isDisabled: Bool
     let unpair: () -> Void
     @State private var showingConfirmation = false
+    @Environment(\.panelDock) private var dock
 
     var body: some View {
         Form {
@@ -92,6 +93,9 @@ struct ServerConnectionView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This stops active work and revokes this device on Marlow. Reconnecting needs a new pairing code.")
+        }
+        .onChange(of: dock?.isCovered) { _, covered in
+            if covered == true { showingConfirmation = false }
         }
     }
 }

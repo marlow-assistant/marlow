@@ -1,7 +1,7 @@
 // The chat's chrome (iOS parity): the presence header, Settings, and how Chat
 // wires the gear and the avatar to their sheets.
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { Api } from "../lib/api";
 import type { ChatState, ChatStore } from "../lib/chatStore";
 import { DEFAULT_FACE, FACES } from "../lib/faces";
@@ -9,6 +9,7 @@ import { LocationWatcher } from "../lib/location";
 import type { ChatMessage } from "../lib/types";
 import type { ChangeEntry } from "../lib/whatsNew";
 import { Chat } from "./Chat";
+import { DOCK_QUERY } from "./Dock";
 import { PresenceHeader } from "./Header";
 import { Settings, type SettingsProps } from "./Settings";
 
@@ -143,6 +144,92 @@ const api = {
   webPushKey: vi.fn(),
   registerWebPush: vi.fn(),
 } as unknown as Api;
+
+describe("panels in a wide window", () => {
+  let wide = true;
+  let changed: (() => void)[] = [];
+  const setWide = (now: boolean) => {
+    wide = now;
+    act(() => changed.forEach((fn) => fn()));
+  };
+  beforeEach(() => {
+    wide = true;
+    changed = [];
+    vi.stubGlobal("matchMedia", (media: string) => ({
+      media,
+      matches: media === DOCK_QUERY && wide,
+      addEventListener: (_: string, fn: () => void) => changed.push(fn),
+      removeEventListener: (_: string, fn: () => void) => (changed = changed.filter((c) => c !== fn)),
+    }));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const todo = { id: "t1", title: "Water the plants", notes: null, due: null, state: "open", source: "user", created: "2026-11-01T08:00:00-05:00", closed: null, snoozed_until: null };
+  const wideApi = { ...api, todos: vi.fn().mockResolvedValue([todo]), ideas: vi.fn().mockResolvedValue([]) } as unknown as Api;
+  const chat = (over: Partial<ChatState> = {}) => {
+    const location = new LocationWatcher({ sharing: "off", geolocation: undefined, isVisible: () => true });
+    return render(<Chat store={stubStore(over)} location={location} api={wideApi} token="abcdef123456" face={DEFAULT_FACE} onFace={() => {}} onEffort={() => {}} onUnpair={() => {}} bundledChanges={NO_CHANGES} />);
+  };
+  const button = (name: string) => screen.getByRole("button", { name });
+  const side = (name: string) => screen.getByRole("complementary", { name }).closest("[data-dock]")?.getAttribute("data-dock");
+
+  it("each opens beside the chat, on its own button's side, one at a time", () => {
+    chat();
+    fireEvent.click(button("Ideas"));
+    expect(side("Ideas")).toBe("left");
+    fireEvent.click(button("To-dos"));
+    expect(side("To-dos")).toBe("left");
+    expect(screen.queryByRole("complementary", { name: "Ideas" })).toBeNull();
+    fireEvent.click(button("Recent activity"));
+    expect(side("Marlow")).toBe("right");
+    fireEvent.click(button("Settings"));
+    expect(side("Settings")).toBe("right");
+    // Not a dialog: the chat beside it still works.
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("its own button closes it, and so does Close", () => {
+    chat();
+    fireEvent.click(button("To-dos"));
+    fireEvent.click(button("To-dos"));
+    expect(screen.queryByRole("complementary")).toBeNull();
+    fireEvent.click(button("Settings"));
+    fireEvent.click(button("Close"));
+    expect(screen.queryByRole("complementary")).toBeNull();
+  });
+
+  it("Talk about it stages the to-do and leaves the list open", async () => {
+    chat();
+    fireEvent.click(button("To-dos"));
+    fireEvent.click(await screen.findByRole("button", { name: "More for Water the plants" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Talk about it" }));
+    expect(screen.getByText("Talking about")).toBeTruthy();
+    expect(screen.getByRole("complementary", { name: "To-dos" })).toBeTruthy();
+  });
+
+  it("fetches the open list again when a reply ends, in an error too", async () => {
+    const at = (status: ChatMessage["status"]) => [{ id: "a1", role: "assistant", status, text: "x", createdAt: 1 } as unknown as ChatMessage];
+    const todos = wideApi.todos as ReturnType<typeof vi.fn>;
+    const location = new LocationWatcher({ sharing: "off", geolocation: undefined, isVisible: () => true });
+    const el = (status: ChatMessage["status"]) => (
+      <Chat store={stubStore({ messages: at(status) })} location={location} api={wideApi} token="abcdef123456" face={DEFAULT_FACE} onFace={() => {}} onEffort={() => {}} onUnpair={() => {}} bundledChanges={NO_CHANGES} />
+    );
+    const { rerender } = render(el("running"));
+    fireEvent.click(button("To-dos"));
+    const before = todos.mock.calls.length;
+    rerender(el("error"));
+    expect(todos.mock.calls.length).toBe(before + 1);
+  });
+
+  it("becomes a sheet when the window narrows, still open, and docks again when it widens", () => {
+    chat();
+    fireEvent.click(button("To-dos"));
+    setWide(false);
+    expect(screen.getByRole("dialog", { name: "To-dos" })).toBeTruthy();
+    setWide(true);
+    expect(screen.getByRole("complementary", { name: "To-dos" })).toBeTruthy();
+  });
+});
 
 describe("Chat chrome wiring", () => {
   it("the gear opens Settings, the avatar opens the Marlow sheet, one at a time", async () => {

@@ -357,6 +357,13 @@
       "part": "app",
       "category": "feature",
       "text": "On iPhone and iPad, the top of the chat has a new look. Messages now scroll all the way up behind the buttons, and Marlow's name and face glow while it's working. Tap them to see what Marlow has been doing, as before."
+    },
+    {
+      "id": 53,
+      "date": "2026-12-30",
+      "part": "app",
+      "category": "feature",
+      "text": "On an iPad in landscape, or in a wide browser window, Ideas, To-dos, Marlow and Settings now open beside the chat, so you can keep typing while you look at them."
     }
   ]
 }

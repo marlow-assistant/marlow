@@ -6,6 +6,7 @@ import SwiftUI
 struct VoiceSettingsSection: View {
     @ObservedObject var models: VoiceModelStore = .shared
     @StateObject private var preview = VoicePreview()
+    @Environment(\.panelDock) private var dock
     /// Read so a change redraws; written only through `VoicePreference`.
     @AppStorage(VoicePreference.voiceKey) private var voiceID = ""
 
@@ -23,6 +24,9 @@ struct VoiceSettingsSection: View {
             Text("Marlow uses [Phonon](https://huggingface.co/gradium/phonon-31m-en) for high-quality speech. Voice data never leaves your device.")
         }
         .onDisappear { preview.release() }
+        .onChange(of: dock.map { $0.micInUse || $0.isReading }) { _, busy in
+            if busy == true { preview.handOff() }
+        }
     }
 
     @ViewBuilder
@@ -40,11 +44,20 @@ struct VoiceSettingsSection: View {
             // tap as the first button's.
             HStack {
                 Button {
-                    preview.isPlaying ? preview.stop() : preview.play()
+                    if preview.isPlaying {
+                        preview.stop()
+                    } else {
+                        dock?.stopReading()
+                        preview.play()
+                    }
                 } label: {
                     Label(preview.isPlaying ? "Stop" : "Play a sample",
                           systemImage: preview.isPlaying ? "stop.fill" : "play.fill")
+                        // Disabled, iPadOS leaves the icon blue and turns the
+                        // words black, which reads as a button that is broken.
+                        .foregroundStyle(micInUse ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.tint))
                 }
+                .disabled(micInUse)
                 Spacer()
                 Button("Delete (\(size))", role: .destructive) {
                     preview.release()
@@ -58,6 +71,8 @@ struct VoiceSettingsSection: View {
             Button("Download (\(size))") { models.download(.phonon) }
         }
     }
+
+    private var micInUse: Bool { dock?.micInUse == true }
 
     private var voiceSelection: Binding<NeuralVoice> {
         Binding(
@@ -144,9 +159,16 @@ final class VoicePreview: ObservableObject {
 
     func stop() {
         guard isPlaying else { return }
+        handOff()
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    /// Stops for the chat's own sound, which has the audio session by now:
+    /// deactivating it would cut off a recording (as `MessageReader.handOff`).
+    func handOff() {
+        guard isPlaying else { return }
         loaded?.speech.stopSpeaking()
         isPlaying = false
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     /// Frees the model, when Settings closes or the download is deleted.

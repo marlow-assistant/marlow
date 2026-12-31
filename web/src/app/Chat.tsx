@@ -15,6 +15,7 @@ import type { ChatMessage } from "../lib/types";
 import { BrowserSpeech } from "../lib/browserSpeech";
 import { canRecord } from "../lib/segmentRecorder";
 import { Composer, type ComposerVoice } from "./Composer";
+import { DockContext, useDocks, type PanelName } from "./Dock";
 import { feedbackFinished, feedbackSent, feedbackStarted, setChatFeedbackMuted } from "./feedback";
 import { useChatState, useLocationState, useNow, useStreams } from "./hooks";
 import { DO_IT_TEXT, IdeasPanel, quoteOf, SpotlightCard } from "./IdeasPanel";
@@ -81,8 +82,9 @@ export function Chat({
    * `far` flag has not caught up with yet (its scroll event is still queued). */
   const measuredTop = useRef(0);
   const [unseen, setUnseen] = useState(false);
-  /** One sheet at a time, as iOS's single `ActiveSheet`. */
-  const [sheet, setSheet] = useState<"settings" | "marlow" | "ideas" | "todos" | null>(null);
+  /** One panel at a time: beside the chat when `docks`, else a sheet over it. */
+  const [sheet, setSheet] = useState<PanelName | null>(null);
+  const docks = useDocks();
   const following = useRef<Following | null>(null);
   const localSends = useRef(new Set<string>());
   const pendingSendScroll = useRef(false);
@@ -143,13 +145,13 @@ export function Chat({
             dictation: true,
             voiceMode: BrowserSpeech.supported(),
             onVoiceMode: () => {
-              setSheet(null);
+              if (!docks) setSheet(null);
               setVoiceOpen(true);
             },
             onDictating: setDictating,
           }
         : null,
-    [api, canTranscribe],
+    [api, canTranscribe, docks],
   );
 
   const openIdeas = () => {
@@ -158,9 +160,9 @@ export function Chat({
     setSheet("ideas");
   };
   // Through the normal send path, so it shows as the user's bubble (quoting the
-  // idea, from the card it came from) and polls like any other send; the panel closes so the reply is what Mike sees.
+  // idea, from the card it came from) and polls like any other send; a panel over the chat closes so the reply is what Mike sees.
   const doIt = (idea: Idea) => {
-    setSheet(null);
+    if (!docks) setSheet(null);
     ideas.take(idea.id);
     void store.send(DO_IT_TEXT, undefined, quoteOf(idea));
   };
@@ -170,14 +172,43 @@ export function Chat({
     todos.refresh();
     setSheet("todos");
   };
-  // The panel closes and the to-do is staged above the composer, which sends
+  // A panel over the chat closes and the to-do is staged above the composer, which sends
   // it with whatever they then say (Mike, 2026-11-04: sending "About this
   // to-do" on the tap spoke for him). Nothing about the list changes.
   const [talking, setTalking] = useState<Todo | null>(null);
   const talkAbout = (todo: Todo) => {
-    setSheet(null);
+    if (!docks) setSheet(null);
     setTalking(todo);
   };
+
+  // Beside the chat a panel's button stays in reach, so it closes it too.
+  const tapPanel = (panel: PanelName) => {
+    if (docks && sheet === panel) setSheet(null);
+    else if (panel === "ideas") openIdeas();
+    else if (panel === "todos") openTodos();
+    else setSheet(panel);
+  };
+
+  // A sheet is fetched on opening and soon closed. Beside the chat it stays
+  // while Marlow changes what it lists, so each reply that ends fetches again, a
+  // failed one too: it may have changed something first.
+  const ended = messages.filter((m) => m.role === "assistant" && (m.status === "done" || m.status === "error")).length;
+  // Coming back to the page as well; `useIdeas` and `useTodos` do their own.
+  const [returns, setReturns] = useState(0);
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") setReturns((n) => n + 1);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
+  useEffect(() => {
+    if (!docks) return;
+    if (sheet === "ideas") ideas.refresh();
+    if (sheet === "todos") todos.refresh();
+    // Only a reply ending: opening fetches for itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ended]);
 
   // --- geometry helpers ------------------------------------------------------
 
@@ -372,9 +403,12 @@ export function Chat({
     const s = scrollerRef.current;
     if (!s || typeof ResizeObserver === "undefined") return;
     let lastHeight = s.clientHeight;
+    // The width too: a panel opening beside the chat re-wraps every row.
+    let lastWidth = s.clientWidth;
     const ro = new ResizeObserver(() => {
-      if (s.clientHeight !== lastHeight) {
+      if (s.clientHeight !== lastHeight || s.clientWidth !== lastWidth) {
         lastHeight = s.clientHeight;
+        lastWidth = s.clientWidth;
         if (!farRef.current && !following.current) scrollToBottom();
         measureFar();
       }
@@ -442,16 +476,18 @@ export function Chat({
 
   return (
     <ReaderContext.Provider value={reader}>
+    <DockContext.Provider value={docks}>
+    <div className="deck">
     <div className="chat">
       <PresenceHeader
         busy={presence.kind === "active"}
         face={face}
         ideasDot={ideas.dot}
         todosBadge={todos.badge}
-        onSettings={() => setSheet("settings")}
-        onAvatar={() => setSheet("marlow")}
-        onIdeas={openIdeas}
-        onTodos={openTodos}
+        onSettings={() => tapPanel("settings")}
+        onAvatar={() => tapPanel("marlow")}
+        onIdeas={() => tapPanel("ideas")}
+        onTodos={() => tapPanel("todos")}
       />
 
       <StatusStrip items={strip} />
@@ -528,6 +564,7 @@ export function Chat({
         )}
         <Composer store={store} voice={composerVoice} todo={talking} onTodo={setTalking} />
       </footer>
+    </div>
 
       {voiceOpen && <VoiceMode store={store} api={api} onClose={() => setVoiceOpen(false)} />}
 
@@ -565,7 +602,7 @@ export function Chat({
           onClose={() => setSheet(null)}
         />
       )}
-      {sheet === "marlow" && <MarlowSheet api={api} face={face} onFace={onFace} onClose={() => setSheet(null)} />}
+      {sheet === "marlow" && <MarlowSheet api={api} face={face} onFace={onFace} refresh={docks ? ended + returns : 0} onClose={() => setSheet(null)} />}
       {sheet === "settings" && (
         <Settings
           api={api}
@@ -585,13 +622,15 @@ export function Chat({
           onUnpair={onUnpair}
           onClose={() => setSheet(null)}
           whatsNew={whatsNew}
+          chatAudio={voiceOpen || dictating ? "mic" : reading !== null ? "reading" : null}
+          onVoiceSample={() => reader?.stop()}
         />
       )}
       {/* "Marlow was updated" (docs/tasks/whats-new.md). Not urgent, so it
-          waits behind everything: never over the approval card, a sheet, voice
+          waits behind everything: never over the approval card, a sheet over the chat, voice
           mode or a recording, and it shows once they are out of the way. */}
       {whatsNew.pending.length > 0 &&
-        sheet === null &&
+        (sheet === null || docks) &&
         !voiceOpen &&
         !dictating &&
         !state.pendingPermission && (
@@ -602,6 +641,7 @@ export function Chat({
           />
         )}
     </div>
+    </DockContext.Provider>
     </ReaderContext.Provider>
   );
 }

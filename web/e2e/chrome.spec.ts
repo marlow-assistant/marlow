@@ -1,6 +1,6 @@
 // The chat's chrome matches the iOS app (PresenceHeader, Settings, the Marlow
 // sheet). Geometry, not screenshots; runs on desktop and Pixel 7.
-import { composerInput, expect, frames, pairingInvite, rectOf, send, test, waitDone, replyOf, uniq } from "./fixtures";
+import { closeOf, ensureOverflow, panelOf, setScrollTop, composerInput, expect, frames, pairingInvite, rectOf, send, test, waitDone, replyOf, uniq } from "./fixtures";
 
 test("the header: avatar centred, lightbulb left, gear right on one row, both 44x44", async ({ page }) => {
   const header = page.locator("header.presence");
@@ -36,7 +36,7 @@ test("the header: avatar centred, lightbulb left, gear right on one row, both 44
 
 test("the avatar opens the Marlow sheet with five panels; Done closes it", async ({ page }) => {
   await page.getByRole("button", { name: "Recent activity" }).click();
-  const sheet = page.getByRole("dialog", { name: "Marlow" });
+  const sheet = panelOf(page, "Marlow");
   await expect(sheet).toBeVisible();
   for (const name of ["Activity", "Schedule", "Memory", "You", "Soul"]) {
     await expect(sheet.getByRole("button", { name, exact: true })).toBeVisible();
@@ -44,13 +44,13 @@ test("the avatar opens the Marlow sheet with five panels; Done closes it", async
   await expect(sheet.getByRole("button", { name: "Activity", exact: true })).toHaveAttribute("aria-pressed", "true");
   await sheet.getByRole("button", { name: "Memory", exact: true }).click();
   await expect(sheet.getByRole("button", { name: "Memory", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await sheet.getByRole("button", { name: "Done" }).click();
+  await closeOf(sheet).click();
   await expect(sheet).toHaveCount(0);
 });
 
 test("the gear opens Settings; the effort control is bound and persists", async ({ page }) => {
   await page.getByRole("button", { name: "Settings" }).click();
-  const settings = page.getByRole("dialog", { name: "Settings" });
+  const settings = panelOf(page, "Settings");
   await expect(settings).toBeVisible();
   await settings.getByRole("button", { name: "Server connection" }).click();
   await expect(settings.getByRole("region", { name: "Server connection" })).toContainText(new URL(page.url()).host);
@@ -60,14 +60,14 @@ test("the gear opens Settings; the effort control is bound and persists", async 
   await settings.getByRole("button", { name: "Back" }).click();
   await settings.getByRole("radio", { name: "Thorough" }).click();
   await expect(settings.getByRole("radio", { name: "Thorough" })).toHaveAttribute("aria-checked", "true");
-  await settings.getByRole("button", { name: "Done" }).click();
+  await closeOf(settings).click();
 
   // Still Thorough on reopening; then put it back so later tests run at the default.
   await page.getByRole("button", { name: "Settings" }).click();
   await expect(page.getByRole("radio", { name: "Thorough" })).toHaveAttribute("aria-checked", "true");
   await page.getByRole("radio", { name: "Quick" }).click();
   await expect(page.getByRole("radio", { name: "Quick" })).toHaveAttribute("aria-checked", "true");
-  await page.getByRole("button", { name: "Done" }).click();
+  await closeOf(panelOf(page, "Settings")).click();
 });
 
 test("the ring is present only while a turn is in flight", async ({ page }) => {
@@ -116,4 +116,71 @@ test("the What's new sheet: the face is clipped to a 44px circle beside the titl
 test("a pull can't refresh the page: html turns overscroll off", async ({ page }) => {
   const y = await page.evaluate(() => getComputedStyle(document.documentElement).overscrollBehaviorY);
   expect(y).toBe("none");
+});
+
+test("a panel opens beside the chat in a wide window, and the approval card covers both", async ({ page }) => {
+  test.skip(page.viewportSize()!.width < 900, "a phone gets a sheet");
+  const chat = page.locator(".chat");
+  await page.getByRole("button", { name: /^To-dos/ }).click();
+  const todos = await rectOf(panelOf(page, "To-dos"));
+  let c = await rectOf(chat);
+  expect(todos.left).toBe(0);
+  expect(todos.right, "beside, not over").toBeLessThanOrEqual(c.left);
+  expect(c.width).toBeGreaterThanOrEqual(520);
+
+  await page.getByRole("button", { name: "Settings" }).click();
+  const settings = await rectOf(panelOf(page, "Settings"));
+  c = await rectOf(chat);
+  expect(settings.right).toBe(page.viewportSize()!.width);
+  expect(settings.left).toBeGreaterThanOrEqual(c.right);
+
+  // A question Settings has already put up must not cover the card either.
+  await panelOf(page, "Settings").getByRole("button", { name: "Server connection" }).click();
+  const token = uniq("approve");
+  await send(page, `#approve ${token}`, token);
+  const card = page.getByTestId("permission");
+  await expect(card).toBeVisible({ timeout: 40_000 });
+  // Dispatched, since the card's backdrop takes real clicks by now.
+  await panelOf(page, "Settings").getByRole("button", { name: "Unpair" }).dispatchEvent("click");
+  const onTop = await page.evaluate(
+    ([x, y]) => !!document.elementFromPoint(x, y)?.closest(".modal-backdrop")?.querySelector("[data-testid=permission]"),
+    [settings.left + 40, settings.top + 120],
+  );
+  expect(onTop, "the card's backdrop is over the panel").toBe(true);
+  await card.getByRole("button", { name: "Deny" }).click();
+  await expect(card).toHaveCount(0);
+  await expect(panelOf(page, "Settings")).toBeVisible();
+});
+
+test("a docked panel stays docked when a keyboard shortens the window, and the end of the chat stays in view", async ({ page }) => {
+  test.skip(page.viewportSize()!.width < 900, "a phone gets a sheet");
+  await page.setViewportSize({ width: 940, height: 720 });
+  await ensureOverflow(page);
+  await setScrollTop(page, "bottom");
+  await page.getByRole("button", { name: /^To-dos/ }).click();
+  await expect(panelOf(page, "To-dos")).toHaveAttribute("data-dock", "left");
+  const fromEnd = () => page.getByTestId("transcript").evaluate((s) => s.scrollHeight - s.scrollTop - s.clientHeight);
+  await expect.poll(fromEnd).toBeLessThanOrEqual(1);
+  // A keyboard shortens the window and not the screen; setViewportSize would
+  // shorten both.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: 940, height: 400, screenWidth: 940, screenHeight: 720, deviceScaleFactor: 1, mobile: false,
+  });
+  await expect.poll(() => page.evaluate(() => [window.innerHeight, screen.height])).toEqual([400, 720]);
+  await frames(page);
+  await expect(panelOf(page, "To-dos")).toHaveAttribute("data-dock", "left");
+});
+
+test("Settings: every choice has room inside its segment, Approximate too", async ({ page }) => {
+  await page.getByRole("button", { name: "Settings" }).click();
+  const room = await panelOf(page, "Settings").locator(".segment").evaluateAll((all) =>
+    all.map((b) => {
+      const text = document.createRange();
+      text.selectNodeContents(b);
+      return [b.textContent, (b.getBoundingClientRect().width - text.getBoundingClientRect().width) / 2] as const;
+    }),
+  );
+  expect(room.map(([label]) => label)).toContain("Approximate");
+  for (const [label, side] of room) expect(side, `${label}: space each side`).toBeGreaterThanOrEqual(10);
 });

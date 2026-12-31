@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import type { Idea } from "../lib/apiModels";
 import type { Quote } from "../lib/types";
 import { isNearing, sectionsOf, untilText } from "../lib/ideas";
+import { Sheet, SheetClose } from "./Dock";
 
 /** What a "Do it" sends as text. The bubble quotes the idea above it, so the
  * words themselves are only the go-ahead. */
@@ -39,12 +40,10 @@ export function IdeasPanel({ ideas, dismissed, today, onDoIt, onDismiss, onClose
   const sections = sectionsOf(listed, today);
 
   return (
-    <div className="sheet" role="dialog" aria-label="Ideas">
+    <Sheet panel="ideas" label="Ideas">
       <header className="sheet-header">
         <h2>Ideas</h2>
-        <button type="button" onClick={onClose}>
-          Done
-        </button>
+        <SheetClose onClose={onClose} />
       </header>
       <div className="sheet-body">
         {sections.length === 0 && <p className="sheet-empty">No ideas right now.</p>}
@@ -75,7 +74,7 @@ export function IdeasPanel({ ideas, dismissed, today, onDoIt, onDismiss, onClose
           </section>
         ))}
       </div>
-    </div>
+    </Sheet>
   );
 }
 

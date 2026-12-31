@@ -18,7 +18,7 @@ import SwiftUI
 struct TodosPanel: View {
     @ObservedObject var store: TodosStore
     let onTalkAbout: (Todo) -> Void
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.panelDock) private var dock
     /// The item whose "Pick a time" sheet is up.
     @State private var picking: Todo?
 
@@ -29,13 +29,15 @@ struct TodosPanel: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { dismiss() }
-                            .keyboardShortcut(.cancelAction)
+                        PanelCloseButton()
                     }
                 }
         }
         // Fetched fresh on every open.
         .task { await store.panelOpened() }
+        .onChange(of: dock?.isCovered) { _, covered in
+            if covered == true { picking = nil }
+        }
         .sheet(item: $picking) { todo in
             SnoozePickerSheet(todo: todo, now: Date()) { until in
                 Task { await store.snooze(todo, until: until) }
@@ -106,7 +108,8 @@ struct TodosPanel: View {
             onAccept: { Task { await store.accept(todo) } },
             onDrop: { Task { await store.drop(todo) } },
             onSnooze: { until in Task { await store.snooze(todo, until: until) } },
-            onPickTime: { picking = todo },
+            // The row's menu can outlast the approval card's arrival.
+            onPickTime: { if dock?.isCovered != true { picking = todo } },
             onMove: { to in move(todo, to: to, in: group.todos) },
             onTalkAbout: { onTalkAbout(todo) }
         )

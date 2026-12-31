@@ -32,8 +32,8 @@ Tags: *not started*, *specced* (ready for an implementor), *in progress*,
   accounts, Google calendars, and read-only WhatsApp and Messenger. Mail,
   chats and calendar tools are on main; go-live runbook in
   `marlow-for-l-golive.md`. *in progress*
-- **iPad** (`ipad.md`): the basics and Apple's standard toolbar shipped on iOS.
-  Next, after Mike has used it for a few days, panels docked beside the chat on both clients. *in progress*
+- **iPad** (`ipad.md`): the basics, Apple's standard toolbar and panels beside the
+  chat are done. Left: drag a file or photo into the chat (iOS and web). *in progress*
 - **Native iOS for L, then TestFlight** (`ios-testflight.md`): a cable
   build now with the web app as a fallback; TestFlight with Taylor first,
   then L. *not started*

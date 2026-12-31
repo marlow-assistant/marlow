@@ -202,6 +202,7 @@ struct ChatView: View {
             switch sheet {
             case .panel(let panel):
                 panelContent(panel)
+                    .presentationSizing(PanelSheetSizing())
             case .whatsNew:
                 WhatsNewSheet(store: whatsNew)
             }

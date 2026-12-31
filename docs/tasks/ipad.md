@@ -113,6 +113,9 @@ list, so it keeps the sheets.
   Activity keeps the older pages already loaded.
 - **Voice samples in Settings** and the chat's own sound stop each other, and no
   sample plays while the mic is on.
+- **Too narrow to dock, a panel is a sheet about 80% of the height** of an iPad
+  held upright (`PanelSheetSizing`). The standard form sheet used 60%, and these
+  lists always scroll (Mike, 2026-12-31). The web sheet is full height already.
 - **Rotating** swaps the panel for its sheet and back. On iOS those are separate
   view trees: the Marlow panel keeps its tab, but a pane opened inside Settings, a
   file opened in Memory, and a half-typed reason in Ideas are lost. The web

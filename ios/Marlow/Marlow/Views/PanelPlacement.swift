@@ -28,6 +28,19 @@ enum PanelPlacement {
     }
 }
 
+/// A panel's sheet on an iPad: a form sheet's width, and taller. A form sheet used
+/// about 60% of an iPad held upright, and these are lists that always scroll
+/// (Mike's iPad, 2026-12-31). A shorter window gets what fits. iPhone sheets
+/// ignore it.
+struct PanelSheetSizing: PresentationSizing {
+    static let height: CGFloat = 960
+
+    func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {
+        let form = FormPresentationSizing.form.proposedSize(for: root, context: context)
+        return ProposedViewSize(width: form.width, height: Self.height)
+    }
+}
+
 /// What a panel needs to know when it is beside the chat rather than a sheet.
 struct PanelDock {
     var close: () -> Void

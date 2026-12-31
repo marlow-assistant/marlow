@@ -165,7 +165,18 @@ struct ChatView: View {
         // restyled because a bar reserves its height whether or not anything
         // scrolls under it, and the point of floating is that the transcript
         // gets that height back.
-        .toolbar(.hidden, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ChatToolbar(
+                isWorking: ChatPresence.status(in: store.messages) != nil,
+                ideasHaveNews: ideasStore.showsDot,
+                todosBadge: todosStore.badgeCount,
+                onSettings: { showingSettings = true },
+                onAvatar: { showingMarlow = true },
+                onIdeas: { showingIdeas = true },
+                onTodos: { showingTodos = true }
+            )
+        }
         // One `.sheet`, not two independent ones: SwiftUI only ever presents
         // one sheet at a time from a given view, and stacking a second
         // `.sheet(isPresented:)` for Settings alongside the permission
@@ -674,24 +685,6 @@ struct ChatView: View {
                     if store.messages.isEmpty && !store.hasEarlierMessages {
                         EmptyChatGreeting(loading: store.awaitingFirstFetch)
                     }
-                }
-                // An inset, not a sibling in the VStack: rows scroll up
-                // UNDER the header and fade out through its gradient,
-                // while at rest the first row still starts below it.
-                // Attached to the ScrollView itself so the jump button's
-                // ZStack and the viewport measurement behind it keep the
-                // geometry they had (see the type comment before moving
-                // either).
-                .safeAreaInset(edge: .top, spacing: 0) {
-                    PresenceHeader(
-                        isWorking: working != nil,
-                        ideasHaveNews: ideasStore.showsDot,
-                        todosBadge: todosStore.badgeCount,
-                        onSettings: { showingSettings = true },
-                        onAvatar: { showingMarlow = true },
-                        onIdeas: { showingIdeas = true },
-                        onTodos: { showingTodos = true }
-                    )
                 }
 
                 if isFarFromBottom, let last = store.messages.last {

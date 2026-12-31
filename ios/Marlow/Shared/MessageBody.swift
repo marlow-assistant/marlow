@@ -45,7 +45,7 @@ enum MessageBody {
     private static let chunk = 3 * 16_384
 
     /// The same body `APIClient.sendMessage` builds, minus what only the app
-    /// has (effort, location), written straight to `url` a chunk at a time.
+    /// has (effort, location, device), written straight to `url` a chunk at a time.
     /// The share extension runs in about 120MB: a 25MB message built as a
     /// string and then serialised would hold it three times over, and this
     /// holds it once, as the staged bytes, and uploads from the file.

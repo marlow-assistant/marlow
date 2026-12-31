@@ -1370,6 +1370,7 @@ async def run_claude(
     file_attachments: tuple[FileAttachment, ...] = (),
     effort: str | None = None,
     spoken: bool = False,
+    device: str | None = None,
     raw_prompt: bool = False,
     on_activity: Callable[[ActivityEvent], None] | None = None,
     on_text: Callable[[str], None] | None = None,
@@ -1511,7 +1512,9 @@ async def run_claude(
         # 2026-10-17, docs/tasks/onboarding-v2.md).
         if onboarding_line:
             prompt = f"{onboarding_line}\n\n{prompt}"
-        prompt = prepend_turn_context(prompt, session_id=session_id, source=source, resume=resume)
+        prompt = prepend_turn_context(
+            prompt, session_id=session_id, source=source, resume=resume, device=device
+        )
         if attachment_paths or file_attachments:
             lines = "\n".join(attachment_lines(attachment_paths, file_attachments))
             prompt = f"{lines}\n{prompt}"

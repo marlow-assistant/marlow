@@ -12,6 +12,7 @@
 //     being replaced). Reachable too: counting our own cancel as unreachable
 //     would paint "Can't reach Marlow" on every sign-out (STA-4).
 
+import type { OutgoingDevice } from "./device";
 import {
   decodeGarminStatus,
   decodeIdeas,
@@ -155,6 +156,9 @@ export interface SendMessageBody {
   /** Spoken in voice mode; the reply will be read aloud. Absent for a typed
    * message (server `MessageRequest.spoken`). */
   spoken?: true;
+  /** What this is sent from (docs/tasks/device-context.md); an older server
+   * ignores it. */
+  device?: OutgoingDevice;
 }
 
 export class Api {

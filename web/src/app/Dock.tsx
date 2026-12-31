@@ -23,7 +23,7 @@ function subscribe(fn: () => void): () => void {
   return () => query.removeEventListener("change", fn);
 }
 
-const docksNow = () => typeof matchMedia === "function" && matchMedia(DOCK_QUERY).matches;
+export const docksNow = () => typeof matchMedia === "function" && matchMedia(DOCK_QUERY).matches;
 
 export function useDocks(): boolean {
   return useSyncExternalStore(subscribe, docksNow);

@@ -134,6 +134,9 @@ class Turn:
     # The user spoke this message and will hear the reply read aloud
     # (docs/tasks/voice-mode-hands-free.md); invoke.py tells Marlow so.
     spoken: bool = False
+    # What this message was sent from, in turn_context.describe_device's words
+    # (docs/tasks/device-context.md). None for anything but a phone or browser.
+    device: str | None = None
     # True for the job whose successful completion should retire the session
     # it just resumed (docs/tasks/nightly-consolidation.md piece 1, "Design
     # settled 2026-08-16"). Set by server/app.py's cron_message from the same
@@ -256,6 +259,9 @@ _COALESCING_CLASSIFIED_TURN_FIELDS = frozenset(
         "turn_id",
         "prompt",
         "client_msg_id",
+        # The newest message's is used: it is where they are now, and turning an
+        # iPad between two messages must not cost a second turn.
+        "device",
         # Must match the head; enforced by the collection loop.
         "session_id",
         "resume",
@@ -594,6 +600,7 @@ class WorkQueue:
         file_attachments: tuple[FileAttachment, ...] = (),
         effort: str | None = None,
         spoken: bool = False,
+        device: str | None = None,
         retire_session_on_success: bool = False,
         raw_prompt: bool = False,
         in_conversation: bool = False,
@@ -658,6 +665,7 @@ class WorkQueue:
             file_attachments=file_attachments,
             effort=effort,
             spoken=spoken,
+            device=device,
             retire_session_on_success=retire_session_on_success,
             raw_prompt=raw_prompt,
             in_conversation=in_conversation,
@@ -1168,6 +1176,7 @@ class WorkQueue:
                     file_attachments=turn.file_attachments,
                     effort=turn.effort,
                     spoken=turn.spoken,
+                    device=turn.device,
                     raw_prompt=turn.raw_prompt,
                     # Latest-wins into the single slot above. Runs in this same
                     # task between awaits on the CLI's stdout, so no locking:

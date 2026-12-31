@@ -332,6 +332,7 @@ struct ChatView: View {
         // photo it is showing full screen. It waits.
         guard !showingPreview else { return }
         docksPanels = PanelPlacement.docks(width: windowWidth, isTall: verticalSizeClass == .regular)
+        store.windowIsWide = docksPanels
     }
 
     @ViewBuilder private func panelContent(_ panel: PanelCommand) -> some View {

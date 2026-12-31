@@ -10,6 +10,7 @@
 // (`subscribeStream`), so a 50ms typewriter tick re-renders one bubble, not the
 // list (STR-12).
 
+import type { OutgoingDevice } from "./device";
 import {
   CancelledError,
   HttpError,
@@ -204,6 +205,8 @@ export interface ChatStoreOptions {
   saveEffort?: (e: Effort) => void;
   /** The location to attach to a message sent now; undefined sends no key. */
   location?: () => OutgoingLocation | undefined;
+  /** What a message sent now is sent from. */
+  device?: () => OutgoingDevice;
 }
 
 type Task = { controller: AbortController };
@@ -241,6 +244,7 @@ export class ChatStore {
   private readonly isForeground: () => boolean;
   private readonly saveEffort: (e: Effort) => void;
   private readonly location: () => OutgoingLocation | undefined;
+  private readonly device: () => OutgoingDevice | undefined;
 
   /** Keyed by placeholder id (or a fixed key for a non-turn task). */
   private tasks = new Map<string, Task>();
@@ -289,6 +293,7 @@ export class ChatStore {
     this.isForeground = opts.isForeground ?? (() => true);
     this.saveEffort = opts.saveEffort ?? (() => {});
     this.location = opts.location ?? (() => undefined);
+    this.device = opts.device ?? (() => undefined);
     this.state.effort = opts.initialEffort ?? DEFAULT_EFFORT;
   }
 
@@ -642,6 +647,7 @@ export class ChatStore {
         // goes out, and a key only when there is a value (absence clears the
         // server's copy).
         const location = this.location();
+        const device = this.device();
         const turnId = await this.api.sendMessage(
           {
             text,
@@ -651,6 +657,7 @@ export class ChatStore {
             // (CMP-7).
             effort: this.state.effort,
             ...(location ? { location } : {}),
+            ...(device ? { device } : {}),
             ...(imagesB64.length > 0 ? { images: imagesB64.map((b64) => ({ b64, mime: "image/jpeg" as const })) } : {}),
             ...(filesB64.length > 0 ? { files: filesB64 } : {}),
             ...(ref ?? {}),

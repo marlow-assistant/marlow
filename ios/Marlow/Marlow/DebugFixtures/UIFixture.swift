@@ -783,7 +783,7 @@ private struct FixtureChatAPI: ChatAPI {
 
     func sendMessage(
         text: String, clientMsgId: String?, imagesBase64: [String], files: [OutgoingFile],
-        effort: ThinkingEffort, location: OutgoingLocation?, ideaId: String?, todoId: String?, spoken: Bool,
+        effort: ThinkingEffort, location: OutgoingLocation?, device: OutgoingDevice?, ideaId: String?, todoId: String?, spoken: Bool,
         timeout: TimeInterval?, deviceToken: String
     ) async throws -> MessageResponse {
         guard state == .follow || state == .ideas || state == .todos else { throw URLError(.notConnectedToInternet) }

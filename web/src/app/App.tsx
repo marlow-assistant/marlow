@@ -1,3 +1,5 @@
+import { deviceKind } from "../lib/device";
+import { docksNow } from "./Dock";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Api, HttpError } from "../lib/api";
 import { ChatStore, DEFAULT_EFFORT, type Effort } from "../lib/chatStore";
@@ -179,6 +181,7 @@ function Session({ token, onForget }: { token: string; onForget: (reason?: strin
             initialEffort: effort,
             saveEffort: (e) => void kvSet(KV_EFFORT, e).catch(() => {}),
             location: () => location.outgoing(),
+            device: () => ({ kind: deviceKind(), app: "web", wide: docksNow() }),
             isForeground: () => document.visibilityState === "visible",
           }),
     [api, effort, location],

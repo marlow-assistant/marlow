@@ -93,6 +93,9 @@ struct ChatView: View {
     @State private var showingFileImporter = false
     /// Presents the camera, raised from the same menu for the same reason.
     @State private var showingCamera = false
+    /// A photo or file from a message is open full screen. The row presents
+    /// it; this only keeps the panel shortcuts off underneath.
+    @State private var showingPreview = false
     /// Set when an assistant message completes while the transcript is
     /// scrolled away from the tail — drives the dot on the jump button
     /// (docs/tasks/ios-chat-ux-gaps.md item 14). View state, not store state:
@@ -151,7 +154,7 @@ struct ChatView: View {
             isEnabled: PanelOpener.isEnabled(
                 approvalPending: store.pendingPermission != nil,
                 voiceMode: showingVoiceMode, whatsNew: showingWhatsNew,
-                picker: showingCamera || showingPhotoPicker || showingFileImporter
+                otherCover: showingCamera || showingPhotoPicker || showingFileImporter || showingPreview
             ),
             open: openPanel
         ))
@@ -549,7 +552,8 @@ struct ChatView: View {
                                     workingLabel: working?.rowId == message.id ? working?.label : nil,
                                     isBeingRead: reader.readingID == message.id,
                                     onReadAloud: { reader.read(id: message.id, text: message.text) },
-                                    onStopReading: { reader.stop() }
+                                    onStopReading: { reader.stop() },
+                                    onPreview: { showingPreview = $0 }
                                 ).id(message.id)
                             }
                         }
@@ -636,6 +640,9 @@ struct ChatView: View {
                     case .glide: withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
                     case .jump: proxy.scrollTo(last.id, anchor: .bottom)
                     }
+                }
+                .onScrollPhaseChange { _, phase in
+                    if phase == .tracking || phase == .interacting { bottomPin.letGo() }
                 }
                 .onPreferenceChange(FollowedRowFramesKey.self) { frames in
                     followStreamingReply(frames: frames, proxy: proxy)
@@ -2168,6 +2175,8 @@ private struct Banner<Trailing: View>: View {
             if let trailing { trailing }
         }
         .padding(.horizontal, 8)
+        // Inside the colour: the strip is the window's top row when it shows.
+        .clearOfWindowControls()
         .background(color)
     }
 }
@@ -2244,6 +2253,8 @@ private struct MessageRow: View {
     var isBeingRead = false
     var onReadAloud: () -> Void = {}
     var onStopReading: () -> Void = {}
+    /// QuickLook opened over the chat, or closed.
+    let onPreview: (Bool) -> Void
 
     /// Retrying only makes sense for a turn that originated on this device —
     /// `clientMsgId` is how `retry(_:)` finds the original text to resend.
@@ -2516,6 +2527,11 @@ private struct MessageRow: View {
     }
 
     private var bubble: some View {
+        bubbleContent
+            .onChange(of: previewURL != nil || photoPreviewURL != nil) { _, open in onPreview(open) }
+    }
+
+    private var bubbleContent: some View {
         VStack(alignment: .leading, spacing: 8) {
             // Its own presenter, apart from the file chips' one: the tap
             // set photoPreviewURL and nothing showed it (2026-11-15).

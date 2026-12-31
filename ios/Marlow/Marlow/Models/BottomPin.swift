@@ -52,10 +52,17 @@ final class BottomPin {
     }
 
     /// A new width re-wraps every row, and the taller text can arrive a pass
-    /// or a rotation animation after the width does.
+    /// or a rotation animation after the width does. A height can shrink in
+    /// steps too, the later ones while the first is still being animated.
     private static let settling: TimeInterval = 0.6
     private var holdUntil = Date.distantPast
     private var launchUntil = Date.distantPast
+
+    /// A finger took the transcript: it goes where the finger says.
+    func letGo() {
+        holdUntil = .distantPast
+        launchUntil = .distantPast
+    }
 
     func changed(from old: Layout, to new: Layout, now: Date = Date()) -> Action {
         guard new.container.height > 0 else { return .none }
@@ -71,9 +78,9 @@ final class BottomPin {
         let holding = now < holdUntil
         if newWidth || new.container.height < old.container.height {
             guard holding || old.isAtBottom else { return .none }
-            if newWidth { holdUntil = now.addingTimeInterval(Self.settling) }
+            holdUntil = now.addingTimeInterval(Self.settling)
             guard !new.fits else { return .none }
-            return newWidth || holding ? .jump : .glide
+            return newWidth ? .jump : .glide
         }
         return holding && !new.fits ? .jump : .none
     }

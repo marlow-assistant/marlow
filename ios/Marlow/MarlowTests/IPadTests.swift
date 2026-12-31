@@ -97,16 +97,16 @@ struct IPadTests {
     // MARK: - Panel shortcuts
 
     @Test func panelShortcutsWorkFromThePlainChat() {
-        #expect(PanelOpener.isEnabled(approvalPending: false, voiceMode: false, whatsNew: false, picker: false))
+        #expect(PanelOpener.isEnabled(approvalPending: false, voiceMode: false, whatsNew: false, otherCover: false))
     }
 
     /// Each of these covers the header's buttons, so a tap could not open a
     /// panel; a key must not either. The approval most of all: nothing may
     /// open while a request is waiting.
     @Test func panelShortcutsAreOffUnderWhateverCoversTheHeader() {
-        #expect(!PanelOpener.isEnabled(approvalPending: true, voiceMode: false, whatsNew: false, picker: false))
-        #expect(!PanelOpener.isEnabled(approvalPending: false, voiceMode: true, whatsNew: false, picker: false))
-        #expect(!PanelOpener.isEnabled(approvalPending: false, voiceMode: false, whatsNew: true, picker: false))
-        #expect(!PanelOpener.isEnabled(approvalPending: false, voiceMode: false, whatsNew: false, picker: true))
+        #expect(!PanelOpener.isEnabled(approvalPending: true, voiceMode: false, whatsNew: false, otherCover: false))
+        #expect(!PanelOpener.isEnabled(approvalPending: false, voiceMode: true, whatsNew: false, otherCover: false))
+        #expect(!PanelOpener.isEnabled(approvalPending: false, voiceMode: false, whatsNew: true, otherCover: false))
+        #expect(!PanelOpener.isEnabled(approvalPending: false, voiceMode: false, whatsNew: false, otherCover: true))
     }
 }

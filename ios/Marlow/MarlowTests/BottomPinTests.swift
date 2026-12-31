@@ -69,6 +69,25 @@ struct BottomPinTests {
         #expect(short.changed(from: at(36, 413, top: 0, content: 449), to: at(-96, 519, top: 132, content: 449), now: now.addingTimeInterval(0.05)) == .jump)
     }
 
+    /// The keyboard and its suggestion bar, or a dragged window edge: the
+    /// second step arrives while the first is still animating.
+    @Test func aShrinkInSeveralStepsKeepsTheEnd() {
+        let pin = BottomPin()
+        let first = layout(height: 800, offset: 2000), second = layout(height: 600, offset: 2020)
+        #expect(pin.changed(from: layout(), to: first, now: now) == .glide)
+        #expect(pin.changed(from: first, to: second, now: now.addingTimeInterval(0.05)) == .glide)
+    }
+
+    /// A reply streaming in just after a rotation must not pull back someone
+    /// who has already flicked up.
+    @Test func aFingerEndsTheHold() {
+        let pin = BottomPin()
+        let narrow = layout(width: 400)
+        #expect(pin.changed(from: layout(), to: narrow, now: now) == .jump)
+        pin.letGo()
+        #expect(pin.changed(from: narrow, to: layout(300, content: 3040, width: 400), now: now.addingTimeInterval(0.2)) == .none)
+    }
+
     /// Bouncing past the end is the finger's business.
     @Test func overscrollingByHandIsLeftAlone() {
         #expect(BottomPin().changed(from: layout(), to: layout(-80), now: now) == .none)

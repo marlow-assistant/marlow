@@ -40,13 +40,11 @@ struct ChatToolbar: ToolbarContent {
             Button(action: onAvatar) {
                 HStack(spacing: 8) {
                     MarlowAvatar(size: Self.glassHeight)
-                        .overlay {
-                            WorkingRing(isWorking: isWorking)
-                        }
                     Text("Marlow").font(.headline)
                 }
                 .padding(.trailing, 16)
                 .modifier(GlassCapsule())
+                .overlay { WorkingGlow(isWorking: isWorking) }
             }
             .buttonStyle(.plain)
             .accessibilityLabel(isWorking ? "Marlow is working. Recent activity" : "Marlow. Recent activity")
@@ -126,22 +124,30 @@ struct StatusBarFade: View {
     }
 }
 
-/// The slow breath round the avatar while a turn is running. Static under
+/// The whole capsule breathes while a turn is running (Mike, 2026-12-30: a
+/// ring round the avatar alone spilled over the capsule's edge). The line is
+/// drawn inside the edge and only its soft glow falls outside. Static under
 /// Reduce Motion, and paused while idle so an idle chat isn't redrawing.
-private struct WorkingRing: View {
+private struct WorkingGlow: View {
     let isWorking: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !isWorking || reduceMotion)) { context in
-            Circle()
-                .stroke(Color.accentColor, lineWidth: 2)
-                .padding(-3)
-                .opacity(isWorking ? opacity(at: context.date) : 0)
+            let strength = isWorking ? strength(at: context.date) : 0
+            ZStack {
+                Capsule().stroke(Color.accentColor, lineWidth: 5).blur(radius: 5)
+                Capsule().strokeBorder(Color.accentColor, lineWidth: 2)
+            }
+            .opacity(strength)
         }
+        .animation(.easeInOut(duration: 0.25), value: isWorking)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
-    private func opacity(at date: Date) -> Double {
+    /// 0.35 → 1 → 0.35 over 1.8s.
+    private func strength(at date: Date) -> Double {
         guard !reduceMotion else { return 1 }
         let phase = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.8) / 1.8
         return 0.35 + 0.65 * (0.5 - 0.5 * cos(phase * 2 * .pi))

@@ -689,8 +689,8 @@ rm -f "$CURRENT_CRONTAB" "$MIGRATED_CRONTAB"
 # Every later step reads this; under `set -u` it must be assigned before them.
 WORKING_DIR="${MARLOW_WORKING_DIR:-/home/$MARLOW_USER/marlow-identity}"
 
-echo "== installing the software's own rules (CLAUDE.md, FIRST-RUN.md) =="
-# docs/tasks/box-upgrades.md. These two files are product code written in
+echo "== installing the software's own rules (CLAUDE.md, FIRST-RUN.md, APP.md) =="
+# docs/tasks/box-upgrades.md. These files are product code written in
 # English: a rule like `[silent]` describes how the server behaves, and until
 # this step a release that changed one reached no box seeded before it. The
 # user's own rules live in PREFERENCES.md, which CLAUDE.md imports on its last
@@ -729,7 +729,7 @@ install_product_file() {
     echo "   $label installed"
 }
 if sudo -u "$MARLOW_USER" -H test -f "$WORKING_DIR/PREFERENCES.md"; then
-    for f in CLAUDE.md FIRST-RUN.md; do
+    for f in CLAUDE.md FIRST-RUN.md APP.md; do
         install_product_file "$REPO_DIR/identity/$f" "$WORKING_DIR/$f" "$f"
     done
 else

@@ -46,8 +46,18 @@ override. Same directory, because an import from outside the project may wait
 on an approval a headless run can't give; a sibling import was confirmed under
 `claude -p` from a clean shell (2026-10-05).
 
-Nothing in CLAUDE.md or FIRST-RUN.md may carry a {{placeholder}}: update.sh
+Nothing in CLAUDE.md, FIRST-RUN.md or APP.md may carry a {{placeholder}}: update.sh
 copies them verbatim, with no fill pass.>
+
+## The app
+<Added 2026-12-31: Marlow needs to know how its own interface works (Mike).
+CLAUDE.md carries only a pointer, because it is read every turn and how to add a
+widget is rarely asked. APP.md is the detail.
+
+In APP.md, **bold means a name on screen in our app**: tests/test_identity_app_guide.py
+fails if either client doesn't show it (or the one client its section names).
+Leave names that belong to iOS or Android unbolded, such as Add Widget. A
+user-facing change updates APP.md in the same PR.>
 
 ## Startup
 <What should the assistant read/check at the start of each session?>

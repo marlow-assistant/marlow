@@ -85,8 +85,8 @@ _AGENT_CONFIG_REASON = (
 # the edit was a reasonable thing to want, it just belongs in the other file.
 _PRODUCT_OWNED_REASON = (
     "Not approved: this file comes with Marlow's software and is replaced on "
-    "every update, so it can't be edited (CLAUDE.md, FIRST-RUN.md and the "
-    "shipped job prompts like cron/email-flash.md). A lasting change to how "
+    "every update, so it can't be edited (CLAUDE.md, FIRST-RUN.md, APP.md and "
+    "the shipped job prompts like cron/email-flash.md). A lasting change to how "
     "you work with this person -- their style, their preferences -- goes in "
     "PREFERENCES.md instead, which CLAUDE.md imports. Who or what matters to "
     "them, which the shipped jobs read, goes in USER.md or memory."

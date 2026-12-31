@@ -1,5 +1,5 @@
 {
-  "_readme": "What the user is told changed. Policy and format: docs/tasks/whats-new.md. Add an entry in the same PR as the change; ids only go up and are never reused. 5 is skipped (a retired device test entry): the next id is 57.",
+  "_readme": "What the user is told changed. Policy and format: docs/tasks/whats-new.md. Add an entry in the same PR as the change; ids only go up and are never reused. 5 is skipped (a retired device test entry): the next id is 58.",
   "entries": [
     {
       "id": 1,
@@ -385,6 +385,13 @@
       "part": "app",
       "category": "feature",
       "text": "On iPhone and iPad, Marlow has a Today widget with your next to-dos and its top idea. Hold an empty spot on the Home Screen, tap Edit, then Add Widget, and choose Marlow. The Lock Screen one shows only how many to-dos are due."
+    },
+    {
+      "id": 57,
+      "date": "2026-12-31",
+      "part": "server",
+      "category": "feature",
+      "text": "Marlow now knows its way around its own app. Ask it how to do something, like adding the widget or making replies read aloud, and it can tell you where to tap."
     }
   ]
 }

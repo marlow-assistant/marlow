@@ -11,7 +11,7 @@
 #   sudo ~marlow/marlow-server/scripts/reset-onboarding.sh <hostname> [--from-checkout]
 #   sudo MARLOW_USER=l ~l/marlow-server/scripts/reset-onboarding.sh <hostname>
 # MARLOW_USER picks the instance, as for update.sh (default marlow).
-# --from-checkout  then copy FIRST-RUN.md and CLAUDE.md from this checkout's
+# --from-checkout  then copy FIRST-RUN.md, APP.md and CLAUDE.md from this checkout's
 #                  identity/, to try wording pulled with update.sh.
 # It ends by running update.sh for the same instance, on the branch the
 # checkout is on. Then reload the client, pair again (deploy/pair-device.sh)
@@ -72,8 +72,8 @@ as_marlow env $(systemctl show -p Environment --value "$UNIT") \
 echo "crontab re-rendered from the seed schedule"
 
 if [ "$FROM_CHECKOUT" = "--from-checkout" ]; then
-    as_marlow cp "$REPO/identity/FIRST-RUN.md" "$REPO/identity/CLAUDE.md" "$WD"/
-    echo "copied FIRST-RUN.md and CLAUDE.md from $REPO (committed with the next turn)"
+    as_marlow cp "$REPO/identity/FIRST-RUN.md" "$REPO/identity/APP.md" "$REPO/identity/CLAUDE.md" "$WD"/
+    echo "copied FIRST-RUN.md, APP.md and CLAUDE.md from $REPO (committed with the next turn)"
 fi
 
 systemctl start "$UNIT"

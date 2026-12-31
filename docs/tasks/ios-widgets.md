@@ -18,6 +18,7 @@ next, without opening the app.
 - **Marlow's face** in the top right corner, the one chosen in Settings: an iPad
   doesn't print the app's name under a widget (Mike, 2026-12-31). No name beside
   it, because an iPhone does. The app saves a small copy for the widget.
+- **Marlow can explain it**: `identity/APP.md` says how to add it and what it shows.
 - **A tap** opens the To-dos or Ideas panel. It can't tick anything off yet.
 
 ## How it works

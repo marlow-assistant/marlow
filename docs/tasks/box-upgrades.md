@@ -41,8 +41,8 @@ a file the agent edits, where one careless rewrite drops every harness rule with
 no error. Inverted, the software owns the file that carries the import.
 
 - **`CLAUDE.md`**: Context, First run, Time and place, Memory, Approvals, Scheduled
-  jobs, Tools, Shell commands. `update.sh` replaces it, and `FIRST-RUN.md` with it.
-  The agent can't edit either (`boundaries.PRODUCT_OWNED_PATHS`, enforced in the
+  jobs, Tools, Shell commands. `update.sh` replaces it, and `FIRST-RUN.md` and
+  `APP.md` (how the app works, 2026-12-31) with it. The agent can't edit them (`boundaries.PRODUCT_OWNED_PATHS`, enforced in the
   hook and denied in `marlow-settings.json`); reads stay allowed, which is the
   difference from `AGENT_CONFIG_PATHS`. Its last line is `@PREFERENCES.md`.
 - **`PREFERENCES.md`**: Response style plus the proactivity bullets. Seeded once,

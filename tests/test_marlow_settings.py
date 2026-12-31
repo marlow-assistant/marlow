@@ -258,6 +258,7 @@ def test_product_owned_rules_are_edit_denied_and_still_readable(policy) -> None:
     expected = (
         "/home/marlow/marlow-identity/CLAUDE.md",
         "/home/marlow/marlow-identity/FIRST-RUN.md",
+        "/home/marlow/marlow-identity/APP.md",
         "/home/marlow/marlow-identity/cron/email-flash.md",
         "/home/marlow/marlow-identity/cron/ideas.md",
         "/home/marlow/marlow-identity/cron/consolidate.md",

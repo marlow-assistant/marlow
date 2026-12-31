@@ -161,7 +161,13 @@ test("a docked panel stays docked when a keyboard shortens the window, and the e
   await expect(panelOf(page, "To-dos")).toHaveAttribute("data-dock", "left");
   const fromEnd = () => page.getByTestId("transcript").evaluate((s) => s.scrollHeight - s.scrollTop - s.clientHeight);
   await expect.poll(fromEnd).toBeLessThanOrEqual(1);
-  await page.setViewportSize({ width: 940, height: 400 });
+  // A keyboard shortens the window and not the screen; setViewportSize would
+  // shorten both.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setDeviceMetricsOverride", {
+    width: 940, height: 400, screenWidth: 940, screenHeight: 720, deviceScaleFactor: 1, mobile: false,
+  });
+  await expect.poll(() => page.evaluate(() => [window.innerHeight, screen.height])).toEqual([400, 720]);
   await frames(page);
   await expect(panelOf(page, "To-dos")).toHaveAttribute("data-dock", "left");
 });

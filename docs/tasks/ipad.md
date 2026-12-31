@@ -29,9 +29,13 @@ screen and Return on a keyboard didn't send.
   for someone already at the bottom; older messages being read stay put. **Starting
   dictation leaves the keyboard as it was**: the text field is hidden under the
   level bars rather than removed, which is what dropped it. Stopping keeps it up, to
-  type more; tapping send puts it away, as for typed text. Both came from
-  Mike's first try (2026-12-30), apply to the phone too, and are decided in
-  `KeyboardRules.swift`.
+  type more; tapping send puts it away, as for typed text. Keys pressed while the
+  field is hidden are undone. Both came from Mike's first try (2026-12-30) and
+  apply to the phone too.
+- **Rotating or resizing keeps the end of the chat in view** (`BottomPin.swift`,
+  which also does the keyboard): a new width re-wraps every row, and rotating
+  there and back left Mike halfway up. It also corrects a launch into a small
+  window, which rested past the end.
 - **The header keeps clear of the window controls** (`WindowControls.swift`):
   side by side with another app, the red/yellow/green dots sat on the lightbulb
   (Mike, 2026-12-30). In the narrowest window the avatar moves right to make
@@ -40,7 +44,8 @@ screen and Return on a keyboard didn't send.
 - **Panel shortcuts** (`PanelCommands.swift`): ⌘1 Ideas, ⌘2 To-dos, ⌘3 Marlow,
   ⌘, Settings, and Escape closes a panel. They are menu commands, so iPadOS
   lists them in the menu bar and when ⌘ is held. Off while an approval, voice
-  mode or the What's new card is up. iOS only: on the web a browser owns ⌘1
+  mode, the What's new card, the camera or a picker is up. Return does nothing
+  under an approval either. iOS only: on the web a browser owns ⌘1
   to ⌘3.
 - Text that said "this iPhone" or "this phone" says "this device".
 
@@ -49,9 +54,11 @@ both ring, and opening one doesn't clear the badge on the other.
 
 **Still owed on a real iPad:** Shift-Return adding a line and Escape closing
 a panel (the simulator's test keys never delivered either one), fast typing
-straight after Return, dictation with the keyboard up, voice mode and its
-download, a push, and sharing into Marlow. Seen working there: dictation and
-the camera.
+straight after Return, voice mode and its download, a push, and sharing into
+Marlow. Also Return on a hardware keyboard while *Apple's* dictation is still
+listening: `submitDraft`'s focus drop and hop exist because that text lands
+late, and Return skips both, so the last words might be lost or reappear.
+Seen working there: our dictation, with the keyboard up, and the camera.
 
 ## Part 2: panels beside the chat
 

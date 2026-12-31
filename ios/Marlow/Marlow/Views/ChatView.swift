@@ -109,6 +109,10 @@ struct ChatView: View {
     /// `@State` write on every scroll frame redraws the whole transcript (the
     /// `TranscriptBottomKey` lesson, below).
     @State private var followTracker = FollowTracker()
+    /// A class for the same reason.
+    @State private var bottomPin = BottomPin()
+    /// The draft as it stood when dictation began, until its words land.
+    @State private var draftBeforeDictation: String?
     /// The height of the readable transcript: the scroll view's own frame,
     /// which the header's `.safeAreaInset` has already shortened. Not
     /// `viewportHeight`, which includes the strip under the header.
@@ -146,7 +150,8 @@ struct ChatView: View {
         .focusedSceneValue(\.panelOpener, PanelOpener(
             isEnabled: PanelOpener.isEnabled(
                 approvalPending: store.pendingPermission != nil,
-                voiceMode: showingVoiceMode, whatsNew: showingWhatsNew
+                voiceMode: showingVoiceMode, whatsNew: showingWhatsNew,
+                picker: showingCamera || showingPhotoPicker || showingFileImporter
             ),
             open: openPanel
         ))
@@ -616,6 +621,22 @@ struct ChatView: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in
                     if h != readableHeight { readableHeight = h }
                 }
+                // Keeps someone at the end there when the keyboard, a rotation
+                // or a window resize changes the room (`BottomPin`). Fires on
+                // every scroll frame, so it writes no `@State`.
+                .onScrollGeometryChange(for: BottomPin.Layout.self) { g in
+                    BottomPin.Layout(
+                        contentHeight: g.contentSize.height, offset: g.contentOffset.y, container: g.containerSize,
+                        topInset: g.contentInsets.top, bottomInset: g.contentInsets.bottom
+                    )
+                } action: { old, new in
+                    guard let last = store.messages.last else { return }
+                    switch bottomPin.changed(from: old, to: new) {
+                    case .none: break
+                    case .glide: withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
+                    case .jump: proxy.scrollTo(last.id, anchor: .bottom)
+                    }
+                }
                 .onPreferenceChange(FollowedRowFramesKey.self) { frames in
                     followStreamingReply(frames: frames, proxy: proxy)
                 }
@@ -781,13 +802,7 @@ struct ChatView: View {
                             if g.size.height != viewportHeight { viewportHeight = g.size.height }
                         }
                         .onChange(of: g.size.height) { _, h in
-                            let keepBottom = KeyboardRules.keepsLastMessageInView(
-                                oldHeight: viewportHeight, newHeight: h, isFarFromBottom: isFarFromBottom
-                            )
                             if h != viewportHeight { viewportHeight = h }
-                            if keepBottom, let last = store.messages.last {
-                                withAnimation { proxy.scrollTo(last.id, anchor: .bottom) }
-                            }
                         }
                 }
             }
@@ -1034,6 +1049,14 @@ struct ChatView: View {
                 .opacity(isDictating ? 0 : 1)
                 .allowsHitTesting(!isDictating)
                 .accessibilityHidden(isDictating)
+                // The hidden field still takes keys. Undo them: text nobody
+                // can see must not go out with the dictation.
+                .onChange(of: isDictating) { _, dictating in
+                    draftBeforeDictation = dictating ? draft : nil
+                }
+                .onChange(of: draft) { _, new in
+                    if let before = draftBeforeDictation, new != before { draft = before }
+                }
                 .overlay { dictationStatus }
             // Push-to-dictate (docs/tasks/voice-mode.md): tap to start,
             // tap again to stop. Which button ends it decides where the
@@ -1203,7 +1226,8 @@ struct ChatView: View {
     /// (iPad simulator, 2026-12-30).
     private func submitDraftFromKeyboard() {
         draftFocused = true
-        switch KeyboardRules.submit(isRecording: dictation.isRecording, canSend: canSend) {
+        switch KeyboardRules.submit(isRecording: dictation.isRecording, canSend: canSend,
+                                    approvalPending: store.pendingPermission != nil) {
         case .sendDraft: sendDraft()
         case .finishDictation: dictation.stopAndSend()
         case .nothing: break
@@ -1399,6 +1423,8 @@ struct ChatView: View {
     }
 
     private func receiveDictation(_ text: String, endpoint: DictationController.Endpoint) {
+        // First, or the words landing would be undone as stray typing.
+        draftBeforeDictation = nil
         switch endpoint {
         case .review:
             appendToDraft(text)

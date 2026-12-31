@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		0042BB1436239ACE7E5A4103 /* DictationAssembler.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4CBB0935C5696A0C788E950 /* DictationAssembler.swift */; };
+		020AAC12542ACA3266F9FFF7 /* BottomPinTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F4EFF9C3955AC8F43460FCF /* BottomPinTests.swift */; };
 		025CE813E380F5DCA2AAC324 /* TestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = B24E15ADF15ECD3B82024691 /* TestSupport.swift */; };
 		0613774E007CC01F262851D4 /* MessageReaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A35CB45871C8F8381FF8502 /* MessageReaderTests.swift */; };
 		066A9B4C252F775B152F7121 /* GarminModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FD2472C32FE038BD4325C12 /* GarminModel.swift */; };
@@ -100,6 +101,7 @@
 		74D8D91D8659C6F8B8856725 /* AttachmentIntake.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46F2B6364DC6C010F9E702AB /* AttachmentIntake.swift */; };
 		756DF66CCD254D87DB23655E /* notice-fastcluster.txt in Resources */ = {isa = PBXBuildFile; fileRef = 896192DB33E9479D31AEEAC1 /* notice-fastcluster.txt */; };
 		75F3E8AC8065A64F696F2D48 /* TodoSendTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FF26BDA678FDCF466CAED5B /* TodoSendTests.swift */; };
+		76468023D8701FDBFEB9C92E /* BottomPin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 752E5E50720DB7B41F33AA35 /* BottomPin.swift */; };
 		768CC09E8A076CF6C4EB652B /* TodosStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39EBEB0EBC1893D4AADBBBF5 /* TodosStoreTests.swift */; };
 		76E18B2589B351BC22AF5DD4 /* VoiceModeController.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD154533446023DD7D0B2904 /* VoiceModeController.swift */; };
 		77D937AA27EE75C7964386E7 /* PermissionCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0F45A4D8102E2FAB6A85E9D /* PermissionCard.swift */; };
@@ -299,6 +301,7 @@
 		3A606AE447686BFC1ADF1E47 /* NeuralSpeech.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NeuralSpeech.swift; sourceTree = "<group>"; };
 		3DAF4B312064C372364ADA58 /* IdeasStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IdeasStore.swift; sourceTree = "<group>"; };
 		3E0667607E52BA8345A33C69 /* notice-apache-2.0.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "notice-apache-2.0.txt"; sourceTree = "<group>"; };
+		3F4EFF9C3955AC8F43460FCF /* BottomPinTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BottomPinTests.swift; sourceTree = "<group>"; };
 		3F6351C3659342D6E807658A /* IdentityFormat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IdentityFormat.swift; sourceTree = "<group>"; };
 		40CBD97DFDC9898F732B726B /* APIClientTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClientTests.swift; sourceTree = "<group>"; };
 		4116877DA9B1D3627445F05C /* AppleTranscriber.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleTranscriber.swift; sourceTree = "<group>"; };
@@ -332,6 +335,7 @@
 		68B51DDCD12CF1377FB4A7D7 /* WhatsNewStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhatsNewStore.swift; sourceTree = "<group>"; };
 		6AA95F94EC47068DF7A38747 /* PanelCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanelCommands.swift; sourceTree = "<group>"; };
 		70D4AE396D2FB42F77DDAE32 /* MarlowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarlowView.swift; sourceTree = "<group>"; };
+		752E5E50720DB7B41F33AA35 /* BottomPin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BottomPin.swift; sourceTree = "<group>"; };
 		7584F16510C421952F45BC06 /* ShareModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareModelTests.swift; sourceTree = "<group>"; };
 		768290906C53AD77CB7FA760 /* MarkdownParseCacheTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownParseCacheTests.swift; sourceTree = "<group>"; };
 		79A4FC17F22C37A21A3EB8B3 /* FileDisplay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileDisplay.swift; sourceTree = "<group>"; };
@@ -555,6 +559,7 @@
 				D895E13D24E5EBD8D587E4FA /* AppleFileRecognizer.swift */,
 				4116877DA9B1D3627445F05C /* AppleTranscriber.swift */,
 				DDC8EB9FF79968E3B9C493B3 /* AttachmentFileNaming.swift */,
+				752E5E50720DB7B41F33AA35 /* BottomPin.swift */,
 				564A70D3D6F42C365F486684 /* ChatHaptics.swift */,
 				263883888CD7AD48F241560B /* ChatMessage.swift */,
 				32581208BAD325DCAA22D5FA /* ChatPresence.swift */,
@@ -652,6 +657,7 @@
 				40CBD97DFDC9898F732B726B /* APIClientTests.swift */,
 				EAF49D8EA0C82A3AE84A376F /* APNsRegistrarTests.swift */,
 				995BEA0B4ECBE59B1D110B08 /* AttachmentFileTests.swift */,
+				3F4EFF9C3955AC8F43460FCF /* BottomPinTests.swift */,
 				03F0825BF029267FFF31E189 /* ChatPresenceTests.swift */,
 				6617AD7B25E6C20B85D78DCC /* ChatStoreFileTests.swift */,
 				9C84E1AF47EEF00E2F74C084 /* ChatStoreTests.swift */,
@@ -917,6 +923,7 @@
 				6ABD0E1C5BE05EB426FD3051 /* AppleTranscriber.swift in Sources */,
 				FFF818BEE079A8A0CAF96A79 /* AttachmentFileNaming.swift in Sources */,
 				790AB3C0CE64F4A4ED9D95ED /* AttachmentIntake.swift in Sources */,
+				76468023D8701FDBFEB9C92E /* BottomPin.swift in Sources */,
 				B4A0EBE9B997544FBD8BFAA6 /* CameraPicker.swift in Sources */,
 				749B2E5E779D99D54A227AF8 /* ChatAPI.swift in Sources */,
 				273EF6E33A9A3CD9A2D62A2E /* ChatChrome.swift in Sources */,
@@ -1037,6 +1044,7 @@
 				9FFDE14F48A83A3EF12E6956 /* APNsRegistrarTests.swift in Sources */,
 				38F99301A9882456C73B0A0D /* ActivityTests.swift in Sources */,
 				A5E0C00D391D505E9E8F1C21 /* AttachmentFileTests.swift in Sources */,
+				020AAC12542ACA3266F9FFF7 /* BottomPinTests.swift in Sources */,
 				A2E33289B335CE6D58815D72 /* ChatPresenceTests.swift in Sources */,
 				D5C433EFF838359C8E5A76CA /* ChatStoreFileTests.swift in Sources */,
 				A8BCCDAEDFE63DC735453902 /* ChatStoreTests.swift in Sources */,

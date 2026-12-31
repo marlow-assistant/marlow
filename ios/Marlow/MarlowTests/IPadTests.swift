@@ -79,41 +79,34 @@ struct IPadTests {
 
     // MARK: - The on-screen keyboard
 
-    @Test func theKeyboardPushesTheLastMessageUp() {
-        #expect(KeyboardRules.keepsLastMessageInView(oldHeight: 1000, newHeight: 640, isFarFromBottom: false))
-    }
-
-    @Test func theKeyboardLeavesSomeoneReadingOlderMessagesAlone() {
-        #expect(!KeyboardRules.keepsLastMessageInView(oldHeight: 1000, newHeight: 640, isFarFromBottom: true))
-    }
-
-    /// The keyboard leaving gives room back; the first measurement (from 0) is
-    /// launch, where the initial anchor has already placed the transcript.
-    @Test func growingOrFirstMeasuringNeverScrolls() {
-        #expect(!KeyboardRules.keepsLastMessageInView(oldHeight: 640, newHeight: 1000, isFarFromBottom: false))
-        #expect(!KeyboardRules.keepsLastMessageInView(oldHeight: 0, newHeight: 640, isFarFromBottom: false))
-    }
-
     /// The field keeps its focus while dictating, so Return can arrive then.
     /// It must send what was said, not the draft without it.
     @Test func returnWhileDictatingFinishesAndSends() {
-        #expect(KeyboardRules.submit(isRecording: true, canSend: true) == .finishDictation)
-        #expect(KeyboardRules.submit(isRecording: false, canSend: true) == .sendDraft)
-        #expect(KeyboardRules.submit(isRecording: false, canSend: false) == .nothing)
+        #expect(KeyboardRules.submit(isRecording: true, canSend: true, approvalPending: false) == .finishDictation)
+        #expect(KeyboardRules.submit(isRecording: false, canSend: true, approvalPending: false) == .sendDraft)
+        #expect(KeyboardRules.submit(isRecording: false, canSend: false, approvalPending: false) == .nothing)
+    }
+
+    /// The approval card covers the send arrow but leaves the field its focus:
+    /// Return, perhaps meant for the card, must not send a half-written draft.
+    @Test func returnDoesNothingWhileAnApprovalIsWaiting() {
+        #expect(KeyboardRules.submit(isRecording: false, canSend: true, approvalPending: true) == .nothing)
+        #expect(KeyboardRules.submit(isRecording: true, canSend: true, approvalPending: true) == .nothing)
     }
 
     // MARK: - Panel shortcuts
 
     @Test func panelShortcutsWorkFromThePlainChat() {
-        #expect(PanelOpener.isEnabled(approvalPending: false, voiceMode: false, whatsNew: false))
+        #expect(PanelOpener.isEnabled(approvalPending: false, voiceMode: false, whatsNew: false, picker: false))
     }
 
     /// Each of these covers the header's buttons, so a tap could not open a
     /// panel; a key must not either. The approval most of all: nothing may
     /// open while a request is waiting.
     @Test func panelShortcutsAreOffUnderWhateverCoversTheHeader() {
-        #expect(!PanelOpener.isEnabled(approvalPending: true, voiceMode: false, whatsNew: false))
-        #expect(!PanelOpener.isEnabled(approvalPending: false, voiceMode: true, whatsNew: false))
-        #expect(!PanelOpener.isEnabled(approvalPending: false, voiceMode: false, whatsNew: true))
+        #expect(!PanelOpener.isEnabled(approvalPending: true, voiceMode: false, whatsNew: false, picker: false))
+        #expect(!PanelOpener.isEnabled(approvalPending: false, voiceMode: true, whatsNew: false, picker: false))
+        #expect(!PanelOpener.isEnabled(approvalPending: false, voiceMode: false, whatsNew: true, picker: false))
+        #expect(!PanelOpener.isEnabled(approvalPending: false, voiceMode: false, whatsNew: false, picker: true))
     }
 }

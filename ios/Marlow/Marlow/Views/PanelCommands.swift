@@ -31,8 +31,8 @@ struct PanelOpener: Equatable {
     /// Off under whatever covers the header's buttons, so a key can't do what
     /// a tap could not. Above all while an approval is pending: nothing may
     /// open over it, or be left open underneath to surprise the user after.
-    static func isEnabled(approvalPending: Bool, voiceMode: Bool, whatsNew: Bool) -> Bool {
-        !approvalPending && !voiceMode && !whatsNew
+    static func isEnabled(approvalPending: Bool, voiceMode: Bool, whatsNew: Bool, picker: Bool) -> Bool {
+        !approvalPending && !voiceMode && !whatsNew && !picker
     }
 
     /// `open` is left out: it only writes `ChatView`'s `@State`, so an older

@@ -67,7 +67,9 @@ An iPad on its side, or a wide browser window.
 
 ## Web app only
 - Android and computers use this one. No widget.
-- Settings also has **Text size** and **Notifications**.
+- Settings also has **Text size**, and **Notifications** until they are turned on.
+  Turning them off is done in the browser's or phone's own settings.
 - On Android, sharing to you from other apps works once Marlow is installed to the
   home screen.
-- A PDF downloads when tapped, instead of opening beside the chat.
+- Only photos and plain text files open beside the chat. PDFs, Word files and the
+  rest download when tapped.

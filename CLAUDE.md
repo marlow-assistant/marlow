@@ -61,7 +61,8 @@ from `docs/marlow-v2-implementation-plan.md`.
   finished.
 - **Changed a harness affordance? Update the identity in the same PR.** A new
   store the agent writes, a lifted restriction, a path it must know — in
-  `identity/CLAUDE.md`, which `deploy/update.sh` installs on every box that has
+  `identity/CLAUDE.md` (what is on screen goes in `identity/APP.md`), which
+  `deploy/update.sh` installs on every box that has
   `PREFERENCES.md` (`docs/tasks/box-upgrades.md`). A box without it still needs
   its live `~/marlow-identity/CLAUDE.md` edited by hand. A feature the identity
   doesn't mention gets routed around: told nothing about a new schedules store,

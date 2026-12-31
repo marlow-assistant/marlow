@@ -290,8 +290,11 @@ enum SharedCredential {
         ]
     }
 
-    /// App-side. Idempotent; safe to call on every launch.
+    /// App-side. Idempotent; safe to call on every launch. An unchanged copy is
+    /// left alone: the widget can read at any moment, and between the delete
+    /// and the add it would find nothing and take the phone for unpaired.
     static func mirror(_ token: String) {
+        guard load() != token else { return }
         SecItemDelete(baseQuery as CFDictionary)
         var attributes = baseQuery
         attributes[kSecValueData as String] = Data(token.utf8)
@@ -312,16 +315,30 @@ enum SharedCredential {
         NotificationDiagnostics.record(outcome: "mirror_failed_\(status)", milliseconds: 0)
     }
 
+    /// `unreadable` is not `missing`: before the first unlock after a restart
+    /// the item is there and can't be read.
+    enum Reading: Equatable {
+        case token(String)
+        case missing
+        case unreadable
+    }
+
     /// Extension-side, read-only.
     static func load() -> String? {
+        guard case .token(let token) = read() else { return nil }
+        return token
+    }
+
+    static func read() -> Reading {
         var query = baseQuery
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: AnyObject?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data
-        else { return nil }
-        return String(data: data, encoding: .utf8)
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return .missing }
+        guard status == errSecSuccess, let data = result as? Data, let token = String(data: data, encoding: .utf8)
+        else { return .unreadable }
+        return .token(token)
     }
 
     /// Called on unpair. The copy outliving the credential it mirrors would

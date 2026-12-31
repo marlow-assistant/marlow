@@ -167,7 +167,7 @@ def test_seed_template_populates_and_git_inits(tmp_path) -> None:
     wd = tmp_path / "marlow-identity"
     r = _run(["--template"], wd)
     assert r.returncode == 0, r.stderr
-    for f in ("SOUL.md", "CLAUDE.md", "PREFERENCES.md", "USER.md", "FIRST-RUN.md"):
+    for f in ("SOUL.md", "CLAUDE.md", "PREFERENCES.md", "USER.md", "FIRST-RUN.md", "APP.md"):
         assert (wd / f).is_file()
     assert (wd / "memory").is_dir()
     assert (wd / ".git").is_dir()  # diverging identity history, versioned locally
@@ -455,7 +455,7 @@ def test_seeded_rules_import_preferences_on_their_last_line(tmp_path) -> None:
 def test_the_installed_rules_carry_no_placeholders() -> None:
     """update.sh copies identity/CLAUDE.md verbatim, with no placeholder pass,
     so the file must have none -- or a converted box would read {{...}}."""
-    for name in ("CLAUDE.md", "FIRST-RUN.md"):
+    for name in ("CLAUDE.md", "FIRST-RUN.md", "APP.md"):
         assert "{{" not in (DEPLOY.parent / "identity" / name).read_text(), name
 
 
@@ -467,7 +467,7 @@ def test_update_replaces_the_rules_only_on_a_converted_box() -> None:
     step = update[update.index("installing the software's own rules") :]
     step = step[: step.index("\nfi\n")]
     assert 'test -f "$WORKING_DIR/PREFERENCES.md"' in step
-    assert "for f in CLAUDE.md FIRST-RUN.md; do" in step
+    assert "for f in CLAUDE.md FIRST-RUN.md APP.md; do" in step
     assert "identity/PREFERENCES.md" not in step, "the user's half is never replaced"
 
 

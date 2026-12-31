@@ -15,8 +15,8 @@ struct IPadTests {
     @Test func theAppAndItsExtensionsAreBuiltForIPad() throws {
         let plugIns = try #require(Bundle.main.builtInPlugInsURL)
         let appexes = try FileManager.default.contentsOfDirectory(at: plugIns, includingPropertiesForKeys: nil)
-            .filter { ["MarlowShare.appex", "MarlowNotificationService.appex"].contains($0.lastPathComponent) }
-        #expect(appexes.count == 2)
+            .filter { ["MarlowShare.appex", "MarlowNotificationService.appex", "MarlowToday.appex"].contains($0.lastPathComponent) }
+        #expect(appexes.count == 3)
         for bundle in [Bundle.main] + appexes.compactMap(Bundle.init(url:)) {
             let families = bundle.infoDictionary?["UIDeviceFamily"] as? [Int]
             #expect(families == [1, 2], "\(bundle.bundleURL.lastPathComponent)")

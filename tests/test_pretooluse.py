@@ -64,7 +64,7 @@ def test_git_reads_are_not_flagged():
 
 
 @pytest.mark.parametrize("tool", ["Edit", "Write"])
-@pytest.mark.parametrize("name", ["CLAUDE.md", "FIRST-RUN.md"])
+@pytest.mark.parametrize("name", ["CLAUDE.md", "FIRST-RUN.md", "APP.md"])
 def test_product_owned_rules_cannot_be_edited(tool, name):
     """update.sh replaces these on every deploy (docs/tasks/box-upgrades.md),
     so an edit is lost silently -- and the CLAUDE.md one is the agent rewriting

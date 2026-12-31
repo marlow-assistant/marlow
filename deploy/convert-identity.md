@@ -94,8 +94,8 @@ Write the agreed draft to `~marlow/marlow-identity/PREFERENCES.md` as `marlow`
 sudo ~marlow/marlow-server/deploy/update.sh
 ```
 
-It should print `CLAUDE.md installed` and `FIRST-RUN.md installed`. Run it again
-and both say `unchanged`.
+It should print `CLAUDE.md installed`, `FIRST-RUN.md installed` and `APP.md
+installed`. Run it again and all three say `unchanged`.
 
 ## 6. Check it from the phone
 

@@ -79,6 +79,8 @@ messages out at the name. From Mike trying it on both devices:
   system's own edge effect draws a dimmed band with a visible lower edge, so it
   is off. A short fade stays behind the clock, where text ran through it.
 - **The face is as tall as the glass buttons**, sharing a capsule with the name.
+  On a phone or in a narrow window the name is left out: it crowded Ideas and
+  To-dos (Mike, 2026-12-31).
   The whole capsule glows while Marlow is working.
 - **The to-do count is blue**, drawn by us: the system's badge is always red,
   and this is rarely urgent.

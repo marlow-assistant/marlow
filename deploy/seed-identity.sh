@@ -2,10 +2,10 @@
 # One-time identity seed for a marlow-server instance.
 #
 # marlow-server ships no personality. This copies an assistant brain
-# (SOUL.md / CLAUDE.md / PREFERENCES.md / USER.md / FIRST-RUN.md / memory/) into
+# (SOUL.md / CLAUDE.md / PREFERENCES.md / USER.md / FIRST-RUN.md / APP.md / memory/) into
 # the runtime WORKING DIR, where it then diverges independently. Software updates
 # leave it alone, with one exception: on a box seeded with PREFERENCES.md,
-# update.sh replaces CLAUDE.md and FIRST-RUN.md, which belong to the software
+# update.sh replaces CLAUDE.md, FIRST-RUN.md and APP.md, which belong to the software
 # (docs/tasks/box-upgrades.md).
 #
 # Sources:
@@ -93,7 +93,7 @@ echo "== seeding identity from $SOURCE -> $WORKING_DIR =="
 # while USER.md is still the template. A v1 checkout has none, and skips it.
 # PREFERENCES.md is the user's half of the starter's rules; a v1 checkout has
 # none either, which is what keeps update.sh off its hand-grown CLAUDE.md.
-for f in SOUL.md CLAUDE.md PREFERENCES.md USER.md FIRST-RUN.md; do
+for f in SOUL.md CLAUDE.md PREFERENCES.md USER.md FIRST-RUN.md APP.md; do
     if [ -f "$SOURCE/$f" ]; then
         cp "$SOURCE/$f" "$WORKING_DIR/$f"
         echo "  + $f"
@@ -177,4 +177,4 @@ if [ -n "$ORIGIN" ]; then
     fi
 fi
 
-echo "done. Working dir seeded. update.sh replaces only CLAUDE.md and FIRST-RUN.md."
+echo "done. Working dir seeded. update.sh replaces only CLAUDE.md, FIRST-RUN.md and APP.md."

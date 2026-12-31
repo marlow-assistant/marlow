@@ -172,6 +172,7 @@ HARNESS_ONLY_PATHS: tuple[str, ...] = (
 PRODUCT_OWNED_PATHS: tuple[str, ...] = (
     str(settings.working_dir / "CLAUDE.md"),
     str(settings.working_dir / "FIRST-RUN.md"),
+    str(settings.working_dir / "APP.md"),
     str(settings.working_dir / "cron" / "email-flash.md"),
     str(settings.working_dir / "cron" / "ideas.md"),
     # Product-owned since the harness took over scheduling it

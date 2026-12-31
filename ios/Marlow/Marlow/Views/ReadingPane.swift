@@ -1,5 +1,6 @@
 import QuickLook
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Something to read beside the chat (docs/tasks/ipad.md, part 4).
 enum Reading: Hashable {
@@ -41,6 +42,8 @@ struct ReadingPane: View {
     @Environment(\.panelDock) private var dock
     @State private var viewer = QuickLookViewer.Handle()
     @State private var fullScreen: URL?
+    /// Bumped to stop a recording or video: Quick Look has no pause of its own.
+    @State private var stops = 0
 
     var body: some View {
         NavigationStack {
@@ -64,16 +67,30 @@ struct ReadingPane: View {
         // The full-screen viewer is also where Share is.
         .quickLookPreview($fullScreen, in: reading.urls)
         .onChange(of: fullScreen != nil) { _, open in onPreview(open) }
-        .onDisappear { onPreview(false) }
         .onChange(of: dock?.isCovered) { _, covered in
             if covered == true { fullScreen = nil }
         }
+        .onChange(of: needsQuiet) { _, quiet in
+            if quiet, playsSound { stops += 1 }
+        }
+    }
+
+    /// Dictation, voice mode, an approval or a reply being read aloud.
+    private var needsQuiet: Bool {
+        guard let dock else { return false }
+        return dock.micInUse || dock.isReading || dock.isCovered
+    }
+
+    private var playsSound: Bool {
+        guard case .file(let url, _) = reading else { return false }
+        return UTType(filenameExtension: url.pathExtension)?.conforms(to: .audiovisualContent) == true
     }
 
     @ViewBuilder private var content: some View {
         switch reading {
         case .photos, .file:
             QuickLookViewer(urls: reading.urls, start: reading.start, handle: viewer)
+                .id(stops)
                 .ignoresSafeArea(edges: .bottom)
         case .reply(_, let text):
             ScrollView {

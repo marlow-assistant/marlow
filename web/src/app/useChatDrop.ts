@@ -12,24 +12,35 @@ export function useChatDrop(blocked: boolean, onFiles: (files: File[]) => void, 
 
   useEffect(() => {
     // Our own text or a photo from the conversation, dragged within the page.
-    let ours = false;
-    const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
+    // The node, not a flag: a streaming reply finishing removes it mid-drag, and
+    // then its dragend never gets here.
+    let ours: Node | null = null;
+    const has = (e: DragEvent, type: string) => !!e.dataTransfer?.types.includes(type);
+    const hasFiles = (e: DragEvent) => has(e, "Files");
+    /** Not a checkbox, nor the message field during a dictation: a link the
+     * element doesn't take, the browser opens in this tab. */
+    const takesWords = (e: DragEvent) => {
+      const field = (e.target as Element).closest?.<HTMLInputElement | HTMLTextAreaElement>(
+        "textarea, input:is(:not([type]), [type=text], [type=search], [type=url])",
+      );
+      return !!field && !field.readOnly && !field.disabled;
+    };
     /** The browser's to handle: nothing we take, or words over the message
      * field, which puts them at the cursor itself. */
     const notOurs = (e: DragEvent) =>
-      ours ||
-      (!hasFiles(e) && (!e.dataTransfer?.types.includes("text/plain") || (e.target as Element).closest?.("textarea, input")));
+      !!ours?.isConnected ||
+      (!hasFiles(e) && (has(e, "text/plain") ? takesWords(e) : !has(e, "text/uri-list")));
     // A panel, a card or voice mode is the chat's sibling in the deck.
     const onChat = (e: DragEvent) => {
       const layer = (e.target as Element).closest?.(".deck > *");
       return !latest.current.blocked && (!layer || layer.matches(".chat"));
     };
 
-    const onStart = () => {
-      ours = true;
+    const onStart = (e: DragEvent) => {
+      ours = e.target as Node;
     };
     const onEnd = () => {
-      ours = false;
+      ours = null;
     };
     const onOver = (e: DragEvent) => {
       if (notOurs(e)) return setOver(false);
@@ -48,7 +59,7 @@ export function useChatDrop(blocked: boolean, onFiles: (files: File[]) => void, 
       if (!onChat(e)) return;
       const files = Array.from(e.dataTransfer?.files ?? []);
       if (files.length > 0) latest.current.onFiles(files);
-      else latest.current.onText(e.dataTransfer?.getData("text/plain") ?? "");
+      else latest.current.onText(e.dataTransfer?.getData("text/plain") || e.dataTransfer?.getData("URL") || "");
     };
 
     window.addEventListener("dragstart", onStart);

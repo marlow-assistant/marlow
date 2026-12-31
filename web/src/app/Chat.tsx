@@ -87,10 +87,11 @@ export function Chat({
   const [sheet, setSheet] = useState<PanelName | null>(null);
   const docks = useDocks();
   /** A photo, file or reply beside the chat, in a panel's place. */
-  const [beside, setBeside] = useState<Reading | null>(null);
+  const [beside, setBeside] = useState<{ reading: Reading; opened: number } | null>(null);
   const openBeside = useCallback((r: Reading) => {
     setSheet(null);
-    setBeside(r);
+    // Counted, so opening the same photo again goes back to it.
+    setBeside((b) => ({ reading: r, opened: (b?.opened ?? 0) + 1 }));
   }, []);
   useEffect(() => {
     if (sheet !== null) setBeside(null);
@@ -587,7 +588,7 @@ export function Chat({
           onExpire={(id) => store.expirePermission(id)}
         />
       )}
-      {sheet === null && beside && <ReadingPane reading={beside} store={store} onClose={() => setBeside(null)} />}
+      {sheet === null && beside && <ReadingPane key={beside.opened} reading={beside.reading} store={store} onClose={() => setBeside(null)} />}
       {sheet === "ideas" && (
         <IdeasPanel
           ideas={ideas.ideas}

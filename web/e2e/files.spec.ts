@@ -603,12 +603,12 @@ test("Phase 4: the service worker answers the share-target POST with a 303 to th
 });
 
 /** Dispatches a drag from another app over `selector`: Playwright's mouse can't carry files. */
-async function dragOver(page: Page, selector: string, what: { files?: { name: string; type: string; text: string }[]; text?: string }, drop = true) {
+async function dragOver(page: Page, selector: string, what: { files?: { name: string; type: string; text: string }[]; text?: string; type?: string }, drop = true) {
   return page.evaluate(
     ([sel, w, doDrop]) => {
       const data = new DataTransfer();
       for (const f of w.files ?? []) data.items.add(new File([f.text], f.name, { type: f.type }));
-      if (w.text) data.setData("text/plain", w.text);
+      if (w.text) data.setData(w.type ?? "text/plain", w.text);
       const el = document.querySelector(sel)!;
       const fire = (type: string) => {
         const e = new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: data });
@@ -651,6 +651,28 @@ test("a file dropped on Settings is not staged and doesn't replace the page", as
   await expect(page.getByTestId("file-chip")).toHaveCount(0);
 });
 
+test("a file is still taken after a drag whose source left the page", async ({ page }) => {
+  await page.evaluate(() => {
+    const words = document.createElement("span");
+    document.querySelector(".transcript")!.append(words);
+    words.dispatchEvent(new DragEvent("dragstart", { bubbles: true }));
+    words.remove(); // a streaming reply finishing: its dragend never reaches the window
+  });
+  await dragOver(page, ".transcript", { files: [PDF] });
+  await expect(page.getByTestId("file-chip")).toHaveCount(1);
+});
+
+test("a link dropped where no text can go doesn't replace the page", async ({ page }) => {
+  const taken = { over: true, dropped: true };
+  const link = { text: "https://example.com/a", type: "text/uri-list" };
+  expect(await dragOver(page, ".transcript", link)).toEqual(taken);
+  const field = page.getByRole("textbox", { name: "Message" });
+  await expect(field, "a link with no plain text beside it").toHaveValue("https://example.com/a");
+  // As while dictating.
+  await field.evaluate((el: HTMLTextAreaElement) => (el.readOnly = true));
+  expect(await dragOver(page, "textarea", link)).toEqual(taken);
+});
+
 /** The reading pane (docs/tasks/ipad.md, part 4). */
 const reading = (page: Page) => page.getByRole("complementary", { name: "Reading" });
 
@@ -676,6 +698,8 @@ test("in a wide window a photo opens beside the chat, and full screen from there
   await page.keyboard.press("Escape");
   await expect(viewer(page)).toHaveCount(0);
   await expect(reading(page), "Escape closed the viewer only").toBeVisible();
+  await user.locator("img.bubble-tile").first().click();
+  await expect(reading(page).getByRole("img", { name: "Photo 1 of 2" }), "the same photo tapped again").toBeVisible();
 
   // One at a time with the panels.
   await page.getByRole("button", { name: "Settings" }).click();

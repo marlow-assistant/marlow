@@ -50,6 +50,29 @@ struct ChatDropTests {
         #expect(await text() == .text("a selection"))
     }
 
+    /// A link that won't load is not dropped in silence: another
+    /// representation is used, or the notice says it couldn't be read.
+    @Test func wordsThatWontLoadAreNotLostInSilence() async {
+        func brokenLink() -> NSItemProvider {
+            let provider = NSItemProvider()
+            provider.registerDataRepresentation(forTypeIdentifier: UTType.url.identifier, visibility: .all) { done in
+                done(nil, URLError(.cannotDecodeContentData))
+                return nil
+            }
+            return provider
+        }
+        #expect(await ShareItemLoader.begin(brokenLink())() == .attachment(.unreadable))
+        let alsoPDF = brokenLink()
+        alsoPDF.registerDataRepresentation(forTypeIdentifier: UTType.pdf.identifier, visibility: .all) { done in
+            done(Data("%PDF-1.7\n".utf8), nil)
+            return nil
+        }
+        guard case .attachment(.file) = await ShareItemLoader.begin(alsoPDF)() else {
+            Issue.record("the PDF was not used")
+            return
+        }
+    }
+
     /// Nothing past the cap is read, and the notice says so.
     @Test func itemsPastTheRoomLeftAreNotLoaded() async {
         let asked = Asked()

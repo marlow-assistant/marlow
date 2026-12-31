@@ -88,7 +88,12 @@ enum ShareItemLoader {
         } else {
             _ = provider.loadObject(ofClass: NSString.self) { text, _ in arrived.yield(text as? String) }
         }
-        return { await first(of: words).map(Loaded.text) }
+        return {
+            if let words = await first(of: words) { return .text(words) }
+            // Whatever else the item is. Late for a drop, which may have let it
+            // go, but then it comes back unreadable and a notice says so.
+            return await beginAttachment(provider)() ?? .attachment(.unreadable)
+        }
     }
 
     // MARK: - Attachment: a photo or a file

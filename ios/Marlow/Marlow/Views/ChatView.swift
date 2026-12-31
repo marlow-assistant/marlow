@@ -51,6 +51,9 @@ struct ChatView: View {
     /// A photo, file or reply opened beside the chat, in a panel's place: one at
     /// a time with `openedPanel`.
     @State private var reading: Reading?
+    /// The pane's identity: a new viewer for each opening, since Quick Look is
+    /// given its files once, and tapping the same photo again goes back to it.
+    @State private var readingOpens = 0
     @State private var windowWidth: CGFloat = 0
     @State private var marlowTab: MarlowView.Panel = .activity
     /// Bumped when a turn ends: see `PanelDock.refresh`.
@@ -213,6 +216,7 @@ struct ChatView: View {
                     .presentationSizing(PanelSheetSizing())
             case .reading(let reading):
                 ReadingPane(reading: reading, onPreview: { showingPreview = $0 })
+                    .id(readingOpens)
                     .presentationSizing(.page)
             case .whatsNew:
                 WhatsNewSheet(store: whatsNew)
@@ -272,6 +276,8 @@ struct ChatView: View {
         .frame(maxWidth: .infinity)
         // The whole window, panel included.
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0; placePanels() }
+        .onChange(of: showingPreview) { _, _ in placePanels() }
+        .onChange(of: reading == nil) { _, closed in if closed { showingPreview = false } }
         .onChange(of: verticalSizeClass) { _, _ in placePanels() }
     }
 
@@ -291,8 +297,7 @@ struct ChatView: View {
             HStack(spacing: 0) {
                 Divider().ignoresSafeArea()
                 ReadingPane(reading: reading, onPreview: { showingPreview = $0 })
-                    // A new viewer for each: Quick Look is given its files once.
-                    .id(reading)
+                    .id(readingOpens)
                     .environment(\.panelDock, panelDock { self.reading = nil })
                     .frame(width: PanelPlacement.readingWidth(window: windowWidth))
             }
@@ -317,6 +322,9 @@ struct ChatView: View {
     }
 
     private func placePanels() {
+        // Moving the pane between the chat's side and a sheet would close the
+        // photo it is showing full screen. It waits.
+        guard !showingPreview else { return }
         docksPanels = PanelPlacement.docks(width: windowWidth, isTall: verticalSizeClass == .regular)
     }
 
@@ -1528,7 +1536,11 @@ struct ChatView: View {
             if drop.leftSomeOut { tally.refuse(.tooMany) }
             for load in drop.loads {
                 switch await load() {
-                case .text(let words): draft = ChatDrop.joined(draft, words)
+                case .text(let words):
+                    let joined = ChatDrop.joined(draft, words)
+                    // A dictation begun since undoes any change it isn't told of.
+                    if draftBeforeDictation != nil { draftBeforeDictation = joined }
+                    draft = joined
                 case .attachment(let outcome): tally.add(outcome, to: &pendingAttachments)
                 case nil: break
                 }
@@ -1737,6 +1749,8 @@ struct ChatView: View {
     private func openBeside(_ new: Reading) {
         if let openedPanel, docksPanels { tapPanel(openedPanel) } else { openedPanel = nil }
         reading = new
+        readingOpens += 1
+        showingPreview = false
     }
 
     /// Raises the card if there is news and nothing else is in the way. Never

@@ -25,12 +25,12 @@ const TEXT_LIMIT = 256 * 1024;
 export function ReadingPane({ reading, store, onClose }: { reading: Reading; store: ChatStore; onClose: () => void }) {
   return (
     <Sheet panel="reading" label="Reading">
-      {reading.kind === "photos" && <Photos key={reading.start} {...reading} store={store} onClose={onClose} />}
-      {reading.kind === "text" && <TextFile key={reading.file.id} file={reading.file} store={store} onClose={onClose} />}
+      {reading.kind === "photos" && <Photos {...reading} store={store} onClose={onClose} />}
+      {reading.kind === "text" && <TextFile file={reading.file} store={store} onClose={onClose} />}
       {reading.kind === "reply" && (
         <>
           <Header title="Reply" onClose={onClose} />
-          <div className="sheet-body reading-reply" key={reading.id}>
+          <div className="sheet-body reading-reply">
             <SettledMarkdown text={reading.text} />
           </div>
         </>

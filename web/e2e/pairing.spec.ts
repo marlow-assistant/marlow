@@ -1,5 +1,5 @@
 // Pairing, unpairing, 401 handling and what the server serves.
-import { expect, idbAll, pairViaUi, pairingInvite, test, composerInput, BASE } from "./fixtures";
+import { panelOf, expect, idbAll, pairViaUi, pairingInvite, test, composerInput, BASE } from "./fixtures";
 
 test("a browser pairs from a link and keeps its token", async ({ newDevice }) => {
   const { page } = await newDevice({ pair: false });
@@ -40,8 +40,8 @@ test("unpairing revokes the token on the box", async ({ newDevice, request }) =>
   const token = (await idbAll(page, "kv"))?.device_token as string;
   expect(token).toBeTruthy();
   await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Server connection" }).click();
-  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Unpair" }).click();
+  await panelOf(page, "Settings").getByRole("button", { name: "Server connection" }).click();
+  await panelOf(page, "Settings").getByRole("button", { name: "Unpair" }).click();
   await page
     .getByRole("alertdialog", { name: "Unpair from Marlow?" })
     .getByRole("button", { name: "Unpair" })
@@ -56,8 +56,8 @@ test("unpairing forgets the token locally", async ({ newDevice }) => {
   const { page } = dev;
   expect((await idbAll(page, "kv"))?.device_token).toBeTruthy();
   await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Server connection" }).click();
-  await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Unpair" }).click();
+  await panelOf(page, "Settings").getByRole("button", { name: "Server connection" }).click();
+  await panelOf(page, "Settings").getByRole("button", { name: "Unpair" }).click();
   // The confirm is in-app now (iOS's "Unpair from Marlow?"), not window.confirm.
   const confirm = page.getByRole("alertdialog", { name: "Unpair from Marlow?" });
   await expect(confirm).toContainText("needs a new pairing link");

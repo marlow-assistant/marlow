@@ -469,3 +469,12 @@ export const connectionLog = (page: Page): Promise<Array<{ cls: string | null; t
   page.evaluate(() => (window as unknown as { __conn: Array<{ cls: string | null; text: string }> }).__conn);
 
 export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** A panel, however it opened: beside the chat in a wide window (the desktop
+ * project), a sheet over it in a narrow one (Pixel 7). */
+export const panelOf = (page: Page, name: string) =>
+  page.getByRole("dialog", { name }).or(page.getByRole("complementary", { name }));
+
+/** Its Done, or its × beside the chat. */
+export const closeOf = (panel: ReturnType<typeof panelOf>) =>
+  panel.locator(".sheet-header").getByRole("button", { name: /^(Done|Close)$/ });

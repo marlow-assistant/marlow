@@ -14,6 +14,7 @@ import {
   type MoveChoice,
 } from "../lib/todoFormat";
 import { useRowDrag, type RowDrag } from "./useRowDrag";
+import { Sheet, SheetClose } from "./Dock";
 
 /** What "Talk about it" sends as text. The bubble quotes the to-do above it,
  * so the words themselves only open the conversation. */
@@ -81,12 +82,10 @@ export function TodosPanel(props: TodosPanelProps) {
   };
 
   return (
-    <div className="sheet" role="dialog" aria-label="To-dos">
+    <Sheet panel="todos" label="To-dos">
       <header className="sheet-header">
         <h2>To-dos</h2>
-        <button type="button" onClick={onClose}>
-          Done
-        </button>
+        <SheetClose onClose={onClose} />
       </header>
       <div className="sheet-body">
         {notice && (
@@ -116,7 +115,7 @@ export function TodosPanel(props: TodosPanelProps) {
           </section>
         ))}
       </div>
-    </div>
+    </Sheet>
   );
 }
 

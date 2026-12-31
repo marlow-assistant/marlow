@@ -12,7 +12,7 @@ struct MarlowView: View {
     @StateObject private var marlow: MarlowStore
     @StateObject private var activity: ActivityStore
     @StateObject private var usage: UsageStore
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.panelDock) private var dock
     @State private var selection: Panel = .activity
 
     init(
@@ -71,15 +71,14 @@ struct MarlowView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     // As in Settings: the icon changes on Done, not per tap.
-                    Button("Done") {
-                        Task { await AppIconSync.reconcile() }
-                        dismiss()
-                    }
-                    .keyboardShortcut(.cancelAction)
+                    PanelCloseButton { Task { await AppIconSync.reconcile() } }
                 }
             }
         }
-        .task {
+        // Beside the chat, a keyboard up for the composer pushed the face into
+        // the clock. Nothing here is typed into.
+        .ignoresSafeArea(dock == nil ? [] : .keyboard, edges: .bottom)
+        .task(id: dock?.refresh) {
             async let a: Void = activity.refresh()
             async let m: Void = marlow.refresh()
             async let u: Void = usage.refresh()

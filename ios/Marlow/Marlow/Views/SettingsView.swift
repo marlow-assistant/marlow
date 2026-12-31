@@ -16,7 +16,6 @@ struct SettingsView: View {
     /// was using), so the stop call is handed in rather than this view
     /// reaching for a `DictationController` of its own.
     var stopDictation: () -> Void = {}
-    @Environment(\.dismiss) private var dismiss
     @State private var isUnpairing = false
     /// The last model pick didn't reach the box; the footer says so.
     @State private var modelFailed = false
@@ -229,16 +228,14 @@ struct SettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") {
+                    PanelCloseButton {
                         // The icon follows the face here, not in the picker:
                         // each change raises iOS's own alert, and trying a few
                         // faces meant one alert per tap (Mike, 2026-10-16).
                         // Closing by swipe leaves it to the next activation's
                         // reconcile.
                         Task { await AppIconSync.reconcile() }
-                        dismiss()
                     }
-                    .keyboardShortcut(.cancelAction)
                 }
             }
         }

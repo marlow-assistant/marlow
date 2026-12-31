@@ -44,10 +44,14 @@ struct ChatView: View {
     /// "Read aloud" on a reply's long-press menu (docs/tasks/read-aloud.md).
     @StateObject private var reader = MessageReader()
     @State private var draft = ""
-    @State private var showingSettings = false
-    @State private var showingMarlow = false
-    @State private var showingIdeas = false
-    @State private var showingTodos = false
+    /// Ideas, To-dos, the Marlow panel or Settings: beside the chat when `docksPanels`,
+    /// else a sheet.
+    @State private var openedPanel: PanelCommand?
+    @State private var docksPanels = false
+    @State private var windowWidth: CGFloat = 0
+    /// Bumped when a turn completes: see `PanelDock.refresh`.
+    @State private var panelRefresh = 0
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     /// The "Marlow was updated" card (docs/tasks/whats-new.md), raised by
     /// `presentWhatsNewIfDue()` rather than a tap.
     @State private var showingWhatsNew = false
@@ -150,33 +154,14 @@ struct ChatView: View {
     #endif
 
     var body: some View {
-        // The stack is in here, not round ChatView, so voice mode and the
-        // approval card below go over the toolbar too. A toolbar is drawn above
-        // everything inside its stack, so its buttons stayed on top of both.
-        NavigationStack {
-            chatWithLifecycle
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ChatToolbar(
-                    isWorking: ChatPresence.status(in: store.messages) != nil,
-                    ideasHaveNews: ideasStore.showsDot,
-                    todosBadge: todosStore.badgeCount,
-                    onSettings: { showingSettings = true },
-                    onAvatar: { showingMarlow = true },
-                    onIdeas: { showingIdeas = true },
-                    onTodos: { showingTodos = true }
-                )
-            }
-        }
-        .environment(\.statusBarHeight, statusBarHeight)
-        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { statusBarHeight = $0 }
+        chatAndDock
         .focusedSceneValue(\.panelOpener, PanelOpener(
             isEnabled: PanelOpener.isEnabled(
                 approvalPending: store.pendingPermission != nil,
                 voiceMode: showingVoiceMode, whatsNew: showingWhatsNew,
                 otherCover: showingCamera || showingPhotoPicker || showingFileImporter || showingPreview
             ),
-            open: openPanel
+            open: tapPanel
         ))
         // One `.sheet`, not two independent ones: SwiftUI only ever presents
         // one sheet at a time from a given view, and stacking a second
@@ -197,10 +182,8 @@ struct ChatView: View {
         // back underneath, rather than dumping the user out to the transcript.
         .sheet(item: Binding(get: { activeSheet }, set: {
             if $0 == nil && store.pendingPermission == nil {
-                showingSettings = false
-                showingMarlow = false
-                showingIdeas = false
-                showingTodos = false
+                // A docked panel isn't this sheet: closing What's new leaves it.
+                if !docksPanels { openedPanel = nil }
                 // OK and a swipe both land here.
                 // Not on the approval card's dismissal, which skips this
                 // block: the card comes back once the request is answered.
@@ -211,14 +194,8 @@ struct ChatView: View {
             }
         })) { sheet in
             switch sheet {
-            case .settings:
-                SettingsView(store: store, whatsNew: whatsNew, stopDictation: { dictation.stop() })
-            case .marlow:
-                MarlowView(marlow: makeMarlowStore(), activity: makeActivityStore(), usage: makeUsageStore())
-            case .ideas:
-                IdeasPanel(store: ideasStore, onDoIt: doIt)
-            case .todos:
-                TodosPanel(store: todosStore, onTalkAbout: talkAbout)
+            case .panel(let panel):
+                panelContent(panel)
             case .whatsNew:
                 WhatsNewSheet(store: whatsNew)
             }
@@ -244,6 +221,77 @@ struct ChatView: View {
         }
     }
 
+    /// The chat, and in a wide window the open panel beside it. Everything in
+    /// `body` is applied outside this, so the approval card and voice mode
+    /// cover the panel as well as the chat.
+    private var chatAndDock: some View {
+        HStack(spacing: 0) {
+            dockedPanel(on: .leading)
+            // The stack is in here, not round ChatView, so voice mode and the
+            // approval card below go over the toolbar too. A toolbar is drawn above
+            // everything inside its stack, so its buttons stayed on top of both.
+            NavigationStack {
+                chatWithLifecycle
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ChatToolbar(
+                        isWorking: ChatPresence.status(in: store.messages) != nil,
+                        ideasHaveNews: ideasStore.showsDot,
+                        todosBadge: todosStore.badgeCount,
+                        onSettings: { tapPanel(.settings) },
+                        onAvatar: { tapPanel(.marlow) },
+                        onIdeas: { tapPanel(.ideas) },
+                        onTodos: { tapPanel(.todos) }
+                    )
+                }
+            }
+            .environment(\.statusBarHeight, statusBarHeight)
+            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { statusBarHeight = $0 }
+            dockedPanel(on: .trailing)
+        }
+        .animation(.snappy(duration: 0.3), value: docksPanels ? openedPanel : nil)
+        .frame(maxWidth: .infinity)
+        // The whole window, panel included.
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0; placePanels() }
+        .onChange(of: verticalSizeClass) { _, _ in placePanels() }
+    }
+
+    /// The open panel, on its own button's side of the chat (Mike,
+    /// 2026-12-30). Not an `inspector`, which is only ever on the right.
+    @ViewBuilder private func dockedPanel(on edge: HorizontalEdge) -> some View {
+        if docksPanels, let openedPanel, PanelPlacement.edge(of: openedPanel) == edge {
+            HStack(spacing: 0) {
+                if edge == .trailing { Divider().ignoresSafeArea() }
+                panelContent(openedPanel)
+                    .environment(\.panelDock, PanelDock(
+                        close: { self.openedPanel = nil },
+                        refresh: panelRefresh,
+                        isCovered: permissionCardRequest != nil || showingVoiceMode
+                    ))
+                    .frame(width: PanelPlacement.panelWidth)
+                if edge == .leading { Divider().ignoresSafeArea() }
+            }
+            .transition(.move(edge: edge == .leading ? .leading : .trailing))
+        }
+    }
+
+    private func placePanels() {
+        docksPanels = PanelPlacement.docks(width: windowWidth, isTall: verticalSizeClass == .regular)
+    }
+
+    @ViewBuilder private func panelContent(_ panel: PanelCommand) -> some View {
+        switch panel {
+        case .ideas:
+            IdeasPanel(store: ideasStore, onDoIt: doIt)
+        case .todos:
+            TodosPanel(store: todosStore, onTalkAbout: talkAbout)
+        case .marlow:
+            MarlowView(marlow: makeMarlowStore(), activity: makeActivityStore(), usage: makeUsageStore())
+        case .settings:
+            SettingsView(store: store, whatsNew: whatsNew, stopDictation: { dictation.stop() })
+        }
+    }
+
     // The scene-phase, launch and arrival handlers, applied before the
     // toolbar, sheet and overlays in `body`, in the order they always were.
     // Split from `body` for the same type-checking reason as `chatColumn`.
@@ -256,6 +304,12 @@ struct ChatView: View {
             // APNs, and leaving it queued would sound it a second time on the
             // next completion.
             let turnIds = store.takeCompletedAssistantTurns()
+            // Whatever is docked may list something this turn just changed.
+            if docksPanels, let openedPanel {
+                panelRefresh += 1
+                if openedPanel == .ideas { Task { await ideasStore.refresh() } }
+                if openedPanel == .todos { Task { await todosStore.refresh() } }
+            }
             guard scenePhase == .active else { return }
             var needsForegroundSound = false
             // No short-circuit: every id has to be consumed, or a suppression
@@ -370,8 +424,8 @@ struct ChatView: View {
             if open { reader.handOff() }
         }
         // Settings' voice samples would play over the reply.
-        .onChange(of: showingSettings) { _, open in
-            if open { reader.stop() }
+        .onChange(of: openedPanel) { _, panel in
+            if panel == .settings { reader.stop() }
         }
         .task { Self.ensureDictationAssets() }
         // What the share extension left while the box was out of reach.
@@ -388,8 +442,8 @@ struct ChatView: View {
         .onChange(of: whatsNew.pending) { _, _ in presentWhatsNewIfDue() }
         .animation(.snappy(duration: 0.25), value: ideasStore.spotlight?.id)
         // Collapsed "Not now" rows are for the panel's open lifetime only.
-        .onChange(of: showingIdeas) { _, showing in
-            if !showing { ideasStore.panelClosed() }
+        .onChange(of: openedPanel) { old, _ in
+            if old == .ideas { ideasStore.panelClosed() }
         }
     }
 
@@ -472,7 +526,7 @@ struct ChatView: View {
             if let spotlight = ideasStore.spotlight, !dictation.isRecording {
                 SpotlightCard(
                     idea: spotlight,
-                    onOpen: { showingIdeas = true },
+                    onOpen: { openedPanel = .ideas },
                     onDoIt: { doIt(spotlight) },
                     onNotNow: { Task { await ideasStore.dismiss(spotlight) } }
                 )
@@ -1256,14 +1310,15 @@ struct ChatView: View {
         }
     }
 
-    /// Do it on an idea (panel card or spotlight): closes the panel, drops the
+    /// Do it on an idea (panel card or spotlight): closes the panel if it is
+    /// over the chat, drops the
     /// card, and sends `Do it` (quoting the idea) through the same path as the composer so
     /// it is Mike's bubble and polls like any other turn. The plan does not ride
     /// in the text: `idea_id` lets the server tell Marlow which idea, and what
     /// it offered. If the send is refused the card is still gone, as it would be
     /// after any optimistic tap; it returns on the next launch.
     private func doIt(_ idea: Idea) {
-        showingIdeas = false
+        if !docksPanels { openedPanel = nil }
         ideasStore.accept(idea)
         if store.send(text: IdeaFormat.doItMessage, ideaId: idea.id, quote: IdeaQuote(idea)) {
             ChatSoundPlayer.playSent()
@@ -1272,14 +1327,18 @@ struct ChatView: View {
         }
     }
 
-    /// Talk about it on a to-do: closes the panel and stages the item above
+    /// Talk about it on a to-do: closes the panel if it is over the chat, and stages the item above
     /// the composer, with the field focused, so Mike says what he wants about
     /// it before anything goes (Mike, 2026-11-04: sending `About this to-do`
     /// on the tap spoke for him). The item stays on the list. A second tap on
     /// another item replaces the first: a message is about one to-do.
     private func talkAbout(_ todo: Todo) {
-        showingTodos = false
         pendingTodo = todo
+        if docksPanels {
+            draftFocused = true
+            return
+        }
+        openedPanel = nil
         // After the sheet's dismissal, not during it: focus asked for while a
         // sheet is still presented can be dropped. The delay is a guess at the
         // dismissal, not a measured value; check it on the device.
@@ -1595,30 +1654,24 @@ struct ChatView: View {
     }
 
     private enum ActiveSheet: Identifiable {
-        case settings
-        case marlow
-        case ideas
-        case todos
+        case panel(PanelCommand)
         case whatsNew
 
         var id: String {
             switch self {
-            case .settings: return "settings"
-            case .marlow: return "marlow"
-            case .ideas: return "ideas"
-            case .todos: return "todos"
+            case .panel(let panel): return panel.title
             case .whatsNew: return "whatsNew"
             }
         }
     }
 
-    /// A panel's keyboard shortcut. Pressed with another panel open it swaps
-    /// to the new one: `activeSheet` shows only the first flag set.
-    private func openPanel(_ panel: PanelCommand) {
-        showingSettings = panel == .settings
-        showingMarlow = panel == .marlow
-        showingIdeas = panel == .ideas
-        showingTodos = panel == .todos
+    /// A panel's button or keyboard shortcut. With another panel open it swaps
+    /// to the new one.
+    private func tapPanel(_ panel: PanelCommand) {
+        let closing = openedPanel
+        openedPanel = PanelPlacement.afterTap(panel, open: openedPanel, docked: docksPanels)
+        // As its own X does: the icon follows a changed face when it closes.
+        if closing != openedPanel, closing == .marlow || closing == .settings { Task { await AppIconSync.reconcile() } }
     }
 
     /// Raises the card if there is news and nothing else is in the way. Never
@@ -1636,7 +1689,7 @@ struct ChatView: View {
     /// becoming active is simply there when it appears.
     private func presentWhatsNewIfDue() {
         guard !whatsNew.pending.isEmpty, !showingWhatsNew,
-              !showingSettings, !showingMarlow, !showingIdeas, !showingTodos, !showingVoiceMode,
+              openedPanel == nil || docksPanels, !showingVoiceMode,
               !dictation.isRecording
         else { return }
         showingWhatsNew = true
@@ -1649,10 +1702,7 @@ struct ChatView: View {
     /// cannot block a request either.
     private var activeSheet: ActiveSheet? {
         if store.pendingPermission != nil { return nil }
-        if showingSettings { return .settings }
-        if showingMarlow { return .marlow }
-        if showingIdeas { return .ideas }
-        if showingTodos { return .todos }
+        if let openedPanel, !docksPanels { return .panel(openedPanel) }
         if showingWhatsNew { return .whatsNew }
         return nil
     }

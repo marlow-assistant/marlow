@@ -11,7 +11,6 @@ import SwiftUI
 struct IdeasPanel: View {
     @ObservedObject var store: IdeasStore
     let onDoIt: (Idea) -> Void
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
@@ -20,8 +19,7 @@ struct IdeasPanel: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { dismiss() }
-                            .keyboardShortcut(.cancelAction)
+                        PanelCloseButton()
                     }
                 }
         }

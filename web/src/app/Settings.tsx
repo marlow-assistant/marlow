@@ -56,6 +56,7 @@ import { WaveformIcon } from "./Icons";
 import { enablePush, usePushState } from "./push";
 import type { WhatsNewModel } from "./useWhatsNew";
 import { ChangeRow } from "./WhatsNew";
+import { Sheet, SheetClose } from "./Dock";
 
 // "Think time", not "Intelligence" (Mike, 2026-11-12): what the level buys is
 // time spent thinking, and a quick one is a fair choice for snappier replies.
@@ -267,7 +268,7 @@ export function Settings(p: SettingsProps) {
   };
 
   return (
-    <div className="sheet" role="dialog" aria-label="Settings">
+    <Sheet panel="settings" label="Settings">
       {top ? (
         <header className="sheet-header sheet-header-pane">
           <button type="button" className="sheet-back" onClick={back}>
@@ -280,9 +281,7 @@ export function Settings(p: SettingsProps) {
       ) : (
         <header className="sheet-header">
           <h2>Settings</h2>
-          <button type="button" onClick={p.onClose}>
-            Done
-          </button>
+          <SheetClose onClose={p.onClose} />
         </header>
       )}
       <div ref={mainBody} className="sheet-body settings-body" hidden={top !== undefined}>
@@ -493,7 +492,7 @@ export function Settings(p: SettingsProps) {
           </div>
         </div>
       )}
-    </div>
+    </Sheet>
   );
 }
 

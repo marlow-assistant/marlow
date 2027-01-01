@@ -1053,7 +1053,12 @@ def get_turn(turn_id: str, token: str = Depends(require_device_token)) -> dict[s
     # source-revealing error, so a guessed id learns nothing.
     if turn is None or turn.source == COMPACTION_SOURCE:
         raise HTTPException(status_code=404, detail="unknown turn_id")
-    return _serialize_turn(turn)
+    answer = _serialize_turn(turn)
+    # After serializing, and only if what was sent is the finished reply: a turn
+    # that finished in between must still be pushed.
+    if answer["status"] in ("done", "error"):
+        work_queue.note_collected(turn_id)
+    return answer
 
 
 @public_app.get("/v1/activity")

@@ -31,8 +31,9 @@ action at about 30. A later answer comes as the usual notification.
 - **Which device answers is Apple's choice**, by which heard best or was last raised
   or used, and a HomePod takes most requests. Nothing says a device that can do one
   breath is preferred.
-- **A reply Siri has read still badges the app** and may notify. Decide before
-  shipping.
+- **An answer Siri read isn't also a notification** (Mike, 2027-01-01). The push for a
+  Siri turn waits 5 seconds and is dropped if the reply has been fetched. So a slow
+  answer, which Siri gave up on, arrives 5 seconds later than it could.
 
 ## Mike's first try (2027-01-01, iPhone 14 Pro, iOS 27.2.1)
 
@@ -40,7 +41,10 @@ Siri heard "ask Marlow" and read both replies. iOS asked once to confirm the
 shortcut. A simple question took 3.8 seconds from start to reply, a calendar one
 11.4, and Siri waited for both. One breath didn't work, as expected.
 
-**Not seen:** a locked phone (both tries were unlocked), and an answer slower than
+With its own instruction, a broad question about a month took 5.5 seconds, with no
+opening line, but it was also notified: the reason for the 5-second wait above.
+
+**Not seen:** a locked phone (every try was unlocked), and an answer slower than
 24 seconds.
 
 `SiriTrace` keeps times and outcomes, no words, in the app's

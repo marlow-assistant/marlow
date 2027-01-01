@@ -24,9 +24,15 @@ from server.push import PushPayload, PushType
 from server.push import broadcast_nowait as push_broadcast_nowait
 from server.schedules import sync_after_turn
 from server.session_state import session_state
+from server.turn_context import SPOKEN_SIRI
 from server.usage_state import usage_state
 
 logger = get_logger(__name__)
+
+# Siri's app polls twice a second and reads the reply out, so a push as well is a
+# second copy of an answer they just heard (Mike, 2027-01-01). Long enough for a
+# slow poll (4 s, SiriAsk.pollTimeout); uncollected by then, Siri has given up.
+SIRI_COLLECT_SECONDS = 5.0
 
 # `_turns` retention cap (docs/tasks/turn-retention.md). A round, generous
 # number chosen over a time window: simple, and this is a resource-leak fix,
@@ -210,6 +216,9 @@ class Turn:
     # Set only on a MERGED turn: the final turn in the coalesced run owns the
     # invocation result and is where the client renders the reply.
     merged_into: str | None = None
+    # A device has fetched this turn's finished reply. Read only for a Siri turn,
+    # whose push waits to see (SIRI_COLLECT_SECONDS).
+    collected: bool = False
     # What the activity log calls this turn (docs/tasks/ux-lane.md §2a): the
     # cron job or schedules entry id. None for the phone, whose turns need no
     # name. Display only -- nothing may branch on it; `source` and the flags
@@ -289,6 +298,7 @@ _COALESCING_CLASSIFIED_TURN_FIELDS = frozenset(
         "partial_text",
         "partial_text_marks",
         "merged_into",
+        "collected",
         # Activity-log metadata (ux-lane.md §2a). `label` is display-only and
         # only cron sets it, and cron never coalesces; the rest is settled by
         # the run, like the lifecycle fields above. `tier` the same: only a
@@ -769,6 +779,16 @@ class WorkQueue:
 
     def get_turn(self, turn_id: str) -> Turn | None:
         return self._turns.get(turn_id)
+
+    def note_collected(self, turn_id: str) -> None:
+        turn = self._turns.get(turn_id)
+        if turn is not None and turn.status in (TurnStatus.DONE, TurnStatus.ERROR):
+            turn.collected = True
+
+    @staticmethod
+    def _push_unless_collected(turn: Turn) -> None:
+        if not turn.collected:
+            push_broadcast_nowait(PushPayload(type=PushType.TURN_READY, ref=turn.turn_id))
 
     def running_turn_id(self) -> str | None:
         """The RUNNING turn's id: one queue serializes every invocation, so it
@@ -1377,7 +1397,12 @@ class WorkQueue:
             # empty — a push here would be a notification for nothing
             # (docs/tasks/idle-compaction.md). Nor for a silent cron run.
             if turn.source != COMPACTION_SOURCE and not silent:
-                push_broadcast_nowait(PushPayload(type=PushType.TURN_READY, ref=turn_id))
+                if turn.spoken == SPOKEN_SIRI:
+                    asyncio.get_running_loop().call_later(
+                        SIRI_COLLECT_SECONDS, self._push_unless_collected, turn
+                    )
+                else:
+                    push_broadcast_nowait(PushPayload(type=PushType.TURN_READY, ref=turn_id))
 
             # A to-do reminder the turn didn't deliver: the server sends each
             # item's title itself, unless the turn changed it on the list

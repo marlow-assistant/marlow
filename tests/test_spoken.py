@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import textwrap
+import time
 
 from fastapi.testclient import TestClient
 
@@ -202,3 +203,60 @@ def test_a_siri_message_leaves_the_last_location_alone(isolated_pairing_state, m
             )
             assert resp.status_code == 202
     assert reports == [None], "only the typed message clears it"
+
+
+def _pushes_for_a_siri_turn(monkeypatch, *, collect: bool) -> list:
+    async def fake_run(prompt, **kwargs):
+        return _success()
+
+    pushed = []
+    monkeypatch.setattr("server.queue.run_claude", fake_run)
+    monkeypatch.setattr("server.queue.push_broadcast_nowait", pushed.append)
+    monkeypatch.setattr("server.queue.SIRI_COLLECT_SECONDS", 0.05)
+
+    async def _body():
+        wq = WorkQueue()
+        wq.start()
+        turn_id = wq.enqueue("hi", session_id="s", resume=True, source="chat", spoken="siri")
+        await _run_to_completion(wq, turn_id)
+        assert pushed == [], "not before Siri has had the chance to collect it"
+        if collect:
+            wq.note_collected(turn_id)
+        await asyncio.sleep(0.15)
+        await wq.stop()
+
+    asyncio.run(_body())
+    return pushed
+
+
+def test_an_answer_siri_read_out_is_not_also_pushed(monkeypatch):
+    assert _pushes_for_a_siri_turn(monkeypatch, collect=True) == []
+
+
+def test_an_answer_siri_gave_up_on_is_pushed(monkeypatch):
+    assert len(_pushes_for_a_siri_turn(monkeypatch, collect=False)) == 1
+
+
+def test_fetching_a_finished_turn_collects_it(isolated_pairing_state, monkeypatch):
+    """Only a finished one: Siri's app polls from the moment it sends."""
+    release = asyncio.Event()
+
+    async def fake_run(prompt, **kwargs):
+        await release.wait()
+        return _success()
+
+    monkeypatch.setattr("server.queue.run_claude", fake_run)
+    with TestClient(public_app) as client, TestClient(internal_app) as internal_client:
+        headers, _ = _paired_headers(client, internal_client, "siri-poll")
+        turn_id = client.post(
+            "/v1/message", json={"text": "hi", "client_msg_id": "c-1", "spoken": "siri"}, headers=headers
+        ).json()["turn_id"]
+        turn = app_module.work_queue.get_turn(turn_id)
+        client.get(f"/v1/turn/{turn_id}", headers=headers)
+        assert turn.collected is False
+        client.portal.call(release.set)
+        for _ in range(100):
+            if client.get(f"/v1/turn/{turn_id}", headers=headers).json()["status"] == "done":
+                break
+            time.sleep(0.02)
+        assert turn.collected is True

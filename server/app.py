@@ -72,6 +72,7 @@ from server.permissions import PermissionRequest, permission_registry, similar_g
 from server.push import PushPayload, PushType, broadcast_nowait as push_broadcast_nowait
 from server.queue import TurnStatus, work_queue
 from server.transcribe import transcriber
+from server.invoke import siri_effort
 from server.turn_context import SPOKEN_SIRI, _schedule_zone, describe_device, is_valid_timezone
 from server.usage_state import usage_state
 
@@ -586,7 +587,7 @@ async def post_message(
         turn_id=new_turn_id,
         attachment_paths=attachment_paths,
         file_attachments=file_attachments,
-        effort=effort,
+        effort=siri_effort() if body.spoken == SPOKEN_SIRI else effort,
         spoken=SPOKEN_SIRI if body.spoken == SPOKEN_SIRI else body.spoken is True,
         device=device,
         # A retry whose row already existed under another turn_id (the first

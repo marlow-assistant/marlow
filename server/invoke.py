@@ -1591,6 +1591,15 @@ def model_in_force() -> str:
     return next((allowed for allowed in MODELS if chosen == allowed), settings.model)
 
 
+def siri_effort() -> str:
+    """Thinking for a question asked through Siri, where the user is waiting in
+    silence. Quick for Opus; Sonnet keeps medium, or its answers get too shallow
+    (Mike, 2027-01-01). The wait is about the same: Opus on low and Sonnet on medium
+    start answering at 5.1 and 5.0 s (docs/tasks/model-picker.md). The server picks,
+    not the phone, because the model is the box's."""
+    return "low" if "opus" in model_in_force() else "medium"
+
+
 def _effort_for_source(source: str | None, requested_effort: str | None) -> str:
     """Thinking effort for one turn, by who asked for it.
 

@@ -31,9 +31,9 @@ struct SiriAsk {
         let deadline = ContinuousClock.now + wait
         var turnId: String
         do {
-            // Quick thinking: Siri is waiting, and there is one reply.
+            // The box picks the thinking effort for a Siri question, by its model.
             turnId = try await client.sendMessage(
-                text: text, clientMsgId: UUID().uuidString, imagesBase64: [], files: [], effort: .low,
+                text: text, clientMsgId: UUID().uuidString, imagesBase64: [], files: [], effort: .default,
                 location: nil, device: device, ideaId: nil, todoId: nil, spoken: .siri,
                 timeout: Self.sendTimeout, deviceToken: token
             ).turnId

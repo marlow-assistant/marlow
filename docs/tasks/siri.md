@@ -17,9 +17,13 @@ action at about 30. A later answer comes as the usual notification.
   Apple Intelligence, which Mike's iPhone 14 Pro can't run; his iPad can. Adding
   one is also reported to hide every App Shortcut from Siri, so it isn't in this
   build.
-- **Its own instruction, not voice mode's** (`SIRI_TURN_NOTE`), and the quick Think
-  time. Voice mode has Marlow open with "Checking your calendar." to fill a silence;
+- **Its own instruction, not voice mode's** (`SIRI_TURN_NOTE`).
+  Voice mode has Marlow open with "Checking your calendar." to fill a silence;
   Siri reads one finished reply, so that only delayed the answer (Mike, 2027-01-01).
+- **Think time goes by model** (`invoke.siri_effort`, Mike 2027-01-01): Quick on Opus,
+  Balanced on Sonnet, whatever Settings says. They take about the same time. If chat
+  is set to another level, switching between them may rewrite part of the prompt
+  cache, which costs quota.
 - **Works while locked** (Mike, 2027-01-01). Siri's voice recognition keeps most
   other people out but isn't a lock: a similar voice, or the side button, gets
   through. An approval still has to be answered in the app.

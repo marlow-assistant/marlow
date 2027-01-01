@@ -83,7 +83,6 @@ struct SiriAskTests {
         let sent = await api.sentMessages
         #expect(sent.map(\.text) == ["is it raining"])
         #expect(sent.first?.spoken == .siri)
-        #expect(sent.first?.effort == .low)
         #expect(sent.first?.device?.kind == .iphone)
     }
 }

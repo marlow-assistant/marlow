@@ -7,6 +7,7 @@ import asyncio
 import textwrap
 import time
 
+import pytest
 from fastapi.testclient import TestClient
 
 from conftest import write_executable
@@ -260,3 +261,24 @@ def test_fetching_a_finished_turn_collects_it(isolated_pairing_state, monkeypatc
                 break
             time.sleep(0.02)
         assert turn.collected is True
+
+
+@pytest.mark.parametrize(
+    "model, effort", [("opus", "low"), ("claude-opus-5-6", "low"), ("sonnet", "medium")]
+)
+def test_siri_thinks_as_little_as_the_model_can_afford(isolated_pairing_state, monkeypatch, model, effort):
+    """Whatever the phone asked for, and only for Siri."""
+    async def fake_run(prompt, **kwargs):
+        return _success()
+
+    monkeypatch.setattr("server.queue.run_claude", fake_run)
+    monkeypatch.setattr("server.invoke.model_in_force", lambda: model)
+    with TestClient(public_app) as client, TestClient(internal_app) as internal_client:
+        headers, _ = _paired_headers(client, internal_client, "siri-effort")
+
+        def sent(**extra):
+            resp = client.post("/v1/message", json={"text": "hi", "effort": "high", **extra}, headers=headers)
+            return app_module.work_queue.get_turn(resp.json()["turn_id"]).effort
+
+        assert sent(spoken="siri") == effort
+        assert sent() == "high"

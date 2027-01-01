@@ -12,11 +12,17 @@ to say; the words go to the box as an ordinary message marked `spoken: "siri"`,
 and Siri reads the reply. It waits 24 seconds (`SiriAsk`), because iOS stops a background
 action at about 30. A later answer comes as the usual notification.
 
-- **Two steps, not one breath.** A shortcut's phrase can't hold free wording. iOS
-  27.3 adds a kind of action that reportedly can (`@AppIntent(.tool)`), but it needs
-  Apple Intelligence, which Mike's iPhone 14 Pro can't run; his iPad can. Adding
-  one is also reported to hide every App Shortcut from Siri, so it isn't in this
-  build.
+- **One breath needs Apple Intelligence.** A shortcut's phrase can't hold free
+  wording. `AskMarlowTool` (`@AppIntent(.tool)`, iOS 27.3) can: Siri AI fills in the
+  message from the sentence. Mike's iPad can run it; his iPhone 14 Pro can't on any
+  iOS, and keeps the two-step shortcut.
+- **One build for both, no detection** (being tested). An intent can't be switched on
+  at run time: the compiler writes the list. Apple says adding a tool makes an app's
+  shortcuts unavailable to Siri, and also that the system ignores the tool where the
+  Siri AI Developer Preview isn't available. It says that of TestFlight and App Store
+  installs; for a device that can't run Apple Intelligence it is our reading.
+- **The tool is a developer preview.** It works in builds installed from Xcode or
+  internal TestFlight, not external TestFlight or the App Store.
 - **Its own instruction, not voice mode's** (`SIRI_TURN_NOTE`).
   Voice mode has Marlow open with "Checking your calendar." to fill a silence;
   Siri reads one finished reply, so that only delayed the answer (Mike, 2027-01-01).
@@ -49,8 +55,11 @@ shortcut. A simple question took 3.8 seconds from start to reply, a calendar one
 With its own instruction, a broad question about a month took 5.5 seconds, with no
 opening line, but it was also notified: the reason for the 5-second wait above.
 
-**Not seen:** a locked phone (every try was unlocked), and an answer slower than
-24 seconds.
+**Locked, from across the room, it works and Siri reads the reply aloud.** Unlocked it
+only shows the card: Siri's Automatic setting decides, and Mike is keeping it.
+
+**Not seen:** an answer slower than 24 seconds; one breath on the iPad; whether the
+phone keeps its shortcut with the tool in the build, now and on iOS 27.3.
 
 `SiriTrace` keeps times and outcomes, no words, in the app's
 `Library/Application Support/siri-trace.log`. Remove it before shipping.

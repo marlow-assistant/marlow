@@ -63,3 +63,11 @@ phone keeps its shortcut with the tool in the build, now and on iOS 27.3.
 
 `SiriTrace` keeps times and outcomes, no words, in the app's
 `Library/Application Support/siri-trace.log`. Remove it before shipping.
+
+## Parked: "Hey Marlow"
+
+Mike asked (2027-01-01). Apple gives other apps no wake word, but iOS's own Vocal
+Shortcuts (Settings > Accessibility) can run Ask Marlow on a taught phrase, with
+nothing for us to build. It would be two steps, and it keeps the microphone listening,
+so he parked it over battery; it may suit an iPad on a charger. Not tried. Apple
+doesn't say whether it works on a locked device.

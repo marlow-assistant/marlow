@@ -58,7 +58,10 @@ opening line, but it was also notified: the reason for the 5-second wait above.
 **Locked, from across the room, it works and Siri reads the reply aloud.** Unlocked it
 only shows the card: Siri's Automatic setting decides, and Mike is keeping it.
 
-**Not seen:** an answer slower than 24 seconds; one breath on the iPad; whether the
+**One breath works on the iPad** (M4, iPadOS 27.3.1, unlocked): the log shows the tool
+ran, with the reply in 4.4 seconds.
+
+**Not seen:** an answer slower than 24 seconds; one breath on a locked iPad; whether the
 phone keeps its shortcut with the tool in the build, now and on iOS 27.3.
 
 `SiriTrace` keeps times and outcomes, no words, in the app's

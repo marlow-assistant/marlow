@@ -30,6 +30,14 @@ export default defineConfig({
     assetsInlineLimit: 0,
     rollupOptions: {
       input: { main: "index.html" },
+      output: {
+        // React in a file of its own: it is over 40% of the startup code and
+        // changes only when its version does, so a phone keeps its cached copy
+        // across app updates (assets are served immutable).
+        codeSplitting: {
+          groups: [{ name: "react-vendor", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ }],
+        },
+      },
     },
   },
   server: {

@@ -37,7 +37,8 @@ action at about 30. A later answer comes as the usual notification.
 
 ## Mike's first try (2027-01-01, iPhone 14 Pro, iOS 27.2.1)
 
-Siri heard "ask Marlow" and read both replies. iOS asked once to confirm the
+Siri heard "ask Marlow" and showed both replies on a card, but **read neither aloud**.
+Cause not known yet: first check the phone's Siri Responses setting and silent mode. iOS asked once to confirm the
 shortcut. A simple question took 3.8 seconds from start to reply, a calendar one
 11.4, and Siri waited for both. One breath didn't work, as expected.
 

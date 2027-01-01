@@ -59,7 +59,7 @@ opening line, but it was also notified: the reason for the 5-second wait above.
 only shows the card: Siri's Automatic setting decides, and Mike is keeping it.
 
 **One breath works on the iPad** (M4, iPadOS 27.3.1, unlocked): the log shows the tool
-ran, with the reply in 4.4 seconds.
+ran, with the reply in 4.4 seconds. No notification followed, as intended.
 
 **Not seen:** an answer slower than 24 seconds; one breath on a locked iPad; whether the
 phone keeps its shortcut with the tool in the build, now and on iOS 27.3.

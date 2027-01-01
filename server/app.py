@@ -704,7 +704,10 @@ def _prepare_message(
 
     # Every message reports, including "nothing": absent clears this device's
     # entry, which is how Off takes effect at once.
-    location_store.report(token, _parse_location(body.location))
+    # A Siri question never carries a location, so its absence says nothing and
+    # the last one stands (docs/tasks/siri.md).
+    if body.spoken != SPOKEN_SIRI:
+        location_store.report(token, _parse_location(body.location))
 
     # Decode and validate EVERY image and file before writing any of them.
     images = _decode_images(body)

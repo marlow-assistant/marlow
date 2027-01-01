@@ -183,3 +183,22 @@ def test_siri_gets_its_own_note_not_voice_modes(tmp_path, monkeypatch):
     assert prompt.endswith(f"{SIRI_TURN_NOTE}\nwhat's on today")
     assert SPOKEN_TURN_NOTE not in prompt
     assert "Always start with" not in SIRI_TURN_NOTE
+
+
+def test_a_siri_message_leaves_the_last_location_alone(isolated_pairing_state, monkeypatch):
+    """It never carries one, and absent normally means "forget it": an evening
+    question would leave the morning brief with no place to forecast."""
+    async def fake_run(prompt, **kwargs):
+        return _success()
+
+    reports = []
+    monkeypatch.setattr("server.queue.run_claude", fake_run)
+    monkeypatch.setattr(app_module.location_store, "report", lambda token, where: reports.append(where))
+    with TestClient(public_app) as client, TestClient(internal_app) as internal_client:
+        headers, _ = _paired_headers(client, internal_client, "siri-place")
+        for i, extra in enumerate(({"spoken": "siri"}, {})):
+            resp = client.post(
+                "/v1/message", json={"text": "hi", "client_msg_id": f"l-{i}", **extra}, headers=headers
+            )
+            assert resp.status_code == 202
+    assert reports == [None], "only the typed message clears it"

@@ -25,9 +25,12 @@ action at about 30. A later answer comes as the usual notification.
   through. An approval still has to be answered in the app.
 - **Siri hears the question**, so Apple handles those words, unlike our own
   dictation.
-- **No location is sent**, and the box reads that as "no location now", so it
-  forgets this device's until the next message from the app. Fix before shipping.
-
+- **No location is sent** (Mike, 2027-01-01): Marlow has it from the conversation. A
+  message without one normally makes the box forget the device's last location; a Siri
+  question doesn't, or an evening one would cost the morning brief its forecast.
+- **Which device answers is Apple's choice**, by which heard best or was last raised
+  or used, and a HomePod takes most requests. Nothing says a device that can do one
+  breath is preferred.
 - **A reply Siri has read still badges the app** and may notify. Decide before
   shipping.
 

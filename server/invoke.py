@@ -66,7 +66,7 @@ from server.identity import IdentityLoadError, get_identity_context
 from server.log import get_logger
 from server.preferences import MODELS, preferences_store
 from server.telemetry import identity_fingerprint, record_invocation
-from server.turn_context import SPOKEN_TURN_NOTE, prepend_turn_context
+from server.turn_context import prepend_turn_context, spoken_note
 
 logger = get_logger(__name__)
 
@@ -1369,7 +1369,7 @@ async def run_claude(
     attachment_paths: tuple[str, ...] = (),
     file_attachments: tuple[FileAttachment, ...] = (),
     effort: str | None = None,
-    spoken: bool = False,
+    spoken: bool | str = False,
     device: str | None = None,
     raw_prompt: bool = False,
     on_activity: Callable[[ActivityEvent], None] | None = None,
@@ -1505,8 +1505,8 @@ async def run_claude(
         # Directly above the message, below the context block: it describes
         # this message, and unlike the block it must not vanish if the block
         # fails to build.
-        if spoken:
-            prompt = f"{SPOKEN_TURN_NOTE}\n{prompt}"
+        if note := spoken_note(spoken):
+            prompt = f"{note}\n{prompt}"
         # Every chat turn until onboarding ends, so a detour can't lose the
         # place: the next turn names the same step (Taylor's first run,
         # 2026-10-17, docs/tasks/onboarding-v2.md).

@@ -8,8 +8,8 @@ Mike wants to call out "Hey Siri…" across the room and get an answer from Marl
 ## How it works
 
 `AskMarlowIntent` is an App Shortcut. "Hey Siri, ask Marlow" makes Siri ask what
-to say; the words go to the box as an ordinary message marked `spoken`, and Siri
-reads the reply. It waits 24 seconds (`SiriAsk`), because iOS stops a background
+to say; the words go to the box as an ordinary message marked `spoken: "siri"`,
+and Siri reads the reply. It waits 24 seconds (`SiriAsk`), because iOS stops a background
 action at about 30. A later answer comes as the usual notification.
 
 - **Two steps, not one breath.** A shortcut's phrase can't hold free wording. iOS
@@ -17,6 +17,9 @@ action at about 30. A later answer comes as the usual notification.
   Apple Intelligence, which Mike's iPhone 14 Pro can't run; his iPad can. Adding
   one is also reported to hide every App Shortcut from Siri, so it isn't in this
   build.
+- **Its own instruction, not voice mode's** (`SIRI_TURN_NOTE`), and the quick Think
+  time. Voice mode has Marlow open with "Checking your calendar." to fill a silence;
+  Siri reads one finished reply, so that only delayed the answer (Mike, 2027-01-01).
 - **Works while locked** (Mike, 2027-01-01). Siri's voice recognition keeps most
   other people out but isn't a lock: a similar voice, or the side button, gets
   through. An approval still has to be answered in the app.
@@ -25,11 +28,17 @@ action at about 30. A later answer comes as the usual notification.
 - **No location is sent**, and the box reads that as "no location now", so it
   forgets this device's until the next message from the app. Fix before shipping.
 
-## What the phone has to answer
+- **A reply Siri has read still badges the app** and may notify. Decide before
+  shipping.
 
-1. Does Siri recognise "ask Marlow", and hear the name right?
-2. Does it work locked, over Tailscale?
-3. How long does Siri wait before it gives up?
+## Mike's first try (2027-01-01, iPhone 14 Pro, iOS 27.2.1)
+
+Siri heard "ask Marlow" and read both replies. iOS asked once to confirm the
+shortcut. A simple question took 3.8 seconds from start to reply, a calendar one
+11.4, and Siri waited for both. One breath didn't work, as expected.
+
+**Not seen:** a locked phone (both tries were unlocked), and an answer slower than
+24 seconds.
 
 `SiriTrace` keeps times and outcomes, no words, in the app's
 `Library/Application Support/siri-trace.log`. Remove it before shipping.

@@ -97,7 +97,7 @@ final class APIClient {
         device: OutgoingDevice? = nil,
         ideaId: String? = nil,
         todoId: String? = nil,
-        spoken: Bool = false,
+        spoken: SpokenVia? = nil,
         timeout: TimeInterval? = nil, deviceToken: String
     ) async throws -> MessageResponse {
         var body: [String: Any] = ["text": text]
@@ -143,10 +143,10 @@ final class APIClient {
         // (docs/tasks/todos-and-reminders.md): the server quotes the item into
         // the turn. An id it no longer has is dropped and the message sends.
         if let todoId { body["todo_id"] = todoId }
-        // Present only when said aloud in voice mode, ABSENT otherwise; the
+        // Present only when said aloud, in voice mode or to Siri, ABSENT otherwise; the
         // server then tells Marlow its reply will be read out
         // (docs/tasks/voice-mode-hands-free.md).
-        if spoken { body["spoken"] = true }
+        if let spoken { body["spoken"] = spoken.wire }
         return try await post("/v1/message", body: body, auth: deviceToken, timeout: timeout)
     }
 

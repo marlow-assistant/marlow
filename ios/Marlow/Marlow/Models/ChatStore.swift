@@ -621,7 +621,7 @@ final class ChatStore: ObservableObject {
     /// so Marlow knows the reply will be read aloud, and returns the reply's
     /// placeholder id so the speaker can follow that one reply.
     func sendSpoken(_ text: String) -> UUID? {
-        startSend(text: text, spoken: true)
+        startSend(text: text, spoken: .voiceMode)
     }
 
     /// Text the poll loop has received for a running reply, cumulative, with
@@ -633,7 +633,7 @@ final class ChatStore: ObservableObject {
     /// The reply placeholder's id, or nil when there was nothing to send.
     private func startSend(
         text: String, images: [Data] = [], files: [StagedFile] = [], ideaId: String? = nil, todoId: String? = nil,
-        quote: IdeaQuote? = nil, spoken: Bool = false
+        quote: IdeaQuote? = nil, spoken: SpokenVia? = nil
     ) -> UUID? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty || !images.isEmpty || !files.isEmpty else { return nil }
@@ -754,7 +754,7 @@ final class ChatStore: ObservableObject {
         text: String, clientMsgId: String, placeholderId: UUID,
         images: [Data] = [], files: [StagedFile] = [], imageFilenames: [String] = [],
         savedFiles: [MessageFile] = [], ideaId: String? = nil, todoId: String? = nil,
-        spoken: Bool = false
+        spoken: SpokenVia? = nil
     ) {
         activeTasks[placeholderId] = Task { [weak self] in
             guard let self else { return }
@@ -821,7 +821,7 @@ final class ChatStore: ObservableObject {
     /// real stopping point, not a blip the user needed to notice.
     private func submit(
         text: String, clientMsgId: String, placeholderId: UUID, images: [Data] = [], files: [StagedFile] = [],
-        ideaId: String? = nil, todoId: String? = nil, spoken: Bool = false
+        ideaId: String? = nil, todoId: String? = nil, spoken: SpokenVia? = nil
     ) async {
         var attempt = 0
         // Encoded once, before the retry loop (CMP-3).
@@ -878,7 +878,7 @@ final class ChatStore: ObservableObject {
     /// would incorrectly make the first timed-out attempt terminal.
     private func sendMessageWithDeadline(
         text: String, clientMsgId: String?,
-        imagesBase64: [String], files: [OutgoingFile], ideaId: String?, todoId: String?, spoken: Bool,
+        imagesBase64: [String], files: [OutgoingFile], ideaId: String?, todoId: String?, spoken: SpokenVia?,
         timeout: TimeInterval
     ) async throws -> MessageResponse {
         // Read per attempt rather than captured once at submit(): a retry that
@@ -962,7 +962,7 @@ final class ChatStore: ObservableObject {
                     files: entry.files.map(OutgoingFile.init), effort: effort, location: nil,
                     // Written in another app's share sheet, not in this window.
                     device: nil,
-                    ideaId: nil, todoId: nil, spoken: false, timeout: nil, deviceToken: self.deviceToken
+                    ideaId: nil, todoId: nil, spoken: nil, timeout: nil, deviceToken: self.deviceToken
                 )
                 return .sent
             } catch {

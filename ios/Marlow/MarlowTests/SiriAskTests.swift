@@ -75,14 +75,15 @@ struct SiriAskTests {
         #expect(await ask(revoked) == .unpaired)
     }
 
-    /// Siri reads the reply aloud, so Marlow is told it was spoken.
+    /// Siri reads one finished reply, so Marlow is told to be quick and skip the opener.
     @Test func itIsSentAsSpoken() async {
         let api = await sending()
         await api.stubTurns([], fallback: .success(.fixture(turnId: "t1", status: "done", resultText: "No.")))
         _ = await ask(api)
         let sent = await api.sentMessages
         #expect(sent.map(\.text) == ["is it raining"])
-        #expect(sent.first?.spoken == true)
+        #expect(sent.first?.spoken == .siri)
+        #expect(sent.first?.effort == .low)
         #expect(sent.first?.device?.kind == .iphone)
     }
 }

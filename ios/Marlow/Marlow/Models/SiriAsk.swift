@@ -31,10 +31,10 @@ struct SiriAsk {
         let deadline = ContinuousClock.now + wait
         var turnId: String
         do {
-            // Spoken: Siri reads the reply out, as voice mode does.
+            // Quick thinking: Siri is waiting, and there is one reply.
             turnId = try await client.sendMessage(
-                text: text, clientMsgId: UUID().uuidString, imagesBase64: [], files: [], effort: .default,
-                location: nil, device: device, ideaId: nil, todoId: nil, spoken: true,
+                text: text, clientMsgId: UUID().uuidString, imagesBase64: [], files: [], effort: .low,
+                location: nil, device: device, ideaId: nil, todoId: nil, spoken: .siri,
                 timeout: Self.sendTimeout, deviceToken: token
             ).turnId
         } catch APIError.server(status: 401, _) {

@@ -539,6 +539,9 @@ def describe_device(raw: object) -> str | None:
     return f"{_DEVICE_KINDS[kind]} ({_DEVICE_APPS[app]}){window}"
 
 
+# `spoken` on a message asked through Siri; voice mode sends True.
+SPOKEN_SIRI = "siri"
+
 # Prepended to a message spoken in voice mode (docs/tasks/voice-mode-hands-free.md,
 # Mike 2026-10-20: "be cautious of longer answers"). Every word of the reply
 # is read out in full, so length is the user's time, and markdown is noise:
@@ -569,6 +572,28 @@ SPOKEN_TURN_NOTE = (
     "they'd do; they'll ask for more. Plain sentences only: no tables, lists, "
     "headings, code or links.]"
 )
+
+
+# The same for a message asked through Siri (docs/tasks/siri.md). Siri reads one
+# finished reply, so voice mode's opening line while the tools run is only a delay:
+# "Checking your calendar." came back as the start of the answer (Mike, 2027-01-01).
+# The app stops waiting at 24 seconds.
+SIRI_TURN_NOTE = (
+    "[Siri: the user asked this through Siri, which waits about 20 seconds and then "
+    "reads your whole reply aloud, once. For this message only, this overrides your "
+    "usual length and style. Be quick: look up only what the answer needs. Write "
+    "nothing before or between tool calls, not even what you're about to do; your "
+    "only text is the answer. Answer only what they asked, in a sentence or two, "
+    "with round numbers. Plain sentences only: no tables, lists, headings, code or "
+    "links.]"
+)
+
+
+def spoken_note(spoken: bool | str) -> str | None:
+    """What Marlow is told about a message that will be answered aloud."""
+    if spoken == SPOKEN_SIRI:
+        return SIRI_TURN_NOTE
+    return SPOKEN_TURN_NOTE if spoken else None
 
 
 def _day_sentence() -> str:

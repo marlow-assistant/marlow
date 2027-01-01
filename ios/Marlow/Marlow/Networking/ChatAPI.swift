@@ -1,5 +1,18 @@
 import Foundation
 
+/// How a message was said aloud, so Marlow answers to suit: voice mode speaks the
+/// reply as it is written, Siri reads it once it is finished (docs/tasks/siri.md).
+enum SpokenVia: Equatable, Sendable {
+    case voiceMode, siri
+
+    var wire: Any {
+        switch self {
+        case .voiceMode: true
+        case .siri: "siri"
+        }
+    }
+}
+
 /// The calls `ChatStore` actually makes. Narrow on purpose: it exists so the
 /// chat state machine can be driven by a fake in tests without a URLSession or
 /// a wire format in the loop. `APIClient` conforms as-is — everything else
@@ -11,7 +24,7 @@ protocol ChatAPI {
     func sendMessage(
         text: String, clientMsgId: String?,
         imagesBase64: [String], files: [OutgoingFile], effort: ThinkingEffort,
-        location: OutgoingLocation?, device: OutgoingDevice?, ideaId: String?, todoId: String?, spoken: Bool, timeout: TimeInterval?,
+        location: OutgoingLocation?, device: OutgoingDevice?, ideaId: String?, todoId: String?, spoken: SpokenVia?, timeout: TimeInterval?,
         deviceToken: String
     ) async throws -> MessageResponse
 

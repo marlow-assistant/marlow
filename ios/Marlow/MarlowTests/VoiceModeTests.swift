@@ -432,8 +432,8 @@ struct VoiceModeSendTests {
         await awaitSettled(store)
 
         let sent = try requireCount(await fake.sentMessages, 2)
-        #expect(sent[0].spoken)
-        #expect(!sent[1].spoken)
+        #expect(sent[0].spoken == .voiceMode)
+        #expect(sent[1].spoken == nil)
         #expect(store.messages.contains { $0.id == placeholder && $0.role == .assistant }, "the id names the reply's bubble")
     }
 

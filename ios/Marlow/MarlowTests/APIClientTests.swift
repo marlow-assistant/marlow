@@ -648,10 +648,15 @@ struct APIClientTests {
 
     // MARK: - Voice mode (docs/tasks/voice-mode-hands-free.md)
 
+    @Test func aSiriQuestionSaysSo() async throws {
+        #expect(SpokenVia.siri.wire as? String == "siri")
+        #expect(SpokenVia.voiceMode.wire as? Bool == true)
+    }
+
     @Test func sendMessageMarksASpokenMessage() async throws {
         StubURLProtocol.respond(json: #"{"turn_id": "t30"}"#, status: 202)
 
-        _ = try await makeClient().sendMessage(text: "what's on today", spoken: true, deviceToken: "tok")
+        _ = try await makeClient().sendMessage(text: "what's on today", spoken: .voiceMode, deviceToken: "tok")
 
         let body = try #require(StubURLProtocol.lastBodyJSON)
         #expect(body["spoken"] as? Bool == true)

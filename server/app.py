@@ -72,7 +72,7 @@ from server.permissions import PermissionRequest, permission_registry, similar_g
 from server.push import PushPayload, PushType, broadcast_nowait as push_broadcast_nowait
 from server.queue import TurnStatus, work_queue
 from server.transcribe import transcriber
-from server.turn_context import _schedule_zone, describe_device, is_valid_timezone
+from server.turn_context import SPOKEN_SIRI, _schedule_zone, describe_device, is_valid_timezone
 from server.usage_state import usage_state
 
 logger = get_logger(__name__)
@@ -248,6 +248,7 @@ class MessageRequest(BaseModel):
     # True when the user spoke this in voice mode and will hear the reply read
     # aloud (docs/tasks/voice-mode-hands-free.md). A property of this message,
     # not of the device: a spoken and a typed message can share the queue.
+    # "siri" when it was asked through Siri (docs/tasks/siri.md).
     # `Any`, read as `is True`: warn-and-drop like the fields above, so a
     # malformed value reads as typed instead of 422ing the message.
     spoken: Any = None
@@ -586,7 +587,7 @@ async def post_message(
         attachment_paths=attachment_paths,
         file_attachments=file_attachments,
         effort=effort,
-        spoken=body.spoken is True,
+        spoken=SPOKEN_SIRI if body.spoken == SPOKEN_SIRI else body.spoken is True,
         device=device,
         # A retry whose row already existed under another turn_id (the first
         # turn ERRORed, or the queue's 600s window forgot it): the row is not

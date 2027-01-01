@@ -132,8 +132,9 @@ class Turn:
     # See docs/tasks/effort-toggle-server-half.md.
     effort: str | None = None
     # The user spoke this message and will hear the reply read aloud
-    # (docs/tasks/voice-mode-hands-free.md); invoke.py tells Marlow so.
-    spoken: bool = False
+    # (docs/tasks/voice-mode-hands-free.md); invoke.py tells Marlow so. "siri"
+    # when it was asked through Siri (docs/tasks/siri.md).
+    spoken: bool | str = False
     # What this message was sent from, in turn_context.describe_device's words
     # (docs/tasks/device-context.md). None for anything but a phone or browser.
     device: str | None = None
@@ -599,7 +600,7 @@ class WorkQueue:
         attachment_paths: tuple[str, ...] = (),
         file_attachments: tuple[FileAttachment, ...] = (),
         effort: str | None = None,
-        spoken: bool = False,
+        spoken: bool | str = False,
         device: str | None = None,
         retire_session_on_success: bool = False,
         raw_prompt: bool = False,

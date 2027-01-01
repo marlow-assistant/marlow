@@ -13,7 +13,7 @@ import server.app as app_module
 from server.app import internal_app, public_app
 from server.invoke import run_claude
 from server.queue import WorkQueue
-from server.turn_context import SPOKEN_TURN_NOTE
+from server.turn_context import SIRI_TURN_NOTE, SPOKEN_TURN_NOTE
 from tests.test_app import _paired_headers, isolated_pairing_state  # noqa: F401 (fixture)
 from tests.test_invoke import _with_claude_bin
 from tests.test_queue import _run_to_completion, _success
@@ -155,3 +155,31 @@ def test_the_note_survives_a_turn_context_that_fails_to_build(tmp_path, monkeypa
     monkeypatch.setattr("server.turn_context.pairing_store.latest_timezone", broken)
     prompt = asyncio.run(run_claude("hi", spoken=True)).result_text
     assert prompt == f"{SPOKEN_TURN_NOTE}\nhi"
+
+
+# --- Siri (docs/tasks/siri.md) ----------------------------------------------------
+
+def test_a_siri_message_queues_a_siri_turn(isolated_pairing_state, monkeypatch):
+    async def fake_run(prompt, **kwargs):
+        return _success()
+
+    monkeypatch.setattr("server.queue.run_claude", fake_run)
+    with TestClient(public_app) as client, TestClient(internal_app) as internal_client:
+        headers, _ = _paired_headers(client, internal_client, "siri-device")
+        resp = client.post(
+            "/v1/message", json={"text": "what's on today", "client_msg_id": "s-1", "spoken": "siri"},
+            headers=headers,
+        )
+        assert resp.status_code == 202
+        assert app_module.work_queue.get_turn(resp.json()["turn_id"]).spoken == "siri"
+
+
+def test_siri_gets_its_own_note_not_voice_modes(tmp_path, monkeypatch):
+    """Voice mode speaks an opening line while the tools run. Siri reads one
+    finished reply, so there "Checking your calendar." is only a delay (Mike,
+    2027-01-01)."""
+    _echo_bin(tmp_path, monkeypatch)
+    prompt = asyncio.run(run_claude("what's on today", spoken="siri")).result_text
+    assert prompt.endswith(f"{SIRI_TURN_NOTE}\nwhat's on today")
+    assert SPOKEN_TURN_NOTE not in prompt
+    assert "Always start with" not in SIRI_TURN_NOTE

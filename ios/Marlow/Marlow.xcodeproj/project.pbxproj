@@ -50,6 +50,7 @@
 		3E237BDE41B42A14C948A522 /* PairingLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66CC8174C0BD76BC36249102 /* PairingLink.swift */; };
 		3E2CEA076701A75562DD1F3A /* VoiceModeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2810A1EC297144C020C3EBD /* VoiceModeView.swift */; };
 		3F250D816BCC51AECE8C4D3D /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24909547D60E07DCCF595B45 /* SettingsView.swift */; };
+		3FCA1E9E3841B29687E4F303 /* AskMarlowIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = E97BAB2A4219FBB62DBEF67A /* AskMarlowIntent.swift */; };
 		3FE8A1E8547A25E095FCD894 /* ReadableColumn.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE0435CD677298DC42BEC956 /* ReadableColumn.swift */; };
 		404D82A7ACF16BDAF7A627B2 /* VoiceModels.json in Resources */ = {isa = PBXBuildFile; fileRef = 9CB04DDA6B939B0253057B14 /* VoiceModels.json */; };
 		42AD3931E92EBBBDF49C81CA /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 868DCAFD6A5A59BB7E1284A0 /* KeychainStore.swift */; };
@@ -75,6 +76,7 @@
 		58DB093C0BFB9E2F7F98546E /* TodayFeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = D622A1C288EDFCBD2CBBF6D3 /* TodayFeed.swift */; };
 		59ED59650184582CCB25E70B /* FileWireTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7CD3D5FF0B30145E5A473C1 /* FileWireTests.swift */; };
 		5A15A6D97E5F52EFD648F697 /* TransientFailure.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8995EDE6638965E76A0680EE /* TransientFailure.swift */; };
+		5A5B3B29D58EE6E0E7E9507D /* SiriAskTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6A77A254238B1B614959BE9 /* SiriAskTests.swift */; };
 		5B76A6601319BF09FC91E068 /* LocationSharingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3145266C8E62E810040194F9 /* LocationSharingTests.swift */; };
 		60ACBE138CC2131C8D3F16FC /* TransientFailure.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8995EDE6638965E76A0680EE /* TransientFailure.swift */; };
 		60C561D38BF4546A109436B8 /* AttachmentIntake.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46F2B6364DC6C010F9E702AB /* AttachmentIntake.swift */; };
@@ -152,6 +154,7 @@
 		A5E0C00D391D505E9E8F1C21 /* AttachmentFileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 995BEA0B4ECBE59B1D110B08 /* AttachmentFileTests.swift */; };
 		A657A1D0620AD64CACA096B9 /* MarkdownMessageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82EB5CB9FD65A6E2F9BA7E6A /* MarkdownMessageView.swift */; };
 		A7A1E85138E8DC2E40239457 /* MarlowFace.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1A5E4221854C3DF2A88D562 /* MarlowFace.swift */; };
+		A7C11D312ECE6802271231CC /* SiriAsk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0AD17570B664DE394AB18293 /* SiriAsk.swift */; };
 		A7F2713CF4EF3602076A8F45 /* PermissionSummaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5086A5D7241663C6AF0E35E /* PermissionSummaryTests.swift */; };
 		A8BCCDAEDFE63DC735453902 /* ChatStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C84E1AF47EEF00E2F74C084 /* ChatStoreTests.swift */; };
 		A8C0986F1D85D336A5293C83 /* MessageBody.swift in Sources */ = {isa = PBXBuildFile; fileRef = DAD2BAA79235B35E8587BF5C /* MessageBody.swift */; };
@@ -284,6 +287,7 @@
 		0644F4C34CBFB0DE4A1FDDCB /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		080C89B3DCE6F2199AEF28DD /* PairedHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairedHost.swift; sourceTree = "<group>"; };
 		0A4C6BDFC450EFC297AC77B5 /* MarlowShare.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = MarlowShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		0AD17570B664DE394AB18293 /* SiriAsk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiriAsk.swift; sourceTree = "<group>"; };
 		0C23E2382D445E1F670304AE /* PreferenceSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreferenceSyncTests.swift; sourceTree = "<group>"; };
 		0DBC4450D2E0DECB12A0F2B9 /* ThinkingEffortTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThinkingEffortTests.swift; sourceTree = "<group>"; };
 		10F71382E76BD272A7115B3F /* WhatsNew.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhatsNew.swift; sourceTree = "<group>"; };
@@ -458,6 +462,7 @@
 		E3EAD4AD386D47585B93CD42 /* ChatDropTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatDropTests.swift; sourceTree = "<group>"; };
 		E46114685CA4F85A16C44C2B /* ShareActivationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareActivationTests.swift; sourceTree = "<group>"; };
 		E81DCE4CCD4686B7DE8A7B9C /* TodoQuoteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodoQuoteTests.swift; sourceTree = "<group>"; };
+		E97BAB2A4219FBB62DBEF67A /* AskMarlowIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AskMarlowIntent.swift; sourceTree = "<group>"; };
 		E9A17CE42DD85E49952EDCC0 /* ImageDownscaler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageDownscaler.swift; sourceTree = "<group>"; };
 		EAF49D8EA0C82A3AE84A376F /* APNsRegistrarTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APNsRegistrarTests.swift; sourceTree = "<group>"; };
 		EEE7AC6B671E9A38BF091B72 /* YourDayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YourDayTests.swift; sourceTree = "<group>"; };
@@ -465,6 +470,7 @@
 		F32261000E7862E3E1AB2CC3 /* OutgoingDevice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutgoingDevice.swift; sourceTree = "<group>"; };
 		F3EA635D6DDB8A3F722992F7 /* GarminFormat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GarminFormat.swift; sourceTree = "<group>"; };
 		F5A002261E6D1498D48F1098 /* PairedHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairedHostTests.swift; sourceTree = "<group>"; };
+		F6A77A254238B1B614959BE9 /* SiriAskTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiriAskTests.swift; sourceTree = "<group>"; };
 		FA1BBC918D221E58934754C5 /* DictationSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationSettings.swift; sourceTree = "<group>"; };
 		FC2CACA1D9EF43A6EC3ABF30 /* MarlowShare.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = MarlowShare.entitlements; sourceTree = "<group>"; };
 		FE0435CD677298DC42BEC956 /* ReadableColumn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadableColumn.swift; sourceTree = "<group>"; };
@@ -612,6 +618,7 @@
 				2356110E1A41CE3456CE9E03 /* APIModels.swift */,
 				D895E13D24E5EBD8D587E4FA /* AppleFileRecognizer.swift */,
 				4116877DA9B1D3627445F05C /* AppleTranscriber.swift */,
+				E97BAB2A4219FBB62DBEF67A /* AskMarlowIntent.swift */,
 				DDC8EB9FF79968E3B9C493B3 /* AttachmentFileNaming.swift */,
 				752E5E50720DB7B41F33AA35 /* BottomPin.swift */,
 				564A70D3D6F42C365F486684 /* ChatHaptics.swift */,
@@ -646,6 +653,7 @@
 				17800E6907C62138C33BF5A8 /* ReplyFollow.swift */,
 				B8EE2AC0AA9F5B26ED492224 /* ScheduleFormat.swift */,
 				C4E9FB0EC5FFC23B5DCAB9E6 /* SessionStore.swift */,
+				0AD17570B664DE394AB18293 /* SiriAsk.swift */,
 				C51CF5B4AE6428F6E5080AAA /* SpokenReply.swift */,
 				BB4CF66082178E240F958B83 /* ThinkingEffort.swift */,
 				D622A1C288EDFCBD2CBBF6D3 /* TodayFeed.swift */,
@@ -758,6 +766,7 @@
 				7584F16510C421952F45BC06 /* ShareModelTests.swift */,
 				D18A697FB1401792B0B1B0AC /* ShareOutboxDrainTests.swift */,
 				A7F221BC303FBDBDFDC2CEBE /* ShareOutboxTests.swift */,
+				F6A77A254238B1B614959BE9 /* SiriAskTests.swift */,
 				F321641CE642F5EF174590DD /* StagedAttachmentsTests.swift */,
 				9DD967615C61218A17A51FB5 /* StreamedReplyTests.swift */,
 				B24E15ADF15ECD3B82024691 /* TestSupport.swift */,
@@ -1009,6 +1018,7 @@
 				F5995ED8A223216384140E84 /* AppDelegate.swift in Sources */,
 				6A7DD567AE2497D86269890F /* AppleFileRecognizer.swift in Sources */,
 				6ABD0E1C5BE05EB426FD3051 /* AppleTranscriber.swift in Sources */,
+				3FCA1E9E3841B29687E4F303 /* AskMarlowIntent.swift in Sources */,
 				FFF818BEE079A8A0CAF96A79 /* AttachmentFileNaming.swift in Sources */,
 				790AB3C0CE64F4A4ED9D95ED /* AttachmentIntake.swift in Sources */,
 				76468023D8701FDBFEB9C92E /* BottomPin.swift in Sources */,
@@ -1079,6 +1089,7 @@
 				8EB02F9EB813B3014B41A95F /* ShareItemLoader.swift in Sources */,
 				989E81F5BC4464468D56BA07 /* ShareModel.swift in Sources */,
 				2DB3ACE7F3BBF720B85D41B1 /* ShareOutbox.swift in Sources */,
+				A7C11D312ECE6802271231CC /* SiriAsk.swift in Sources */,
 				EB18B71E0D21B714E4D79FB5 /* SpokenReply.swift in Sources */,
 				D3006947668344EC4E291CCA /* StagedAttachmentTray.swift in Sources */,
 				884B9F0B062E743A78C6A91D /* StagedAttachments.swift in Sources */,
@@ -1193,6 +1204,7 @@
 				BADF28CA05CA944EDA15C658 /* ShareModelTests.swift in Sources */,
 				637D6BEFF758CA15BE837C68 /* ShareOutboxDrainTests.swift in Sources */,
 				4670F3990988748AC6A4205B /* ShareOutboxTests.swift in Sources */,
+				5A5B3B29D58EE6E0E7E9507D /* SiriAskTests.swift in Sources */,
 				6A80C74EE2373AEDE8E2A803 /* StagedAttachmentsTests.swift in Sources */,
 				E9AD39A6A8ED29A0FF16339B /* StreamedReplyTests.swift in Sources */,
 				025CE813E380F5DCA2AAC324 /* TestSupport.swift in Sources */,

@@ -262,7 +262,8 @@ extension Turn {
         // harmless while nothing read the field, and actively misleading now
         // that ingestion keys on it.
         source: String = "chat",
-        createdAt: Double = 0
+        createdAt: Double = 0,
+        mergedInto: String? = nil
     ) -> Turn {
         Turn(
             turnId: turnId,
@@ -274,7 +275,8 @@ extension Turn {
             createdAt: createdAt,
             activities: activities,
             partialText: partialText,
-            partialTextMarks: partialTextMarks
+            partialTextMarks: partialTextMarks,
+            mergedInto: mergedInto
         )
     }
 }

@@ -32,9 +32,8 @@ Tags: *not started*, *specced* (ready for an implementor), *in progress*,
   accounts, Google calendars, and read-only WhatsApp and Messenger. Mail,
   chats and calendar tools are on main; go-live runbook in
   `marlow-for-l-golive.md`. *in progress*
-- **iPad** (`ipad.md`): the basics, Apple's standard toolbar and panels beside the
-  chat are done. Dragging things into the chat and reading beside it shipped on
-  iOS and web; waiting to hear how they feel in use. *watching*
+- **Siri** (`siri.md`): "Hey Siri, ask Marlow". A test build for Mike's phone; the
+  answers decide the design. *in progress*
 - **Today widget** (`ios-widgets.md`): shipped for iPhone and iPad. Ticking a to-do
   off from the widget is a possible next step. *not started*
 - **Native iOS for L, then TestFlight** (`ios-testflight.md`): a cable

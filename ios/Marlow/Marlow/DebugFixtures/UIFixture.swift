@@ -604,6 +604,9 @@ enum UIFixture {
                 - Call Northline
                   1. Quote the reference on their email
                   2. Ask them to start on the 14th
+                     ```
+                     Start date: the 14th
+                     ```
                 - Cancel the current policy
                 - [x] Compare the quotes
                 - [ ] Check the renewal date

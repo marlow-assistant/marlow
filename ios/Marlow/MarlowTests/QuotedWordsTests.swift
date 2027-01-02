@@ -114,6 +114,23 @@ struct ReplyTextTests {
         #expect(ReplyText.segments([list]) == [.block(list)])
     }
 
+    /// Steps with a command under one of them are the replies most worth
+    /// quoting from.
+    @Test func aListWithCodeInItStillSelectsEveryItem() {
+        let markdown = "3. one\n4. two\n   ```\n   run this\n   ```\n   and then\n5. three\n6. four"
+        func texts(_ pieces: [ReplyPiece]) -> [String] {
+            pieces.flatMap { piece -> [String] in
+                switch piece {
+                case .text(let text), .code(let text): [text.string]
+                case .quote(let inner), .list(let inner), .indented(_, let inner): texts(inner)
+                case .block: ["a block"]
+                }
+            }
+        }
+        let pieces = ReplyPieceCache().pieces(for: markdown, traits: UITraitCollection(preferredContentSizeCategory: .large))
+        #expect(texts(pieces) == ["3.\tone\n4.\ttwo", "run this", "and then", "5.\tthree\n6.\tfour"])
+    }
+
     @Test func itReadsAsItIsDrawn() {
         #expect(text("Take the **early** ferry.\n\nIt is quieter.").string == "Take the early ferry.\nIt is quieter.")
         #expect(text("3. c\n4. d").string == "3.\tc\n4.\td")
@@ -159,6 +176,8 @@ struct ReplyTextTests {
         "- one\n- two, which is long enough that it wraps onto a second line under its own words\n  - nested\n- three",
         "1. one\n2. two\n10. ten",
         "- [x] done\n- [ ] not done",
+        "1. one\n2. two\n   ```\n   run this\n   ```\n   and then this\n3. three",
+        "- a\n- b\n  > quoted in b\n- c\n  - under c",
     ])
     func settlingDoesNotMoveIt(_ markdown: String) {
         let width: CGFloat = 320
@@ -168,7 +187,7 @@ struct ReplyTextTests {
         let streamed = height(MarkdownMessageView(text: markdown, cached: false))
         let settled = height(MarkdownMessageView(text: markdown, actions: ReplyActions(onReply: { _ in })))
         #expect(streamed > 15)
-        #expect(abs(streamed - settled) <= 2, "\(streamed) streamed, \(settled) settled")
+        #expect(abs(streamed - settled) < 1, "\(streamed) streamed, \(settled) settled")
     }
 
     /// The view is a hair shorter than its text measures (the leading SwiftUI

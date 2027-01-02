@@ -1408,7 +1408,16 @@ struct ChatView: View {
     private func quote(_ words: String) {
         pendingQuote = IdeaQuote(words: words)
         pendingTodo = nil
-        draftFocused = true
+        guard reading != nil, !docksPanels else {
+            draftFocused = true
+            return
+        }
+        // A reply opened beside the chat covers it once the window narrows.
+        // Focus after the dismissal, as in `talkAbout`.
+        reading = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            if pendingQuote != nil { draftFocused = true }
+        }
     }
 
     /// The same actions for a reply held open beside the chat.

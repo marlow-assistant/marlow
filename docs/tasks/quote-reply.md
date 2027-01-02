@@ -44,10 +44,9 @@ takes the whole string, so a finished reply is drawn by `UITextView`. Prose and
 lists run together in one view so a selection can cross paragraphs. Two things
 cost time:
 - SwiftUI leaves the font's leading off a text's last line and `UITextView`
-  doesn't, so a reply grew as it settled. The view takes it off as a negative
-  bottom inset. Making the view shorter instead also shortened its text
-  container, which silently dropped the last line of every reply while the
-  height test passed.
+  doesn't, so a reply grew as it settled. Making the text view that
+  much shorter silently dropped the last line of every reply while the height
+  test passed, so it sits at full height in a shorter container (`Box`).
 - Setting the text drops the selection, and every poll tick redraws the chat. The
   pieces are cached and compared by identity.
 

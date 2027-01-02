@@ -566,9 +566,9 @@ struct MarkdownMessageView: View {
     }
 
     /// `AnyView` for `nestedBlocks`' reason: a quote holds more of these.
-    private func pieceViews(_ pieces: [ReplyPiece], actions: ReplyActions) -> AnyView {
+    private func pieceViews(_ pieces: [ReplyPiece], actions: ReplyActions, spacing: CGFloat = 8) -> AnyView {
         AnyView(
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: spacing) {
                 ForEach(Array(pieces.enumerated()), id: \.offset) { _, piece in
                     switch piece {
                     case .text(let text):
@@ -577,6 +577,10 @@ struct MarkdownMessageView: View {
                         codeView { ReplyTextView(text: code, actions: actions, wraps: false) }
                     case .quote(let inner):
                         quoteBar { pieceViews(inner, actions: actions) }
+                    case .list(let inner):
+                        pieceViews(inner, actions: actions, spacing: 4)
+                    case .indented(let indent, let inner):
+                        pieceViews(inner, actions: actions, spacing: 4).padding(.leading, indent)
                     case .block(let block):
                         blockView(block).contextMenu { WholeReplyMenu(actions: actions) }
                     }

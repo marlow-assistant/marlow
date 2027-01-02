@@ -629,6 +629,9 @@ test("a file dragged over the chat shows where it will go, and dropping it stage
   const cue = page.getByTestId("drop-cue");
   await dragOver(page, ".transcript", { files: [PDF] }, false);
   await expect(cue).toBeVisible();
+  const outline = (await cue.boundingBox())!;
+  const chat = (await page.locator(".chat").boundingBox())!;
+  expect(outline.height).toBeGreaterThan(chat.height - 20);
   await dragOver(page, ".transcript", { files: [PDF, { name: "Budget.numbers", type: "", text: "x" }] });
   await expect(cue).toHaveCount(0);
   await expect(page.getByTestId("file-chip")).toHaveCount(2);

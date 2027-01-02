@@ -46,6 +46,16 @@ function selectedWords(): { id: string; words: string; range: Range } | null {
   return { id: reply.getAttribute(QUOTABLE)!, words, range };
 }
 
+/** Whether `rect` is out of sight in what scrolls it. */
+function scrolledAway(node: Node, rect: DOMRect): boolean {
+  for (let el = node.parentElement; el; el = el.parentElement) {
+    if (!/auto|scroll/.test(getComputedStyle(el).overflowY)) continue;
+    const view = el.getBoundingClientRect();
+    return rect.bottom <= view.top || rect.top >= view.bottom;
+  }
+  return false;
+}
+
 const PRESS_MS = 400;
 const MARGIN = 8;
 const GAP = 8;
@@ -74,6 +84,11 @@ export function SelectionBar({ onReply, textOf, reader }: SelectionBarProps) {
       // jsdom has no layout, so no rects.
       const rects = now.range.getClientRects?.() ?? [];
       const last = rects[rects.length - 1];
+      // The docked bar isn't at the words, so it can stay.
+      if (last && !touch && scrolledAway(now.range.endContainer, last)) {
+        setSelected(null);
+        return;
+      }
       setSelected({ id: now.id, words: now.words, touch, x: last?.right ?? 0, y: last?.bottom ?? 0 });
     };
     const down = (e: PointerEvent) => {

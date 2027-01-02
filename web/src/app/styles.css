@@ -1089,7 +1089,7 @@ button {
 
 /* Words selected in a reply (SelectionBar.tsx). */
 .selection-bar {
-  z-index: 60;
+  z-index: 42; /* over a reply open as a sheet (40), under everything else */
   display: flex;
   align-items: stretch;
   border-radius: 20px;
@@ -1105,7 +1105,8 @@ button {
 }
 
 /* Over the message box, which nobody is using mid-selection: anywhere higher
-   it covers the newest reply's own words and their selection handles. */
+   it covers the newest reply's own words and their selection handles. Placed
+   against .chat: a positioned .foot would also hold .drop-cue. */
 .selection-bar-docked {
   position: absolute;
   left: 12px;
@@ -1155,7 +1156,6 @@ button {
 /* --- foot ---------------------------------------------------------------- */
 
 .foot {
-  position: relative;
   flex: none;
   padding: 0 12px;
   padding-bottom: max(8px, env(safe-area-inset-bottom));

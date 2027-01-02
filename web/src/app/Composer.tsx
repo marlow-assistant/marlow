@@ -353,8 +353,13 @@ export function Composer({
     if (ok) sending.forEach(revokeThumb);
     else {
       setText(draft);
-      if (about) onTodo(about);
-      if (words) onQuoted(words);
+      // One subject a message, so something staged meanwhile wins.
+      const newer =
+        (todoRef.current && todoRef.current !== about) || (quotedRef.current && quotedRef.current !== words);
+      if (!newer) {
+        if (about) onTodo(about);
+        else if (words) onQuoted(words);
+      }
       const merged = [...sending, ...stagedRef.current];
       // Items added while the send was in flight can push past the cap: drop
       // the newest, free their blob URLs, and say so.

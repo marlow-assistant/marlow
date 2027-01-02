@@ -72,13 +72,14 @@ struct ReplyTextView: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(actions: actions) }
 
-    func makeUIView(context: Context) -> SelectableReply {
-        let view = SelectableReply()
-        view.delegate = context.coordinator
-        return view
+    func makeUIView(context: Context) -> Box {
+        let box = Box()
+        box.reply.delegate = context.coordinator
+        return box
     }
 
-    func updateUIView(_ view: SelectableReply, context: Context) {
+    func updateUIView(_ box: Box, context: Context) {
+        let view = box.reply
         context.coordinator.actions = actions
         // VoiceOver can't hold for the popup.
         view.accessibilityCustomActions = actions.whole.map { action in
@@ -91,20 +92,39 @@ struct ReplyTextView: UIViewRepresentable {
         context.coordinator.shown = text
         context.coordinator.sizes = [:]
         view.attributedText = text
-        // SwiftUI leaves the leading off a text's last line, so this does too.
-        // As an inset, not a shorter view: the text container is as tall as the
-        // view less its insets, and one too short for the last line drops it.
-        view.textContainerInset.bottom = -ReplyText.leading(at: text.length - 1, of: text)
+        box.overhang = ReplyText.leading(at: text.length - 1, of: text)
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: SelectableReply, context: Context) -> CGSize? {
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView box: Box, context: Context) -> CGSize? {
         let offered = wraps ? proposal.width ?? .greatestFiniteMagnitude : .greatestFiniteMagnitude
         if let known = context.coordinator.sizes[offered] { return known }
-        let fitted = uiView.sizeThatFits(CGSize(width: offered, height: .greatestFiniteMagnitude))
+        let fitted = box.reply.sizeThatFits(CGSize(width: offered, height: .greatestFiniteMagnitude))
+        let height = fitted.height - ReplyText.leading(at: text.length - 1, of: text)
         // The width it used, so a short reply keeps its short bubble.
-        let size = CGSize(width: min(ceil(fitted.width), offered), height: fitted.height)
+        let size = CGSize(width: min(ceil(fitted.width), offered), height: height)
         context.coordinator.sizes[offered] = size
         return size
+    }
+
+    /// SwiftUI leaves the leading off a text's last line, so this is that much
+    /// shorter than the text view in it. A text view itself can't be: one too
+    /// short for its last line doesn't draw it, and it ignores a negative inset.
+    final class Box: UIView {
+        let reply = SelectableReply()
+        var overhang: CGFloat = 0 { didSet { setNeedsLayout() } }
+
+        init() {
+            super.init(frame: .zero)
+            addSubview(reply)
+        }
+
+        @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            // The extra point is for rounding: a hair short is short.
+            reply.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height + overhang + 1)
+        }
     }
 
     @MainActor final class Coordinator: NSObject, UITextViewDelegate {
@@ -133,6 +153,9 @@ final class SelectableReply: UITextView, UIGestureRecognizerDelegate {
         super.init(frame: .zero, textContainer: nil)
         isEditable = false
         isScrollEnabled = false
+        // On an iPad, holding selected words would drag them, and letting go
+        // over the chat would drop them in the message being written.
+        textDragInteraction?.isEnabled = false
         backgroundColor = .clear
         textContainerInset = .zero
         textContainer.lineFragmentPadding = 0

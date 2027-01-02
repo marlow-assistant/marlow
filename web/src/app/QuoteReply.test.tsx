@@ -183,6 +183,33 @@ describe("the composer with words staged", () => {
     await waitFor(() => expect(onQuoted.mock.calls).toEqual([[null], [WORDS]]));
   });
 
+  it("a refused send leaves alone what was staged while it was going", async () => {
+    let refuse = (_: boolean) => {};
+    const send = vi.fn(() => new Promise<boolean>((done) => (refuse = done)));
+    const store = { send } as unknown as ChatStore;
+    const onQuoted = vi.fn();
+    const onTodo = vi.fn();
+    const todo = { id: "t1", title: "Book the ferry" } as Todo;
+    const ui = (quoted: typeof WORDS | null, about: Todo | null) => (
+      <Composer store={store} todo={about} onTodo={onTodo} quoted={quoted} onQuoted={onQuoted} />
+    );
+    const view = render(ui(WORDS, null));
+    fireEvent.change(field(), { target: { value: "How much?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    view.rerender(ui(null, todo));
+    await act(async () => refuse(false));
+    expect(onQuoted.mock.calls).toEqual([[null]]);
+    expect((field() as HTMLTextAreaElement).value).toBe("How much?");
+
+    // And the other way round.
+    onQuoted.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    view.rerender(ui({ text: "Newer." }, null));
+    await act(async () => refuse(false));
+    expect(onTodo.mock.calls).toEqual([[null]]);
+    expect(onQuoted).not.toHaveBeenCalled();
+  });
+
   it("the x takes them off", () => {
     const { onQuoted } = composer();
     fireEvent.click(screen.getByRole("button", { name: "Don't quote this" }));

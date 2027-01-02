@@ -1,5 +1,6 @@
 // Selecting words in a reply and answering just those (docs/tasks/quote-reply.md),
 // with a real mouse drag, and a touch on the phone.
+import type { Locator, Page } from "@playwright/test";
 import { exchange, expect, test } from "./fixtures";
 
 test("selecting words in a reply, then Reply, quotes them in the next message", async ({ page, isMobile }) => {
@@ -58,4 +59,66 @@ test("selecting words in a reply, then Reply, quotes them in the next message", 
   // The box kept it: a reload draws it from the server's row.
   await page.reload();
   await expect(page.locator(".bubble-user", { hasText: text }).getByTestId("user-quote")).toHaveText(words);
+});
+
+/** Selects the first words of `p`, with a real drag. */
+async function drag(page: Page, p: Locator) {
+  const box = (await p.boundingBox())!;
+  await page.mouse.move(box.x + 2, box.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 90, box.y + 10, { steps: 6 });
+  await page.mouse.up();
+}
+
+test("the button goes when the words are scrolled away, and comes back with them", async ({ page, isMobile }) => {
+  test.skip(isMobile, "on a touch screen the bar is docked");
+  const { reply } = await exchange(page, "#long");
+  const line = reply.locator(".bubble p").last();
+  await line.scrollIntoViewIfNeeded();
+  await drag(page, line);
+  const bar = page.getByTestId("selection-bar");
+  await expect(bar).toBeVisible();
+  const scroller = page.locator(".transcript");
+  const top = await scroller.evaluate((el) => el.scrollTop);
+  await scroller.evaluate((el) => (el.scrollTop = 0));
+  await expect(bar).toHaveCount(0);
+  await scroller.evaluate((el, to) => (el.scrollTop = to), top);
+  await expect(bar).toBeVisible();
+});
+
+test("an approval card is not covered by it", async ({ page, isMobile }) => {
+  test.skip(isMobile, "the selection is made with a mouse");
+  const { reply } = await exchange(page);
+  // The card waits until the words are selected.
+  let show = () => {};
+  const selected = new Promise<void>((done) => (show = done));
+  await page.route("**/v1/**", async (route) => {
+    if (route.request().method() === "GET") await selected;
+    await route.continue();
+  });
+  await page.locator("textarea").fill("#approve please");
+  await page.getByRole("button", { name: "Send" }).click();
+  await drag(page, reply.locator(".bubble p").first());
+  await expect(page.getByTestId("selection-bar")).toBeVisible();
+  show();
+  const card = page.getByTestId("permission");
+  await expect(card).toBeVisible();
+  await expect(page.getByTestId("selection-bar")).toHaveCount(0);
+  await card.getByRole("button", { name: "Deny", exact: true }).click();
+});
+
+test("from a reply that covers the chat, Reply goes back to the chat", async ({ page, isMobile }) => {
+  test.skip(isMobile, "a phone is never wide enough to open one");
+  const { reply } = await exchange(page);
+  await reply.locator(".bubble").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Open beside chat" }).click();
+  const pane = page.locator(".reading-reply");
+  await expect(pane).toBeVisible();
+  await page.setViewportSize({ width: 600, height: 800 });
+  await expect(page.getByRole("dialog", { name: "Reading" })).toBeVisible();
+  await drag(page, pane.locator("p").first());
+  await page.getByTestId("selection-bar").getByRole("button", { name: "Reply" }).click();
+  await expect(pane).toHaveCount(0);
+  await expect(page.getByTestId("staged-quote")).toBeVisible();
+  await expect(page.locator("textarea")).toBeFocused();
 });

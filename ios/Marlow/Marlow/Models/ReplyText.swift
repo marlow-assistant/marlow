@@ -36,7 +36,7 @@ enum ReplyText {
         return segments
     }
 
-    private static func isProse(_ block: MarkdownBlock) -> Bool {
+    static func isProse(_ block: MarkdownBlock) -> Bool {
         switch block {
         case .heading, .paragraph: true
         case .bullet(let items), .numbered(_, let items): items.allSatisfy { $0.children.allSatisfy(isProse) }
@@ -45,11 +45,17 @@ enum ReplyText {
     }
 
     static func attributed(
-        _ blocks: [MarkdownBlock], traits: UITraitCollection, color: UIColor = .label
+        _ blocks: [MarkdownBlock], traits: UITraitCollection, color: UIColor = .label, gap: CGFloat = 8
     ) -> NSAttributedString {
         var builder = Builder(traits: traits, color: color)
-        builder.add(blocks, indent: 0, gap: 8)
+        builder.add(blocks, indent: 0, gap: gap)
         return builder.text()
+    }
+
+    /// How far in a list item's words start, and so whatever sits under it.
+    static func textIndent(marker: String, checked: Bool?, traits: UITraitCollection) -> CGFloat {
+        let builder = Builder(traits: traits, color: .label)
+        return builder.textIndent(after: builder.mark(marker, checked: checked))
     }
 
     static func code(_ code: String, traits: UITraitCollection) -> NSAttributedString {
@@ -117,7 +123,7 @@ enum ReplyText {
 
         private mutating func add(_ items: [MarkdownListItem], indent: CGFloat, marker: (Int) -> String) {
             for (index, item) in items.enumerated() {
-                let mark = item.checked.map(box) ?? NSAttributedString(string: marker(index), attributes: [.font: body])
+                let mark = mark(marker(index), checked: item.checked)
                 let text = NSMutableAttributedString(attributedString: mark)
                 text.append(NSAttributedString(string: "\t", attributes: [.font: body]))
                 text.addAttribute(ReplyText.marker, value: true, range: NSRange(location: 0, length: text.length))
@@ -125,7 +131,7 @@ enum ReplyText {
                     text.addAttribute(.foregroundColor, value: color, range: NSRange(location: 0, length: text.length))
                 }
                 text.append(inline(item.text, font: body))
-                let textIndent = indent + ceil(mark.size().width) + 6
+                let textIndent = indent + textIndent(after: mark)
                 line(text, indent: indent, textIndent: textIndent)
                 if !item.children.isEmpty {
                     lines.last?.style.paragraphSpacing = 4
@@ -134,6 +140,12 @@ enum ReplyText {
                 if index < items.count - 1 { lines.last?.style.paragraphSpacing = 4 }
             }
         }
+
+        func mark(_ marker: String, checked: Bool?) -> NSAttributedString {
+            checked.map(box) ?? NSAttributedString(string: marker, attributes: [.font: body])
+        }
+
+        func textIndent(after mark: NSAttributedString) -> CGFloat { ceil(mark.size().width) + 6 }
 
         private mutating func line(_ text: NSMutableAttributedString, indent: CGFloat, textIndent: CGFloat? = nil) {
             let style = NSMutableParagraphStyle()
@@ -227,6 +239,10 @@ enum ReplyPiece {
     case text(NSAttributedString)
     case code(NSAttributedString)
     case quote([ReplyPiece])
+    /// A list with something in it that isn't text: its items' text, and what
+    /// sits under them.
+    case list([ReplyPiece])
+    case indented(CGFloat, [ReplyPiece])
     case block(MarkdownBlock)
 }
 
@@ -247,14 +263,53 @@ final class ReplyPieceCache {
         return pieces
     }
 
-    private static func pieces(_ blocks: [MarkdownBlock], traits: UITraitCollection, color: UIColor) -> [ReplyPiece] {
+    /// `gap` is what the view puts between these pieces.
+    private static func pieces(
+        _ blocks: [MarkdownBlock], traits: UITraitCollection, color: UIColor, gap: CGFloat = 8
+    ) -> [ReplyPiece] {
         ReplyText.segments(blocks).map { segment in
             switch segment {
-            case .prose(let prose): .text(ReplyText.attributed(prose, traits: traits, color: color))
+            case .prose(let prose): .text(ReplyText.attributed(prose, traits: traits, color: color, gap: gap))
             case .block(.code(let code, _)): .code(ReplyText.code(code, traits: traits))
             case .block(.quote(let inner)): .quote(pieces(inner, traits: traits, color: .secondaryLabel))
+            case .block(.bullet(let items)):
+                .list(list(items, marker: { _ in "\u{2022}" }, traits: traits, color: color) { _, run in .bullet(items: run) })
+            case .block(.numbered(let start, let items)):
+                .list(list(items, marker: { "\(start + $0)." }, traits: traits, color: color) { first, run in
+                    .numbered(start: start + first, items: run)
+                })
             case .block(let block): .block(block)
             }
         }
+    }
+
+    /// A list cut at each thing in it that isn't text, so one command under a
+    /// step doesn't leave the whole list unselectable.
+    private static func list(
+        _ items: [MarkdownListItem], marker: (Int) -> String, traits: UITraitCollection, color: UIColor,
+        block: (_ first: Int, _ run: [MarkdownListItem]) -> MarkdownBlock
+    ) -> [ReplyPiece] {
+        var pieces: [ReplyPiece] = []
+        var run: [MarkdownListItem] = []
+        func flush(before next: Int) {
+            guard !run.isEmpty else { return }
+            pieces.append(.text(ReplyText.attributed([block(next - run.count, run)], traits: traits, color: color)))
+            run = []
+        }
+        for (index, item) in items.enumerated() {
+            guard let cut = item.children.firstIndex(where: { !ReplyText.isProse($0) }) else {
+                run.append(item)
+                continue
+            }
+            var head = item
+            head.children = Array(item.children[..<cut])
+            run.append(head)
+            flush(before: index + 1)
+            let indent = ReplyText.textIndent(marker: marker(index), checked: item.checked, traits: traits)
+            let under = Self.pieces(Array(item.children[cut...]), traits: traits, color: color, gap: 4)
+            pieces.append(.indented(indent, under))
+        }
+        flush(before: items.count)
+        return pieces
     }
 }

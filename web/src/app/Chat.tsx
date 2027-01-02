@@ -197,6 +197,8 @@ export function Chat({
   // A new object each time, so the same words again focus the field again.
   const [quoting, setQuoting] = useState<WordsQuote | null>(null);
   const quote = (text: string) => {
+    // A reply opened beside the chat covers it once the window narrows.
+    if (!docks) setBeside(null);
     setQuoting({ text });
     setTalking(null);
   };
@@ -584,7 +586,9 @@ export function Chat({
           />
         )}
         <Composer store={store} voice={composerVoice} todo={talking} onTodo={setTalking} quoted={quoting} onQuoted={setQuoting} />
-        <SelectionBar onReply={quote} textOf={(id) => messages.find((m) => m.id === id)?.text} reader={reader} />
+        {!state.pendingPermission && (
+          <SelectionBar onReply={quote} textOf={(id) => messages.find((m) => m.id === id)?.text} reader={reader} />
+        )}
       </footer>
     </div>
 

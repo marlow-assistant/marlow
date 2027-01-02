@@ -30,7 +30,7 @@ export function ReadingPane({ reading, store, onClose }: { reading: Reading; sto
       {reading.kind === "reply" && (
         <>
           <Header title="Reply" onClose={onClose} />
-          <div className="sheet-body reading-reply">
+          <div className="sheet-body reading-reply" data-quotable={reading.id}>
             <SettledMarkdown text={reading.text} />
           </div>
         </>

@@ -7,6 +7,11 @@ iPhone nor the web app on Android has read a reply this way.
 
 ## What it is
 
+**Where it lives changed on 2027-01-02:** holding a reply now selects its
+words (`quote-reply.md`), so reading it out is in the selection popup, as Read
+Entire Message Aloud on iOS and Read all aloud on a touch screen on the web. A
+right-click on the web still opens the menu described here.
+
 Press and hold a finished reply of Marlow's: the menu has **Read aloud**
 under Copy. It reads that reply in the voice picked in Settings → Voice.
 While it reads, a **Stop reading** pill floats above the composer, and the

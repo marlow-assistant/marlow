@@ -70,7 +70,7 @@ actor FakeChatAPI: ChatAPI {
     private(set) var sentMessages: [(
         text: String, clientMsgId: String?,
         imagesBase64: [String], files: [OutgoingFile], effort: ThinkingEffort,
-        location: OutgoingLocation?, device: OutgoingDevice?, ideaId: String?, todoId: String?, spoken: Bool, timeout: TimeInterval?,
+        location: OutgoingLocation?, device: OutgoingDevice?, ideaId: String?, todoId: String?, quotedText: String?, spoken: Bool, timeout: TimeInterval?,
         deviceToken: String
     )] = []
     private(set) var getTurnCalls: [(turnId: String, deviceToken: String)] = []
@@ -129,13 +129,13 @@ actor FakeChatAPI: ChatAPI {
     func sendMessage(
         text: String, clientMsgId: String?,
         imagesBase64: [String], files: [OutgoingFile], effort: ThinkingEffort,
-        location: OutgoingLocation?, device: OutgoingDevice?, ideaId: String?, todoId: String?, spoken: Bool, timeout: TimeInterval?,
+        location: OutgoingLocation?, device: OutgoingDevice?, ideaId: String?, todoId: String?, quotedText: String?, spoken: Bool, timeout: TimeInterval?,
         deviceToken: String
     ) async throws -> MessageResponse {
         sentMessages.append((
             text: text, clientMsgId: clientMsgId,
             imagesBase64: imagesBase64, files: files, effort: effort,
-            location: location, device: device, ideaId: ideaId, todoId: todoId, spoken: spoken, timeout: timeout,
+            location: location, device: device, ideaId: ideaId, todoId: todoId, quotedText: quotedText, spoken: spoken, timeout: timeout,
             deviceToken: deviceToken
         ))
         if let onSend { await onSend(sentMessages.count) }

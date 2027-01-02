@@ -13,16 +13,23 @@ import { createPortal } from "react-dom";
  * finds it open and keeps the one menu.
  *
  * A reader who has selected part of the text gets the browser's own menu
- * instead, so copying a sentence still works on desktop. */
+ * instead, so copying a sentence still works on desktop.
+ *
+ * `selectable` (docs/tasks/quote-reply.md, Mike, 2027-01-02): holding a finished
+ * reply on a touch screen selects its text instead, as in other chat apps, and
+ * `SelectionBar` has the whole-message actions. The menu is then the mouse's
+ * and the keyboard's. */
 export function Copyable({
   text,
   className,
   children,
   readAloud,
   onBeside,
+  selectable = false,
 }: {
   text: string;
   className: string;
+  selectable?: boolean;
   children: ReactNode;
   /** A finished reply's "Read aloud" (docs/tasks/read-aloud.md), under Copy. */
   readAloud?: ReadAloudItem;
@@ -32,6 +39,7 @@ export function Copyable({
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const open = useRef(false);
   open.current = at !== null;
+  const touched = useRef(false);
   const press = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number } | null>(null);
   const endPress = () => {
     if (press.current) clearTimeout(press.current.timer);
@@ -40,7 +48,8 @@ export function Copyable({
   useEffect(() => endPress, []);
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     endPress();
-    if (e.pointerType !== "touch") return;
+    touched.current = e.pointerType === "touch";
+    if (!touched.current || selectable) return;
     const x = e.clientX;
     const y = e.clientY;
     press.current = {
@@ -57,6 +66,8 @@ export function Copyable({
     if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > LONG_PRESS_SLOP) endPress();
   };
   const onContextMenu = (e: MouseEvent<HTMLDivElement>) => {
+    // Android's long press. Preventing it would stop the selection.
+    if (selectable && touched.current) return;
     if (at) {
       e.preventDefault();
       return;
@@ -76,7 +87,7 @@ export function Copyable({
   };
   return (
     <div
-      className={`${className} copyable`}
+      className={`${className} copyable${selectable ? " copyable-selectable" : ""}`}
       tabIndex={0}
       onContextMenu={onContextMenu}
       onPointerDown={onPointerDown}

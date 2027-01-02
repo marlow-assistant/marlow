@@ -39,6 +39,8 @@ struct ReadingPane: View {
     let reading: Reading
     /// The full-screen viewer opened over the chat, or closed.
     let onPreview: (Bool) -> Void
+    /// What selected words in a reply offer, as in the chat (docs/tasks/quote-reply.md).
+    var replyActions: ((Reading) -> ReplyActions?)?
     @Environment(\.panelDock) private var dock
     @State private var viewer = QuickLookViewer.Handle()
     @State private var fullScreen: URL?
@@ -94,8 +96,7 @@ struct ReadingPane: View {
                 .ignoresSafeArea(edges: .bottom)
         case .reply(_, let text):
             ScrollView {
-                MarkdownMessageView(text: text)
-                    .textSelection(.enabled)
+                MarkdownMessageView(text: text, actions: replyActions?(reading))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding()
             }

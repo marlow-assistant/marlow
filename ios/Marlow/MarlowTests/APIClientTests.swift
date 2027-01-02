@@ -635,6 +635,16 @@ struct APIClientTests {
         #expect(without["todo_id"] == nil, "absent, so an older server never sees it")
     }
 
+    @Test func sendMessageCarriesSelectedWordsWhenGivenAndOtherwiseHasNoKey() async throws {
+        StubURLProtocol.respond(json: #"{"turn_id": "t42"}"#, status: 202)
+        _ = try await makeClient().sendMessage(text: "Why?", quotedText: "Take the ferry.", deviceToken: "tok")
+        #expect(try #require(StubURLProtocol.lastBodyJSON)["quoted_text"] as? String == "Take the ferry.")
+
+        StubURLProtocol.respond(json: #"{"turn_id": "t43"}"#, status: 202)
+        _ = try await makeClient().sendMessage(text: "hi", deviceToken: "tok")
+        #expect(try #require(StubURLProtocol.lastBodyJSON)["quoted_text"] == nil)
+    }
+
     @Test func setDayCanSendRenudgeAloneAndAsABool() async throws {
         StubURLProtocol.respond(json: #"{"face": null, "effort": null, "renudge": false}"#)
 

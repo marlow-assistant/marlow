@@ -714,7 +714,8 @@ final class ChatStore: ObservableObject {
 
         startSubmit(
             text: trimmed, clientMsgId: clientMsgId, placeholderId: placeholder.id,
-            images: imagesToSend, files: filesToSend, ideaId: ideaId, todoId: todoId, spoken: spoken
+            images: imagesToSend, files: filesToSend, ideaId: ideaId, todoId: todoId, quotedText: quote?.text,
+            spoken: spoken
         )
         return placeholder.id
     }
@@ -754,7 +755,7 @@ final class ChatStore: ObservableObject {
         text: String, clientMsgId: String, placeholderId: UUID,
         images: [Data] = [], files: [StagedFile] = [], imageFilenames: [String] = [],
         savedFiles: [MessageFile] = [], ideaId: String? = nil, todoId: String? = nil,
-        spoken: Bool = false
+        quotedText: String? = nil, spoken: Bool = false
     ) {
         activeTasks[placeholderId] = Task { [weak self] in
             guard let self else { return }
@@ -786,7 +787,7 @@ final class ChatStore: ObservableObject {
             }
             await self.submit(
                 text: text, clientMsgId: clientMsgId, placeholderId: placeholderId,
-                images: resolvedImages, files: resolvedFiles, ideaId: ideaId, todoId: todoId, spoken: spoken
+                images: resolvedImages, files: resolvedFiles, ideaId: ideaId, todoId: todoId, quotedText: quotedText, spoken: spoken
             )
             self.activeTasks.removeValue(forKey: placeholderId)
         }
@@ -821,7 +822,7 @@ final class ChatStore: ObservableObject {
     /// real stopping point, not a blip the user needed to notice.
     private func submit(
         text: String, clientMsgId: String, placeholderId: UUID, images: [Data] = [], files: [StagedFile] = [],
-        ideaId: String? = nil, todoId: String? = nil, spoken: Bool = false
+        ideaId: String? = nil, todoId: String? = nil, quotedText: String? = nil, spoken: Bool = false
     ) async {
         var attempt = 0
         // Encoded once, before the retry loop (CMP-3).
@@ -832,7 +833,7 @@ final class ChatStore: ObservableObject {
                 let response = try await sendMessageWithDeadline(
                     text: text, clientMsgId: clientMsgId,
                     imagesBase64: imagesBase64, files: outgoingFiles,
-                    ideaId: ideaId, todoId: todoId, spoken: spoken,
+                    ideaId: ideaId, todoId: todoId, quotedText: quotedText, spoken: spoken,
                     timeout: outgoingFiles.isEmpty ? policy.sendAttemptTimeout : policy.fileSendAttemptTimeout
                 )
                 if Task.isCancelled { return }
@@ -878,7 +879,8 @@ final class ChatStore: ObservableObject {
     /// would incorrectly make the first timed-out attempt terminal.
     private func sendMessageWithDeadline(
         text: String, clientMsgId: String?,
-        imagesBase64: [String], files: [OutgoingFile], ideaId: String?, todoId: String?, spoken: Bool,
+        imagesBase64: [String], files: [OutgoingFile], ideaId: String?, todoId: String?, quotedText: String?,
+        spoken: Bool,
         timeout: TimeInterval
     ) async throws -> MessageResponse {
         // Read per attempt rather than captured once at submit(): a retry that
@@ -895,7 +897,7 @@ final class ChatStore: ObservableObject {
                 try await client.sendMessage(
                     text: text, clientMsgId: clientMsgId,
                     imagesBase64: imagesBase64, files: files, effort: effort,
-                    location: location, device: device, ideaId: ideaId, todoId: todoId, spoken: spoken, timeout: timeout,
+                    location: location, device: device, ideaId: ideaId, todoId: todoId, quotedText: quotedText, spoken: spoken, timeout: timeout,
                     deviceToken: deviceToken
                 )
             }
@@ -962,7 +964,7 @@ final class ChatStore: ObservableObject {
                     files: entry.files.map(OutgoingFile.init), effort: effort, location: nil,
                     // Written in another app's share sheet, not in this window.
                     device: nil,
-                    ideaId: nil, todoId: nil, spoken: false, timeout: nil, deviceToken: self.deviceToken
+                    ideaId: nil, todoId: nil, quotedText: nil, spoken: false, timeout: nil, deviceToken: self.deviceToken
                 )
                 return .sent
             } catch {
@@ -1000,7 +1002,7 @@ final class ChatStore: ObservableObject {
         guard
             let message = messages.first(where: { $0.id == placeholderId }),
             message.status == .error,
-            let (clientMsgId, text, imageFilenames, savedFiles, ideaId, todoId) = resendable(message)
+            let (clientMsgId, text, imageFilenames, savedFiles, ideaId, todoId, quotedText) = resendable(message)
         else { return }
         update(placeholderId) {
             $0.status = .sending
@@ -1018,7 +1020,8 @@ final class ChatStore: ObservableObject {
         persist()
         startSubmit(
             text: text, clientMsgId: clientMsgId, placeholderId: placeholderId,
-            imageFilenames: imageFilenames, savedFiles: savedFiles, ideaId: ideaId, todoId: todoId
+            imageFilenames: imageFilenames, savedFiles: savedFiles, ideaId: ideaId, todoId: todoId,
+            quotedText: quotedText
         )
     }
 
@@ -1043,7 +1046,7 @@ final class ChatStore: ObservableObject {
         _ message: ChatMessage
     ) -> (
         clientMsgId: String, text: String, imageFilenames: [String], savedFiles: [MessageFile],
-        ideaId: String?, todoId: String?
+        ideaId: String?, todoId: String?, quotedText: String?
     )? {
         guard
             let clientMsgId = message.clientMsgId,
@@ -1051,7 +1054,7 @@ final class ChatStore: ObservableObject {
         else { return nil }
         return (
             clientMsgId, userMessage.text, userMessage.allImageFilenames, userMessage.files ?? [],
-            userMessage.ideaId, userMessage.todoId
+            userMessage.ideaId, userMessage.todoId, userMessage.quote?.text
         )
     }
 
@@ -1398,7 +1401,7 @@ final class ChatStore: ObservableObject {
                 resumedPlaceholders.insert(message.id)
                 startPoll(turnId: turnId, placeholderId: message.id)
             case .sending:
-                guard let (clientMsgId, text, imageFilenames, savedFiles, ideaId, todoId) = resendable(message) else {
+                guard let (clientMsgId, text, imageFilenames, savedFiles, ideaId, todoId, quotedText) = resendable(message) else {
                     update(message.id) {
                         $0.status = .error
                         $0.text = "Interrupted before sending — please resend."
@@ -1414,7 +1417,8 @@ final class ChatStore: ObservableObject {
                 }
                 startSubmit(
                     text: text, clientMsgId: clientMsgId, placeholderId: message.id,
-                    imageFilenames: imageFilenames, savedFiles: savedFiles, ideaId: ideaId, todoId: todoId
+                    imageFilenames: imageFilenames, savedFiles: savedFiles, ideaId: ideaId, todoId: todoId,
+            quotedText: quotedText
                 )
             case .done, .error:
                 continue

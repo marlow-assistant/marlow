@@ -15,17 +15,23 @@ export type MessageStatus = "sending" | "running" | "stalled" | "done" | "error"
  * is about (docs/tasks/ideas-panel.md), or the to-do a "Talk about it" is
  * about (docs/tasks/todos-and-reminders.md). The bubble says "Do it"; the
  * quote says what. Wire shape of a transcript row's `quote`. Exactly one of
- * the ids, and a message saved before to-dos has only `idea_id`. */
-export type Quote = { emoji: string; title: string } & (
+ * the ids, and a message saved before to-dos has only `idea_id`.
+ *
+ * Or the words selected in one of Marlow's replies, which the message answers
+ * (docs/tasks/quote-reply.md): those are `{text}` alone. */
+export type Quote = TapQuote | WordsQuote;
+export type WordsQuote = { text: string };
+export type TapQuote = { emoji: string; title: string } & (
   | { idea_id: string; todo_id?: undefined }
   | { todo_id: string; idea_id?: undefined }
 );
 
-/** The id the send body carries for a quote: `idea_id` or `todo_id`. */
-export type QuoteRef = { idea_id: string } | { todo_id: string };
+/** What the send body carries for a quote. */
+export type QuoteRef = { idea_id: string } | { todo_id: string } | { quoted_text: string };
 
 export function quoteRef(q: Quote | undefined): QuoteRef | undefined {
   if (!q) return undefined;
+  if ("text" in q) return { quoted_text: q.text };
   return q.idea_id !== undefined ? { idea_id: q.idea_id } : { todo_id: q.todo_id };
 }
 
@@ -225,6 +231,7 @@ function strArray(v: unknown): string[] {
 export function decodeQuote(raw: unknown): Quote | null {
   if (!raw || typeof raw !== "object") return null;
   const q = raw as Record<string, unknown>;
+  if (typeof q.text === "string" && q.text !== "") return { text: q.text };
   if (typeof q.title !== "string" || q.title === "") return null;
   if (typeof q.idea_id === "string" && q.idea_id !== "") return { idea_id: q.idea_id, emoji: str(q.emoji), title: q.title };
   if (typeof q.todo_id === "string" && q.todo_id !== "") return { todo_id: q.todo_id, emoji: str(q.emoji), title: q.title };

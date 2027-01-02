@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { useMenuDismiss } from "./CopyMenu";
 import type { Todo } from "../lib/apiModels";
-import type { Quote } from "../lib/types";
+import type { TapQuote } from "../lib/types";
 import {
   anchorAt,
   dueLine,
@@ -25,7 +25,7 @@ export const TALK_TEXT = "About this to-do";
 const TODO_EMOJI = "☑️";
 
 /** The quote the optimistic bubble carries, before the server row says so. */
-export function quoteOf(todo: Todo): Quote {
+export function quoteOf(todo: Todo): TapQuote {
   return { todo_id: todo.id, emoji: TODO_EMOJI, title: todo.title };
 }
 

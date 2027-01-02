@@ -229,27 +229,44 @@ struct TranscriptPage: Decodable {
 /// transcript syncs. One snake_case shape both ways, because `ChatMessage`
 /// persists it. Exactly one of the two ids is set. The type keeps its name from
 /// when it only quoted ideas.
+///
+/// Or the words selected in one of Marlow's replies, which the message answers
+/// (docs/tasks/quote-reply.md): then only `text` is set, and is all the wire has.
 struct IdeaQuote: Codable, Equatable {
     let ideaId: String?
     let todoId: String?
     let emoji: String
     let title: String
+    let text: String?
+
+    /// What the bubble shows.
+    var display: String { text ?? "\(emoji) \(title)" }
+
+    init(words: String) {
+        ideaId = nil
+        todoId = nil
+        emoji = ""
+        title = ""
+        text = words
+    }
 
     enum CodingKeys: String, CodingKey {
         case ideaId = "idea_id"
         case todoId = "todo_id"
-        case emoji, title
+        case emoji, title, text
     }
 
     init(ideaId: String, emoji: String, title: String) {
         self.ideaId = ideaId
         self.todoId = nil
+        self.text = nil
         self.emoji = emoji
         self.title = title
     }
 
     init(todoId: String, emoji: String, title: String) {
         self.ideaId = nil
+        self.text = nil
         self.todoId = todoId
         self.emoji = emoji
         self.title = title
@@ -263,10 +280,15 @@ struct IdeaQuote: Codable, Equatable {
         self.init(todoId: todo.id, emoji: TodoFormat.quoteEmoji, title: todo.title)
     }
 
-    /// A quote with neither id is malformed and throws, so the row it came on
+    /// A quote with no words and neither id is malformed and throws, so the row it came on
     /// reads as quote-less. Caches written before to-dos have only `idea_id`.
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        if let words = try c.decodeIfPresent(String.self, forKey: .text), !words.isEmpty {
+            (ideaId, todoId, emoji, title, text) = (nil, nil, "", "", words)
+            return
+        }
+        text = nil
         ideaId = try c.decodeIfPresent(String.self, forKey: .ideaId)
         todoId = try c.decodeIfPresent(String.self, forKey: .todoId)
         guard ideaId != nil || todoId != nil else {
@@ -280,6 +302,10 @@ struct IdeaQuote: Codable, Equatable {
 
     func encode(to encoder: any Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
+        if let text {
+            try c.encode(text, forKey: .text)
+            return
+        }
         try c.encodeIfPresent(ideaId, forKey: .ideaId)
         try c.encodeIfPresent(todoId, forKey: .todoId)
         try c.encode(emoji, forKey: .emoji)

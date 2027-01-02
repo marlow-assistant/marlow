@@ -185,10 +185,16 @@ function UserBubble({ message, store, failedReply, onImageLoad }: RowProps) {
           ))}
           {message.quote && (
             <blockquote className="user-quote" data-testid="user-quote">
-              <span className="user-quote-emoji" aria-hidden="true">
-                {message.quote.emoji}
-              </span>
-              <span className="user-quote-title">{message.quote.title}</span>
+              {"text" in message.quote ? (
+                <span className="user-quote-title">{message.quote.text}</span>
+              ) : (
+                <>
+                  <span className="user-quote-emoji" aria-hidden="true">
+                    {message.quote.emoji}
+                  </span>
+                  <span className="user-quote-title">{message.quote.title}</span>
+                </>
+              )}
             </blockquote>
           )}
           {message.text && <div className="user-text">{message.text}</div>}
@@ -232,13 +238,15 @@ function AssistantRow({ message, store, pairedAway }: RowProps) {
   }
 }
 
-/** A finished reply: Copy, Read aloud and, with room, Open beside chat on a long press. */
+/** A finished reply. Its words can be selected to answer just those
+ * (`SelectionBar`), by a drag or a touch-and-hold; a right-click has Copy, Read
+ * aloud and, with room, Open beside chat. */
 function DoneReply({ message }: { message: ChatMessage }) {
   const readAloud = useReadAloud(message.id, message.text);
   const openBeside = useContext(ReadingContext);
   return (
-    <div className="assistant-line">
-      <Copyable text={message.text} className="bubble bubble-assistant" readAloud={readAloud} onBeside={openBeside ? () => openBeside({ kind: "reply", id: message.id, text: message.text }) : undefined}>
+    <div className="assistant-line" data-quotable={message.id}>
+      <Copyable selectable text={message.text} className="bubble bubble-assistant" readAloud={readAloud} onBeside={openBeside ? () => openBeside({ kind: "reply", id: message.id, text: message.text }) : undefined}>
         <SettledMarkdown text={message.text} />
       </Copyable>
     </div>

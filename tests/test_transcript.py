@@ -7,6 +7,7 @@ The store is a file under the sandbox `data_dir`; `tests/conftest.py`'s autouse
 import asyncio
 import base64
 import dataclasses
+import re
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -1082,13 +1083,10 @@ def test_a_pre_quote_database_gains_the_column(tmp_path, monkeypatch):
         transcript, "settings", dataclasses.replace(real_settings, data_dir=tmp_path)
     )
     with sqlite3.connect(tmp_path / "transcript.db") as conn:
-        conn.executescript(transcript._SCHEMA.replace(
-            "    created_at    REAL    NOT NULL,\n", "    created_at    REAL    NOT NULL\n"
-        ).replace(
-            "    -- User rows from a \"Do it\" tap: JSON {idea_id, emoji, title}, the idea the\n"
-            "    -- bubble quotes (docs/tasks/ideas-panel.md). NULL everywhere else.\n"
-            "    quote         TEXT\n", ""
-        ))
+        # The column, the comma before it and the comment lines over it.
+        old, cut = re.subn(r",\n(?:    --[^\n]*\n)*    quote +TEXT\n", "\n", transcript._SCHEMA)
+        assert cut == 1
+        conn.executescript(old)
         assert "quote" not in {r[1] for r in conn.execute("PRAGMA table_info(transcript)")}
     row = transcript.append_user(
         turn_id="t1", text="Do it", source="chat", client_msg_id="c1",

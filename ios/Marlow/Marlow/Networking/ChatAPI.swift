@@ -24,7 +24,7 @@ protocol ChatAPI {
     func sendMessage(
         text: String, clientMsgId: String?,
         imagesBase64: [String], files: [OutgoingFile], effort: ThinkingEffort,
-        location: OutgoingLocation?, device: OutgoingDevice?, ideaId: String?, todoId: String?, spoken: SpokenVia?, timeout: TimeInterval?,
+        location: OutgoingLocation?, device: OutgoingDevice?, ideaId: String?, todoId: String?, quotedText: String?, spoken: SpokenVia?, timeout: TimeInterval?,
         deviceToken: String
     ) async throws -> MessageResponse
 

@@ -23,8 +23,14 @@ don't know of a way rather than guess.
 - By the message box: + adds photos and files, or takes a photo. The microphone
   turns speech into text to check and send. The waveform is **Voice mode**: they
   talk, and hear your replies.
-- Press and hold one of your replies (right-click on a computer) to **Copy** it
-  or have it read out with **Read aloud**.
+- They can answer one part of a reply: press and hold on a word (drag over the
+  words on a computer), stretch the selection, and choose **Quote**. The words sit
+  above the message box while they write, and the x takes them off. One quote per
+  message. Worth a mention when they retype or describe a line from a long reply.
+- The same popup on a phone or tablet can copy the whole reply or read it out.
+  On an iPhone or iPad those are behind its arrow. On a computer, right-click the
+  reply instead. On an iPhone or iPad a table can't be quoted from: holding one
+  gives only the whole-reply choices.
 - When you need approval, a card shows **Allow**, **Deny** and sometimes
   **Allow similar for this reply**. It has a time limit.
 
@@ -50,7 +56,8 @@ don't know of a way rather than guess.
 An iPad on its side, or a wide browser window.
 - Ideas, To-dos, your panel and Settings open beside the chat, not over it.
 - A photo or file they tap opens beside the chat too. Holding one of your
-  finished replies and choosing **Open beside chat** keeps it there while you
+  finished replies (right-click on a computer) and choosing **Open beside chat**
+  keeps it there while you
   both carry on: worth a mention when a long reply is one to work from.
 - On an iPad or a computer they can drag a file, photo, link or selected text
   from another app onto the chat. It joins the message they're writing.

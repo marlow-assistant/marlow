@@ -530,6 +530,21 @@ struct MarkdownMessageView: View {
     /// what the transcript actually re-renders; parse the moving one.
     var cached = true
 
+    /// Set on a finished reply of Marlow's: its text is then the kind that can
+    /// be selected (`ReplyTextView`). Nil draws plain SwiftUI text, which is
+    /// what a reply still growing needs, and Mike's own bubbles.
+    var actions: ReplyActions? = nil
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.legibilityWeight) private var legibilityWeight
+
+    private var traits: UITraitCollection {
+        UITraitCollection {
+            $0.preferredContentSizeCategory = UIContentSizeCategory(dynamicTypeSize)
+            $0.legibilityWeight = legibilityWeight == .bold ? .bold : .regular
+        }
+    }
+
     /// See `TableCellWidth`. Scaled, so a larger text size wraps at the same
     /// number of words rather than squeezing into a column sized for 17pt.
     @ScaledMetric(relativeTo: .subheadline) private var tableCellMaxWidth: CGFloat = 220
@@ -539,11 +554,47 @@ struct MarkdownMessageView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
-                blockView(block)
+        if let actions {
+            pieceViews(ReplyPieceCache.shared.pieces(for: text, traits: traits), actions: actions)
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+                    blockView(block)
+                }
             }
         }
+    }
+
+    /// `AnyView` for `nestedBlocks`' reason: a quote holds more of these.
+    private func pieceViews(_ pieces: [ReplyPiece], actions: ReplyActions, spacing: CGFloat = 8) -> AnyView {
+        AnyView(
+            VStack(alignment: .leading, spacing: spacing) {
+                ForEach(Array(pieces.enumerated()), id: \.offset) { _, piece in
+                    switch piece {
+                    case .text(let text):
+                        ReplyTextView(text: text, actions: actions)
+                    case .code(let code):
+                        codeView { ReplyTextView(text: code, actions: actions, wraps: false) }
+                    case .quote(let inner):
+                        quoteBar { pieceViews(inner, actions: actions) }
+                    case .list(let inner):
+                        pieceViews(inner, actions: actions, spacing: 4)
+                    case .indented(let indent, let inner):
+                        pieceViews(inner, actions: actions, spacing: 4).padding(.leading, indent)
+                    case .block(let block):
+                        blockView(block).contextMenu { WholeReplyMenu(actions: actions) }
+                    }
+                }
+            }
+        )
+    }
+
+    private func codeView(@ViewBuilder _ code: () -> some View) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            code().padding(8)
+        }
+        .background(Color(.tertiarySystemBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 
     @ViewBuilder
@@ -578,14 +629,11 @@ struct MarkdownMessageView: View {
             }
 
         case .code(let code, _):
-            ScrollView(.horizontal, showsIndicators: false) {
+            codeView {
                 Text(code)
                     .font(.system(.footnote, design: .monospaced))
                     .textSelection(.enabled)
-                    .padding(8)
             }
-            .background(Color(.tertiarySystemBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 8))
 
         case .table(let header, let alignments, let rows):
             tableView(header: header, alignments: alignments, rows: rows)
@@ -615,8 +663,11 @@ struct MarkdownMessageView: View {
     /// A bar down the leading edge and secondary text, as the web client
     /// draws it.
     private func quoteView(_ inner: [MarkdownBlock]) -> some View {
-        nestedBlocks(inner, spacing: 8)
-            .foregroundStyle(.secondary)
+        quoteBar { nestedBlocks(inner, spacing: 8).foregroundStyle(.secondary) }
+    }
+
+    private func quoteBar(@ViewBuilder _ inner: () -> some View) -> some View {
+        inner()
             .padding(.leading, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(alignment: .leading) {

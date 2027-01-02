@@ -11,6 +11,7 @@ import { MAX_ITEMS, stageBatch, type StagedItem } from "../lib/staging";
 import { Microphone } from "../lib/segmentRecorder";
 import { shareCaption, sweepShares, takeShare } from "../lib/shareTarget";
 import type { Todo } from "../lib/apiModels";
+import type { WordsQuote } from "../lib/types";
 import { unlockAudio } from "./feedback";
 import { quoteOf, TALK_TEXT } from "./TodosPanel";
 
@@ -113,6 +114,8 @@ export function Composer({
   voice = null,
   todo = null,
   onTodo = () => {},
+  quoted = null,
+  onQuoted = () => {},
 }: {
   store: ChatStore;
   voice?: ComposerVoice | null;
@@ -120,6 +123,11 @@ export function Composer({
    * TALK_TEXT as the words if nothing was typed. */
   todo?: Todo | null;
   onTodo?: (todo: Todo | null) => void;
+  /** Words selected in a reply: the next send answers them
+   * (docs/tasks/quote-reply.md). Not a message by themselves. Never staged
+   * with a to-do: a message is about one thing. */
+  quoted?: WordsQuote | null;
+  onQuoted?: (quoted: WordsQuote | null) => void;
 }) {
   const [text, setText] = useState("");
   const [dictating, setDictating] = useState<Dictating>("idle");
@@ -168,6 +176,8 @@ export function Composer({
   textRef.current = text;
   const todoRef = useRef(todo);
   todoRef.current = todo;
+  const quotedRef = useRef(quoted);
+  quotedRef.current = quoted;
 
   // While recording, Send means "finish and send", as on iOS: stop means
   // "let me look at it", send means "send it". The web had only the stop
@@ -175,10 +185,10 @@ export function Composer({
   const canSend =
     dictating === "recording" || ((text.trim() !== "" || staged.length > 0 || todo !== null) && dictating === "idle");
 
-  // A staged to-do means they're about to say something about it.
+  // A staged to-do, or words to answer, means they're about to say something.
   useEffect(() => {
-    if (todo) taRef.current?.focus();
-  }, [todo]);
+    if (todo || quoted) taRef.current?.focus();
+  }, [todo, quoted]);
 
   const onDictating = voice?.onDictating;
   useEffect(() => onDictating?.(dictating !== "idle"), [dictating, onDictating]);
@@ -329,19 +339,27 @@ export function Composer({
     if (!hasSomethingToSend(draft)) return;
     const sending = stagedRef.current;
     const about = todoRef.current;
+    const words = quotedRef.current;
     setText("");
     stagedRef.current = [];
     setStaged([]);
     if (about) onTodo(null);
+    if (words) onQuoted(null);
     const photos = sending.filter((i) => i.kind === "photo").map((i) => i.blob);
     const files = sending.filter((i) => i.kind === "file").map((i) => ({ blob: i.blob, name: i.name }));
     const ok = about
       ? await store.send(draft.trim() ? draft : TALK_TEXT, photos, quoteOf(about), files)
-      : await store.send(draft, photos, undefined, files);
+      : await store.send(draft, photos, words ?? undefined, files);
     if (ok) sending.forEach(revokeThumb);
     else {
       setText(draft);
-      if (about) onTodo(about);
+      // One subject a message, so something staged meanwhile wins.
+      const newer =
+        (todoRef.current && todoRef.current !== about) || (quotedRef.current && quotedRef.current !== words);
+      if (!newer) {
+        if (about) onTodo(about);
+        else if (words) onQuoted(words);
+      }
       const merged = [...sending, ...stagedRef.current];
       // Items added while the send was in flight can push past the cap: drop
       // the newest, free their blob URLs, and say so.
@@ -440,6 +458,22 @@ export function Composer({
             className="staged-todo-remove"
             aria-label="Don't talk about this to-do"
             onClick={() => onTodo(null)}
+          >
+            ×
+          </button>
+        </div>
+      )}
+      {quoted && (
+        <div className="staged-todo" data-testid="staged-quote">
+          <div className="staged-todo-text">
+            <span className="staged-todo-caption">Replying to</span>
+            <span className="staged-todo-title">{quoted.text}</span>
+          </div>
+          <button
+            type="button"
+            className="staged-todo-remove"
+            aria-label="Don't quote this"
+            onClick={() => onQuoted(null)}
           >
             ×
           </button>

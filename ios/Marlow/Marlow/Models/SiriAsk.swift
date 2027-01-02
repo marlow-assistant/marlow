@@ -34,7 +34,7 @@ struct SiriAsk {
             // The box picks the thinking effort for a Siri question, by its model.
             turnId = try await client.sendMessage(
                 text: text, clientMsgId: UUID().uuidString, imagesBase64: [], files: [], effort: .default,
-                location: nil, device: device, ideaId: nil, todoId: nil, spoken: .siri,
+                location: nil, device: device, ideaId: nil, todoId: nil, quotedText: nil, spoken: .siri,
                 timeout: Self.sendTimeout, deviceToken: token
             ).turnId
         } catch APIError.server(status: 401, _) {

@@ -813,3 +813,26 @@ describe("todo_id and the quote (Talk about it on a to-do)", () => {
     }
   });
 });
+
+describe("quoted_text (Reply on words selected in a reply)", () => {
+  const WORDS = { text: "Take the early ferry." };
+
+  it("carries the words, and neither id, in the body", async () => {
+    h = makeHarness();
+    await h.store.send("Why?", [], WORDS);
+    expect(posts()[0].body).toMatchObject({ text: "Why?", quoted_text: WORDS.text });
+    expect(posts()[0].body).not.toHaveProperty("idea_id");
+    expect(posts()[0].body).not.toHaveProperty("todo_id");
+    expect(state().messages[0]).toMatchObject({ role: "user", text: "Why?", quote: WORDS });
+  });
+
+  it("a retry after a permanent failure sends the same words", async () => {
+    h = makeHarness();
+    h.server.script("POST /v1/message", json({ detail: "nope" }, 400));
+    await h.store.send("Why?", [], WORDS);
+    await flush();
+    h.store.retry(placeholderOf(h).id);
+    await flush();
+    expect(posts()[1].body.quoted_text).toBe(WORDS.text);
+  });
+});

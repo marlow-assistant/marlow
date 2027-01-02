@@ -35,7 +35,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from server import active_turn, activity_log, changes, days_off, deny_detail, garmin_sync, garmin_tools, gcal, health, ideas, mail, messaging, onboarding, schedules, todo_tools, transcribe, transcript, transparency, usage_report, web_static, webpush
+from server import active_turn, activity_log, changes, days_off, deny_detail, garmin_sync, garmin_tools, gcal, health, ideas, mail, messaging, onboarding, quoted_text, schedules, todo_tools, transcribe, transcript, transparency, usage_report, web_static, webpush
 from server.auth_monitor import auth_watcher
 from server.body_limit import BodyLimitMiddleware
 from server.request_deadline import RequestDeadlineProtocol
@@ -246,6 +246,9 @@ class MessageRequest(BaseModel):
     # Set when the message is about an item on the to-do list, tapped from the
     # pane (docs/tasks/todos-and-reminders.md). Warn-and-drop like `idea_id`.
     todo_id: str | None = None
+    # Words selected in one of Marlow's replies, which this message answers
+    # (docs/tasks/quote-reply.md). `Any`, warn-and-drop like `spoken` below.
+    quoted_text: Any = None
     # True when the user spoke this in voice mode and will hear the reply read
     # aloud (docs/tasks/voice-mode-hands-free.md). A property of this message,
     # not of the device: a spoken and a typed message can share the queue.
@@ -565,13 +568,19 @@ async def post_message(
     todo = (
         await asyncio.to_thread(_tapped_todo, body.todo_id) if body.todo_id and idea is None else None
     )
+    # A message answers one thing, so a tap wins over selected words too.
+    quoted = quoted_text.clean(body.quoted_text) if idea is None and todo is None else None
+    if quoted is None and body.quoted_text is not None:
+        logger.warning("ignoring quoted_text that is blank, malformed or sent with a tap")
     row_turn_id = await asyncio.to_thread(
-        _record_user_message, body, new_turn_id, attachment_paths, file_attachments, idea, todo
+        _record_user_message, body, new_turn_id, attachment_paths, file_attachments, idea, todo, quoted
     )
     if idea is not None:
         prompt = f"{ideas.accepted_context(idea)}\n\n{body.text}"
     elif todo is not None:
         prompt = f"{todo_context(todo)}\n\n{body.text}"
+    elif quoted is not None:
+        prompt = f"{quoted_text.context(quoted)}\n\n{body.text}"
     else:
         prompt = body.text
 
@@ -632,6 +641,7 @@ def _record_user_message(
     file_attachments: tuple[FileAttachment, ...] = (),
     idea: ideas.Idea | None = None,
     todo: dict[str, Any] | None = None,
+    quoted: str | None = None,
 ) -> str | None:
     """Write the transcript's user row, and copy the images and files beside
     it. Runs in a worker thread: it is SQLite and file I/O. Returns the
@@ -656,6 +666,7 @@ def _record_user_message(
         quote=(
             {"idea_id": idea.id, "emoji": idea.emoji, "title": idea.title} if idea
             else {"todo_id": todo["id"], "emoji": TODO_QUOTE_EMOJI, "title": todo["title"]} if todo
+            else {"text": quoted} if quoted
             else None
         ),
     )

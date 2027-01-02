@@ -86,7 +86,9 @@ CREATE TABLE IF NOT EXISTS transcript (
     answers       TEXT    NOT NULL DEFAULT '[]',
     created_at    REAL    NOT NULL,
     -- User rows from a "Do it" tap: JSON {idea_id, emoji, title}, the idea the
-    -- bubble quotes (docs/tasks/ideas-panel.md). NULL everywhere else.
+    -- bubble quotes (docs/tasks/ideas-panel.md); {todo_id, emoji, title} from a
+    -- "Talk about it"; {text} for words selected in a reply
+    -- (docs/tasks/quote-reply.md). NULL everywhere else.
     quote         TEXT
 );
 -- The idempotent-retry key. Partial, so assistant rows (no client_msg_id) never

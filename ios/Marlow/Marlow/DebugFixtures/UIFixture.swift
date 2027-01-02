@@ -604,6 +604,9 @@ enum UIFixture {
                 - Call Northline
                   1. Quote the reference on their email
                   2. Ask them to start on the 14th
+                     ```
+                     Start date: the 14th
+                     ```
                 - Cancel the current policy
                 - [x] Compare the quotes
                 - [ ] Check the renewal date
@@ -783,7 +786,7 @@ private struct FixtureChatAPI: ChatAPI {
 
     func sendMessage(
         text: String, clientMsgId: String?, imagesBase64: [String], files: [OutgoingFile],
-        effort: ThinkingEffort, location: OutgoingLocation?, device: OutgoingDevice?, ideaId: String?, todoId: String?, spoken: SpokenVia?,
+        effort: ThinkingEffort, location: OutgoingLocation?, device: OutgoingDevice?, ideaId: String?, todoId: String?, quotedText: String?, spoken: SpokenVia?,
         timeout: TimeInterval?, deviceToken: String
     ) async throws -> MessageResponse {
         guard state == .follow || state == .ideas || state == .todos else { throw URLError(.notConnectedToInternet) }

@@ -95,6 +95,10 @@ struct ChatView: View {
     /// The to-do a Talk about it tap staged above the composer, sent with the
     /// next message (typed, dictated, or the chip alone) and cleared with it.
     @State private var pendingTodo: Todo?
+    /// Words selected in a reply, staged the same way: the next message answers
+    /// them (docs/tasks/quote-reply.md). Not a message by themselves, and never
+    /// staged with a to-do: a message is about one thing.
+    @State private var pendingQuote: IdeaQuote?
     @State private var selectedPhotoItems: [PhotosPickerItem] = []
     /// Presents the photo library. A separate flag from `selectedPhotoItems`
     /// because the picker is no longer its own button: `PhotosPicker` as a
@@ -220,7 +224,7 @@ struct ChatView: View {
                 panelContent(panel)
                     .presentationSizing(PanelSheetSizing())
             case .reading(let reading):
-                ReadingPane(reading: reading, onPreview: { showingPreview = $0 })
+                ReadingPane(reading: reading, onPreview: { showingPreview = $0 }, replyActions: besideActions)
                     .id(readingOpens)
                     .presentationSizing(.page)
             case .whatsNew:
@@ -302,7 +306,7 @@ struct ChatView: View {
         } else if docksPanels, edge == .trailing, let reading {
             HStack(spacing: 0) {
                 Divider().ignoresSafeArea()
-                ReadingPane(reading: reading, onPreview: { showingPreview = $0 })
+                ReadingPane(reading: reading, onPreview: { showingPreview = $0 }, replyActions: besideActions)
                     .id(readingOpens)
                     .environment(\.panelDock, panelDock { self.reading = nil })
                     .frame(width: PanelPlacement.readingWidth(window: windowWidth))
@@ -589,6 +593,7 @@ struct ChatView: View {
             }
 
             pendingTodoChip
+            pendingQuoteChip
             StagedAttachmentTray(items: pendingAttachments.items) { pendingAttachments.remove(id: $0) }
 
             // The spotlight: the one idea Marlow thinks is worth interrupting
@@ -694,7 +699,8 @@ struct ChatView: View {
                                     onReadAloud: { reader.read(id: message.id, text: message.text) },
                                     onStopReading: { reader.stop() },
                                     onPreview: { showingPreview = $0 },
-                                    openBeside: docksPanels ? { openBeside($0) } : nil
+                                    openBeside: docksPanels ? { openBeside($0) } : nil,
+                                    onReplyTo: quote
                                 ).id(message.id)
                             }
                         }
@@ -1000,45 +1006,16 @@ struct ChatView: View {
     /// to hit).
     @ViewBuilder private var pendingTodoChip: some View {
         if let todo = pendingTodo {
-            HStack(alignment: .center, spacing: 10) {
-                Text(TodoFormat.quoteEmoji)
-                    .font(.title3)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(TodoFormat.stagedCaption)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Text(todo.title)
-                        .font(.body)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                }
-                Spacer(minLength: 0)
-                Button {
-                    pendingTodo = nil
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 28))
-                        .symbolRenderingMode(.hierarchical)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 48, height: 48)
-                        .contentShape(Rectangle())
-                }
-                .accessibilityLabel(TodoFormat.unstageLabel)
-            }
-            .padding(.leading, 14)
-            .padding(.vertical, 4)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color.accentColor.opacity(0.14))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(Color.accentColor.opacity(0.45), lineWidth: 1)
-            )
-            .accessibilityElement(children: .contain)
-            .padding(.horizontal, 12)
-            .padding(.bottom, 6)
+            StagedSubject(
+                emoji: TodoFormat.quoteEmoji, caption: TodoFormat.stagedCaption, title: todo.title,
+                removeLabel: TodoFormat.unstageLabel
+            ) { pendingTodo = nil }
+        }
+    }
+
+    @ViewBuilder private var pendingQuoteChip: some View {
+        if let words = pendingQuote?.text {
+            StagedSubject(caption: "Replying to", title: words, removeLabel: "Don't quote this") { pendingQuote = nil }
         }
     }
 
@@ -1369,10 +1346,12 @@ struct ChatView: View {
         // alongside, or a send could carry one without the other.
         let attachments = pendingAttachments
         let todo = pendingTodo
+        let quote = pendingQuote
         draft = ""
         pendingAttachments = StagedAttachments()
         pendingTodo = nil
-        if sendStaged(text: text, attachments: attachments, todo: todo) {
+        pendingQuote = nil
+        if sendStaged(text: text, attachments: attachments, todo: todo, quote: quote) {
             ChatSoundPlayer.playSent()
             ChatHaptics.sent()
             scrollToBottomRequest += 1
@@ -1382,6 +1361,7 @@ struct ChatView: View {
             draft = text
             pendingAttachments = attachments
             pendingTodo = todo
+            pendingQuote = quote
         }
     }
 
@@ -1409,6 +1389,7 @@ struct ChatView: View {
     /// another item replaces the first: a message is about one to-do.
     private func talkAbout(_ todo: Todo) {
         pendingTodo = todo
+        pendingQuote = nil
         if docksPanels {
             draftFocused = true
             return
@@ -1422,13 +1403,39 @@ struct ChatView: View {
         }
     }
 
+    /// Quote words selected in one of Marlow's messages: stages them above
+    /// the composer, ready to type. Picking others replaces them.
+    private func quote(_ words: String) {
+        pendingQuote = IdeaQuote(words: words)
+        pendingTodo = nil
+        guard reading != nil, !docksPanels else {
+            draftFocused = true
+            return
+        }
+        // A reply opened beside the chat covers it once the window narrows.
+        // Focus after the dismissal, as in `talkAbout`.
+        reading = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            if pendingQuote != nil { draftFocused = true }
+        }
+    }
+
+    /// The same actions for a reply held open beside the chat.
+    private func besideActions(_ reading: Reading) -> ReplyActions? {
+        guard case .reply(let id, let text) = reading else { return nil }
+        return ReplyActions(
+            onReply: quote, onCopyAll: { UIPasteboard.general.string = text }, isBeingRead: reader.readingID == id,
+            onReadAloud: { reader.read(id: id, text: text) }, onStopReading: { reader.stop() }
+        )
+    }
+
     /// The composer's one send, with whatever is staged. A staged to-do sends
     /// its id and quote, and the words fall back to `TodoFormat.talkAboutText`
     /// when nothing was typed. Its details don't ride in the text: `todo_id`
     /// lets the server quote the item into the turn.
-    private func sendStaged(text: String, attachments: StagedAttachments, todo: Todo?) -> Bool {
+    private func sendStaged(text: String, attachments: StagedAttachments, todo: Todo?, quote: IdeaQuote?) -> Bool {
         guard let todo else {
-            return store.send(text: text, images: attachments.photos, files: attachments.files)
+            return store.send(text: text, images: attachments.photos, files: attachments.files, quote: quote)
         }
         return store.send(
             text: TodoFormat.talkAboutText(text), images: attachments.photos, files: attachments.files,
@@ -1579,10 +1586,12 @@ struct ChatView: View {
             let outgoing = joined(draft, text)
             let attachments = pendingAttachments
             let todo = pendingTodo
+            let quote = pendingQuote
             draft = ""
             pendingAttachments = StagedAttachments()
             pendingTodo = nil
-            if sendStaged(text: outgoing, attachments: attachments, todo: todo) {
+            pendingQuote = nil
+            if sendStaged(text: outgoing, attachments: attachments, todo: todo, quote: quote) {
                 ChatSoundPlayer.playSent()
                 ChatHaptics.sent()
                 scrollToBottomRequest += 1
@@ -1593,6 +1602,7 @@ struct ChatView: View {
                 draft = outgoing
                 pendingAttachments = attachments
                 pendingTodo = todo
+                pendingQuote = quote
             }
         }
     }
@@ -1857,6 +1867,58 @@ struct ChatView: View {
     }
 }
 
+/// What the next message is about, above the composer: a to-do, or words from a
+/// reply. See `pendingTodoChip` for why it is this big.
+private struct StagedSubject: View {
+    var emoji: String?
+    let caption: String
+    let title: String
+    let removeLabel: String
+    let onRemove: () -> Void
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            if let emoji {
+                Text(emoji)
+                    .font(.title3)
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(caption)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text(title)
+                    .font(.body)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+            }
+            Spacer(minLength: 0)
+            Button(action: onRemove) {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 28))
+                    .symbolRenderingMode(.hierarchical)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 48, height: 48)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(removeLabel)
+        }
+        .padding(.leading, 14)
+        .padding(.vertical, 4)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color.accentColor.opacity(0.14))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Color.accentColor.opacity(0.45), lineWidth: 1)
+        )
+        .accessibilityElement(children: .contain)
+        .padding(.horizontal, 12)
+        .padding(.bottom, 6)
+    }
+}
+
 /// The idea a "Do it" answers, or the to-do a "Talk about it" answers, inside
 /// Mike's bubble above his words: a thin
 /// bar, then emoji and title, smaller and secondary. `.secondary` over the
@@ -1870,7 +1932,7 @@ private struct IdeaQuoteBlock: View {
             RoundedRectangle(cornerRadius: 1.5)
                 .fill(Color.primary.opacity(0.35))
                 .frame(width: 3)
-            Text("\(quote.emoji) \(quote.title)")
+            Text(quote.display)
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .lineLimit(3)
@@ -1878,7 +1940,7 @@ private struct IdeaQuoteBlock: View {
         }
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Quoting: \(quote.title)")
+        .accessibilityLabel("Quoting: \(quote.text ?? quote.title)")
     }
 }
 
@@ -2391,6 +2453,8 @@ private struct MessageRow: View {
     /// Opens a photo, file or reply beside the chat; nil where there is no room,
     /// and photos and files open full screen.
     var openBeside: ((Reading) -> Void)? = nil
+    /// Words selected in this reply, to answer just those.
+    var onReplyTo: (String) -> Void = { _ in }
 
     /// Retrying only makes sense for a turn that originated on this device —
     /// `clientMsgId` is how `retry(_:)` finds the original text to resend.
@@ -2697,11 +2761,8 @@ private struct MessageRow: View {
             } else {
                 // Rendered markdown (docs/tasks/ios-chat-ux-gaps.md §4) — Marlow
                 // replies in markdown by default, so raw syntax showed on every
-                // message. Fenced code stays selectable inside the renderer
-                // itself; this contextMenu additionally covers whole-message
-                // copy (§2) so a command buried in prose is still one long-press
-                // away without hunting for the exact code span.
-                MarkdownMessageView(text: message.text)
+                // message.
+                MarkdownMessageView(text: message.text, actions: replyActions)
             }
         }
         // No `maxWidth: .infinity`: a short reply gets a short bubble, as in
@@ -2717,40 +2778,24 @@ private struct MessageRow: View {
             isUser ? Color.accentColor.opacity(0.4) : Color(.secondarySystemBackground),
             in: bubbleShape
         )
-        // The long-press lift takes the bubble's own outline instead of a
-        // rectangle round it.
-        .contentShape(.contextMenuPreview, bubbleShape)
-        .contextMenu {
-            copyMenu
-            readAloudItem
-            if let openBeside, !isUser, message.status == .done {
-                Button {
-                    openBeside(.reply(id: message.id, text: message.text))
-                } label: {
-                    Label("Open Beside Chat", systemImage: "rectangle.righthalf.inset.filled")
-                }
-            }
-        }
+        .modifier(OwnBubbleMenu(shape: isUser ? bubbleShape : nil) { copyMenu })
     }
 
-    /// Read aloud, on a finished reply of Marlow's only: the error string
-    /// and Mike's own bubble are not worth hearing.
-    @ViewBuilder
-    private var readAloudItem: some View {
-        if !isUser, message.status == .done {
-            if isBeingRead {
-                Button(action: onStopReading) {
-                    Label("Stop Reading", systemImage: "stop.fill")
-                }
-            } else {
-                Button(action: onReadAloud) {
-                    Label("Read Aloud", systemImage: "speaker.wave.2")
-                }
-            }
-        }
+    /// Holding a finished reply selects its words, as in other chat apps, and
+    /// the popup over them has Quote and the whole message's actions
+    /// (docs/tasks/quote-reply.md, Mike, 2027-01-02). Until then the hold opened
+    /// a menu on the bubble, which the two can't share.
+    private var replyActions: ReplyActions? {
+        guard !isUser, message.status == .done else { return nil }
+        return ReplyActions(
+            onReply: onReplyTo,
+            onCopyAll: { UIPasteboard.general.string = message.text },
+            isBeingRead: isBeingRead, onReadAloud: onReadAloud, onStopReading: onStopReading,
+            onOpenBeside: openBeside.map { open in { open(.reply(id: message.id, text: message.text)) } }
+        )
     }
 
-    /// Whole-message Copy (§2), on the bubble and on a failed turn's error
+    /// Whole-message Copy (§2), on Mike's bubble and on a failed turn's error
     /// alike — the error string is exactly what gets pasted into a
     /// debugging session, and it lost its menu when it moved out of the
     /// bubble (`/code-review medium` finding, 2026-09-29).
@@ -2814,6 +2859,24 @@ private struct MessageRow: View {
             }
             .padding(.leading, 4)
             .contextMenu { copyMenu }
+        }
+    }
+}
+
+/// The hold-for-Copy menu on Mike's own bubble, and nothing on Marlow's, whose
+/// hold selects text. The lift takes the bubble's own outline instead of a
+/// rectangle round it.
+private struct OwnBubbleMenu<Items: View>: ViewModifier {
+    let shape: RoundedRectangle?
+    @ViewBuilder let items: () -> Items
+
+    func body(content: Content) -> some View {
+        if let shape {
+            content
+                .contentShape(.contextMenuPreview, shape)
+                .contextMenu(menuItems: items)
+        } else {
+            content
         }
     }
 }

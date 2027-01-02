@@ -38,6 +38,12 @@ test("selecting words in a reply, then Reply, quotes them in the next message", 
   const vp = page.viewportSize()!;
   expect(b.x).toBeGreaterThanOrEqual(0);
   expect(b.x + b.width).toBeLessThanOrEqual(vp.width);
+  if (isMobile) {
+    // Holding a word in a Chrome tab on Android slides its search panel over
+    // the bottom of the page, about 95px of it with the navigation bar.
+    expect(b.y + b.height).toBeLessThan(vp.height - 110);
+    expect(b.y + b.height).toBeLessThan((await page.locator(".transcript").boundingBox())!.y + 1);
+  }
   await page.screenshot({ path: test.info().outputPath("selected.png") });
 
   const button = bar.getByRole("button", { name: "Reply" });

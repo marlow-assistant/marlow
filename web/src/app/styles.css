@@ -1104,14 +1104,16 @@ button {
   position: fixed;
 }
 
-/* Over the message box, which nobody is using mid-selection: anywhere higher
-   it covers the newest reply's own words and their selection handles. Placed
-   against .chat: a positioned .foot would also hold .drop-cue. */
+/* Over the header, which nobody is using mid-selection. At the bottom, over the
+   message box, a Chrome tab on Android slid its search panel over it, and a tap
+   on Reply searched for the word (emulator, 2027-01-02). Over the transcript it
+   covers the words and their handles. Placed against .chat: a positioned .foot
+   would also hold .drop-cue. */
 .selection-bar-docked {
   position: absolute;
   left: 12px;
   right: 12px;
-  bottom: max(8px, env(safe-area-inset-bottom));
+  top: max(8px, env(safe-area-inset-top));
   justify-content: space-evenly;
 }
 

@@ -2,10 +2,10 @@
 
 **Status (2027-01-02): built on iOS and web, on a branch; not yet tried on a
 box.** Seen in the iOS simulator (select, stretch, Reply, send; dark mode; large
-text). On the web, tests and a phone-sized Chromium. **Never observed:** a real
-press and hold in Chrome on Android (desktop Chromium doesn't select on a long
-touch, so the e2e test sets the selection itself), and Marlow's answer to a
-quoted message.
+text), and in Chrome on the Android emulator. Desktop Chromium doesn't select on a
+long touch, so the phone e2e test sets the selection itself. **Never observed:** a
+real Android phone, the web app installed to a home screen, an iPad, and Marlow's
+answer to a quoted message.
 
 ## Why
 
@@ -51,8 +51,10 @@ cost time:
   pieces are cached and compared by identity.
 
 **Web** (`SelectionBar`). The browser does the selecting. Android shows its own
-toolbar at the words, so on a touch screen ours sits over the message box, where
-it can't cover the toolbar, the handles or the newest reply.
+toolbar at the words, so on a touch screen ours sits over the header, where it
+covers neither that nor the words. It sat over the message box first, until
+Chrome on the Android emulator slid its search panel over it: holding a word in
+a tab opens one.
 
 ## Limits
 

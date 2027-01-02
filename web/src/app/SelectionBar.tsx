@@ -1,7 +1,7 @@
 // Words selected in one of Marlow's replies, and what to do with them
 // (docs/tasks/quote-reply.md). iOS puts Reply in the system's own selection
 // popup (`ReplyTextView.swift`); a web page can't, so this is a bar of ours
-// beside it: near the words for a mouse, over the composer on a touch screen,
+// beside it: near the words for a mouse, over the header on a touch screen,
 // where the browser's own popup and the selection handles are in the way.
 import { useContext, useEffect, useRef, useState } from "react";
 import type { Reader } from "./ReadAloud";

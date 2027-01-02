@@ -1,7 +1,7 @@
 # Task: answer one part of a reply
 
-**Status (2027-01-02): built on iOS and web, on a branch, in trial on Mike's box
-and iPhone.** Selecting, quoting and Marlow seeing the quoted words all work there.
+**Status (2027-01-02): shipped on iOS and web.** Mike tried it on his box and
+iPhone first: selecting, quoting and Marlow seeing the quoted words all work there.
 Also seen in the iOS simulator (dark mode, large text) and in Chrome on the Android
 emulator. Desktop Chromium doesn't select on a long touch, so the phone e2e test
 sets the selection itself. **Never observed:** a real Android phone, the web app

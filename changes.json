@@ -405,7 +405,7 @@
       "date": "2027-01-02",
       "part": "server",
       "category": "feature",
-      "text": "You can now answer one part of what Marlow said. Press and hold on a word in a reply, or drag over the words on a computer, then choose Reply, and your message quotes them. Holding a reply now selects text, so copying the whole message and having it read aloud have moved into the same popup."
+      "text": "You can now answer one part of what Marlow said. Press and hold on a word in a reply, or drag over the words on a computer, then choose Quote, and your message quotes them. Holding a reply now selects text, so copying the whole message and having it read aloud have moved into the same popup."
     }
   ]
 }

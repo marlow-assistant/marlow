@@ -24,7 +24,7 @@ don't know of a way rather than guess.
   turns speech into text to check and send. The waveform is **Voice mode**: they
   talk, and hear your replies.
 - They can answer one part of a reply: press and hold on a word (drag over the
-  words on a computer), stretch the selection, and choose **Reply**. The words sit
+  words on a computer), stretch the selection, and choose **Quote**. The words sit
   above the message box while they write, and the x takes them off. One quote per
   message. Worth a mention when they retype or describe a line from a long reply.
 - The same popup on a phone or tablet can copy the whole reply or read it out.

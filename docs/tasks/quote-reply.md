@@ -1,11 +1,11 @@
 # Task: answer one part of a reply
 
-**Status (2027-01-02): built on iOS and web, on a branch; not yet tried on a
-box.** Seen in the iOS simulator (select, stretch, Reply, send; dark mode; large
-text), and in Chrome on the Android emulator. Desktop Chromium doesn't select on a
-long touch, so the phone e2e test sets the selection itself. **Never observed:** a
-real Android phone, the web app installed to a home screen, an iPad, and Marlow's
-answer to a quoted message.
+**Status (2027-01-02): built on iOS and web, on a branch, in trial on Mike's box
+and iPhone.** Selecting, quoting and Marlow seeing the quoted words all work there.
+Also seen in the iOS simulator (dark mode, large text) and in Chrome on the Android
+emulator. Desktop Chromium doesn't select on a long touch, so the phone e2e test
+sets the selection itself. **Never observed:** a real Android phone, the web app
+installed to a home screen, and an iPad.
 
 ## Why
 
@@ -15,9 +15,11 @@ Mike asked to select that sentence and reply to it, the way other chat apps do
 
 ## What it is
 
-- **Hold a word** in a finished reply, stretch the handles, **Reply**. The words
+- **Hold a word** in a finished reply, stretch the handles, **Quote**. The words
   sit above the message box as a chip until the message goes or the x is
-  pressed. With a mouse: drag over the words, and a Reply button appears by them.
+  pressed. With a mouse: drag over the words, and a Quote button appears by them.
+- **The item says Quote**, not Reply: it puts the words in a message, and
+  nothing is sent (Mike, 2027-01-02).
 - **One quote per message** (Mike). A second replaces the first, and quoting and
   "Talk about it" on a to-do replace each other.
 - **The selection happens in the chat**, not in a sheet opened from a menu.
@@ -47,6 +49,8 @@ cost time:
   doesn't, so a reply grew as it settled. Making the text view that
   much shorter silently dropped the last line of every reply while the height
   test passed, so it sits at full height in a shorter container (`Box`).
+- A tap anywhere else clears the selection, and the expanded popup must not
+  count as anywhere else: clearing it closed the popup before its item ran.
 - Setting the text drops the selection, and every poll tick redraws the chat. The
   pieces are cached and compared by identity.
 

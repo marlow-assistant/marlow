@@ -13,7 +13,7 @@ enum ReplySegment: Equatable {
 
 /// Marlow's markdown as attributed text. SwiftUI's `Text` can't do this job:
 /// on iOS its `.textSelection` offers the whole string or nothing, with no
-/// handles and no place to add Reply. `MarkdownMessageView` still draws a reply
+/// handles and no place to add Quote. `MarkdownMessageView` still draws a reply
 /// while it streams, so the metrics here copy its: a difference is a jump as
 /// the reply finishes (`settlingDoesNotMoveIt`).
 enum ReplyText {

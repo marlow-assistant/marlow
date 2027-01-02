@@ -34,12 +34,12 @@ struct ReplyActions {
         return all
     }
 
-    /// The selection popup: Reply first, then the system's own, then the whole
+    /// The selection popup: Quote first, then the system's own, then the whole
     /// message's.
     func menu(words: String, suggested: [UIMenuElement]) -> UIMenu {
         var items: [UIMenuElement] = []
         if !words.isEmpty {
-            items.append(UIAction(title: "Reply", image: UIImage(systemName: "arrowshape.turn.up.left")) { _ in
+            items.append(UIAction(title: "Quote", image: UIImage(systemName: "text.quote")) { _ in
                 onReply(words)
             })
         }
@@ -63,7 +63,7 @@ struct WholeReplyMenu: View {
 }
 
 /// A run of a reply as real selectable text: touch and hold for the handles,
-/// then the system's popup with Reply in it.
+/// then the system's popup with Quote in it.
 struct ReplyTextView: UIViewRepresentable {
     let text: NSAttributedString
     let actions: ReplyActions
@@ -209,7 +209,17 @@ final class SelectableReply: UITextView, UIGestureRecognizerDelegate {
 
     func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         guard recognizer === tapElsewhere else { return true }
-        return touch.view?.isDescendant(of: self) != true
+        return isElsewhere(touch.view)
+    }
+
+    /// In what this is part of (the chat, or a sheet), but not in this. The
+    /// expanded popup is in the same window beside those: clearing the
+    /// selection under it closes it before the item tapped can run.
+    func isElsewhere(_ touched: UIView?) -> Bool {
+        guard let touched, !touched.isDescendant(of: self) else { return false }
+        var screen: UIView = self
+        while let parent = screen.superview, !(parent is UIWindow) { screen = parent }
+        return touched.isDescendant(of: screen)
     }
 
     func gestureRecognizer(

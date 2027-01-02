@@ -1,5 +1,5 @@
 // Words selected in one of Marlow's replies, and what to do with them
-// (docs/tasks/quote-reply.md). iOS puts Reply in the system's own selection
+// (docs/tasks/quote-reply.md). iOS puts Quote in the system's own selection
 // popup (`ReplyTextView.swift`); a web page can't, so this is a bar of ours
 // beside it: near the words for a mouse, over the header on a touch screen,
 // where the browser's own popup and the selection handles are in the way.
@@ -154,7 +154,7 @@ export function SelectionBar({ onReply, textOf, reader }: SelectionBarProps) {
       onMouseDown={(e) => e.preventDefault()}
     >
       <button type="button" className="selection-reply" onClick={finish(() => onReply(words))}>
-        Reply
+        Quote
       </button>
       {/* Right-click has these for a mouse; on a touch screen holding a reply
           selects, so there is no other way to them. */}

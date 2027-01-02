@@ -49,11 +49,11 @@ const words = (text: string) => screen.getByText(text).firstChild!;
 const bar = () => screen.queryByTestId("selection-bar");
 
 describe("the selection bar", () => {
-  it("selecting part of a reply offers Reply, with just those words", () => {
+  it("selecting part of a reply offers Quote, with just those words", () => {
     const onReply = setup();
     expect(bar()).toBeNull();
     select(words("It is quieter."), 3, words("It is quieter."), 13);
-    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    fireEvent.click(screen.getByRole("button", { name: "Quote" }));
     expect(onReply).toHaveBeenCalledExactlyOnceWith("is quieter");
     expect(bar()).toBeNull();
     expect(window.getSelection()!.isCollapsed).toBe(true);
@@ -62,7 +62,7 @@ describe("the selection bar", () => {
   it("a selection made backwards, or across paragraphs, is the same words", () => {
     const onReply = setup();
     select(words("It is quieter."), 5, words("early"), 0);
-    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    fireEvent.click(screen.getByRole("button", { name: "Quote" }));
     expect(onReply.mock.calls[0][0]).toMatch(/^early ferry\.\s*It is$/);
   });
 
@@ -79,7 +79,7 @@ describe("the selection bar", () => {
     const after = document.body.appendChild(document.createElement("p"));
     after.textContent = "after";
     select(words("It is quieter."), 0, after, 0);
-    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    fireEvent.click(screen.getByRole("button", { name: "Quote" }));
     expect(onReply).toHaveBeenCalledWith("It is quieter.");
     after.remove();
   });
@@ -88,9 +88,9 @@ describe("the selection bar", () => {
     const onReply = setup();
     select(words("It is quieter."), 0, words("It is quieter."), 2);
     // iOS Safari drops the selection as the press starts, before the click.
-    fireEvent.pointerDown(screen.getByRole("button", { name: "Reply" }));
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Quote" }));
     select(words("It is quieter."), 0, words("It is quieter."), 0);
-    fireEvent.click(screen.getByRole("button", { name: "Reply" }));
+    fireEvent.click(screen.getByRole("button", { name: "Quote" }));
     expect(onReply).toHaveBeenCalledWith("It");
     select(words("It is quieter."), 0, words("It is quieter."), 2);
     expect(bar()).not.toBeNull();

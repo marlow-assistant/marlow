@@ -3,7 +3,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { exchange, expect, test } from "./fixtures";
 
-test("selecting words in a reply, then Reply, quotes them in the next message", async ({ page, isMobile }) => {
+test("selecting words in a reply, then Quote, quotes them in the next message", async ({ page, isMobile }) => {
   const { reply } = await exchange(page);
   const bubble = reply.locator(".bubble");
   const line = bubble.locator("p").first();
@@ -46,7 +46,7 @@ test("selecting words in a reply, then Reply, quotes them in the next message", 
   }
   await page.screenshot({ path: test.info().outputPath("selected.png") });
 
-  const button = bar.getByRole("button", { name: "Reply" });
+  const button = bar.getByRole("button", { name: "Quote" });
   await (isMobile ? button.tap() : button.click());
   await expect(page.getByTestId("staged-quote")).toContainText(words);
   await expect(page.locator("textarea")).toBeFocused();
@@ -113,7 +113,7 @@ test("an approval card is not covered by it", async ({ page, isMobile }) => {
   await card.getByRole("button", { name: "Deny", exact: true }).click();
 });
 
-test("from a reply that covers the chat, Reply goes back to the chat", async ({ page, isMobile }) => {
+test("from a reply that covers the chat, Quote goes back to the chat", async ({ page, isMobile }) => {
   test.skip(isMobile, "a phone is never wide enough to open one");
   const { reply } = await exchange(page);
   await reply.locator(".bubble").click({ button: "right" });
@@ -123,7 +123,7 @@ test("from a reply that covers the chat, Reply goes back to the chat", async ({ 
   await page.setViewportSize({ width: 600, height: 800 });
   await expect(page.getByRole("dialog", { name: "Reading" })).toBeVisible();
   await drag(page, pane.locator("p").first());
-  await page.getByTestId("selection-bar").getByRole("button", { name: "Reply" }).click();
+  await page.getByTestId("selection-bar").getByRole("button", { name: "Quote" }).click();
   await expect(pane).toHaveCount(0);
   await expect(page.getByTestId("staged-quote")).toBeVisible();
   await expect(page.locator("textarea")).toBeFocused();

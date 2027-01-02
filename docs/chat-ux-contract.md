@@ -1044,7 +1044,7 @@ and error text are plain text.
 a script in the page can approve tools.
 
 **RND-6. Words in a finished reply can be selected in place and quoted**
-(`docs/tasks/quote-reply.md`). Not while it streams. Reply comes first in the popup, and
+(`docs/tasks/quote-reply.md`). Not while it streams. Quote comes first in the popup, and
 the words go to the composer as a chip that can be taken off. One quote per message: a
 second replaces the first. A poll tick must not drop a selection. Turning a streamed
 reply into selectable text must not change its height, or the chat jumps as it

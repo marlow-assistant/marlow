@@ -1403,7 +1403,7 @@ struct ChatView: View {
         }
     }
 
-    /// Reply on words selected in one of Marlow's messages: stages them above
+    /// Quote words selected in one of Marlow's messages: stages them above
     /// the composer, ready to type. Picking others replaces them.
     private func quote(_ words: String) {
         pendingQuote = IdeaQuote(words: words)
@@ -2782,7 +2782,7 @@ private struct MessageRow: View {
     }
 
     /// Holding a finished reply selects its words, as in other chat apps, and
-    /// the popup over them has Reply and the whole message's actions
+    /// the popup over them has Quote and the whole message's actions
     /// (docs/tasks/quote-reply.md, Mike, 2027-01-02). Until then the hold opened
     /// a menu on the bubble, which the two can't share.
     private var replyActions: ReplyActions? {

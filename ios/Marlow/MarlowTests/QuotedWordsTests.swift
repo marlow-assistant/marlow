@@ -244,8 +244,8 @@ struct ReplyMenuTests {
         var got: [String] = []
         let actions = ReplyActions(onReply: { got.append($0) }, onReadAloud: { got.append("read") })
         let menu = actions.menu(words: "It is quieter.", suggested: system)
-        #expect(titles(menu) == ["Reply", "Copy", "Select All", "Read Entire Message Aloud", "Copy Entire Message"])
-        press("Reply", in: menu)
+        #expect(titles(menu) == ["Quote", "Copy", "Select All", "Read Entire Message Aloud", "Copy Entire Message"])
+        press("Quote", in: menu)
         press("Read Entire Message Aloud", in: menu)
         #expect(got == ["It is quieter.", "read"])
     }
@@ -253,12 +253,29 @@ struct ReplyMenuTests {
     @Test func whileItIsReadTheMenuStopsItAndAWideWindowCanOpenItBeside() {
         let actions = ReplyActions(onReply: { _ in }, isBeingRead: true, onOpenBeside: {})
         #expect(titles(actions.menu(words: "x", suggested: [])) == [
-            "Reply", "Stop Reading", "Copy Entire Message", "Open Beside Chat",
+            "Quote", "Stop Reading", "Copy Entire Message", "Open Beside Chat",
         ])
+    }
+
+    /// The expanded popup is a view of its own in the same window. Counting a
+    /// tap on it as elsewhere dropped the selection, which closed the popup
+    /// before its item ran (Mike's phone, 2027-01-02).
+    @Test func aTapOnThePopupIsNotATapElsewhere() {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 800))
+        let (chat, composer, popup, item) = (UIView(), UIView(), UIView(), UIView())
+        let reply = SelectableReply()
+        window.addSubview(chat)
+        chat.addSubview(reply)
+        chat.addSubview(composer)
+        window.addSubview(popup)
+        popup.addSubview(item)
+        #expect(reply.isElsewhere(composer))
+        #expect(!reply.isElsewhere(reply))
+        #expect(!reply.isElsewhere(item))
     }
 
     @Test func nothingSelectedIsNothingToReplyTo() {
         let actions = ReplyActions(onReply: { _ in })
-        #expect(!titles(actions.menu(words: "", suggested: system)).contains("Reply"))
+        #expect(!titles(actions.menu(words: "", suggested: system)).contains("Quote"))
     }
 }

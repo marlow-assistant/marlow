@@ -1104,17 +1104,14 @@ button {
   position: fixed;
 }
 
+/* Over the message box, which nobody is using mid-selection: anywhere higher
+   it covers the newest reply's own words and their selection handles. */
 .selection-bar-docked {
   position: absolute;
-  left: 50%;
-  bottom: 12px;
-  transform: translateX(-50%);
-  max-width: calc(100% - 16px);
-}
-
-/* Above "Stop reading" while a reply is being read. */
-.reading-pill ~ .selection-bar-docked {
-  bottom: 62px;
+  left: 12px;
+  right: 12px;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  justify-content: space-evenly;
 }
 
 .selection-bar button {
@@ -1129,7 +1126,8 @@ button {
 }
 
 .selection-bar-docked button {
-  min-height: 44px;
+  flex: 1;
+  min-height: 48px;
   min-width: 0;
 }
 
@@ -1157,6 +1155,7 @@ button {
 /* --- foot ---------------------------------------------------------------- */
 
 .foot {
+  position: relative;
   flex: none;
   padding: 0 12px;
   padding-bottom: max(8px, env(safe-area-inset-bottom));

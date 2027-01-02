@@ -561,7 +561,6 @@ export function Chat({
           </div>
         )}
         {reading !== null && !voiceOpen && <ReadingPill preparing={preparing} onStop={() => reader?.stop()} />}
-        <SelectionBar onReply={quote} textOf={(id) => messages.find((m) => m.id === id)?.text} reader={reader} />
         {far && (
           <button type="button" className="jump" aria-label="Jump to latest" onClick={jump} data-testid="jump">
             ↓{unseen && <span className="unseen-dot" data-testid="unseen-dot" />}
@@ -585,6 +584,7 @@ export function Chat({
           />
         )}
         <Composer store={store} voice={composerVoice} todo={talking} onTodo={setTalking} quoted={quoting} onQuoted={setQuoting} />
+        <SelectionBar onReply={quote} textOf={(id) => messages.find((m) => m.id === id)?.text} reader={reader} />
       </footer>
     </div>
 

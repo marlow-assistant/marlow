@@ -1025,11 +1025,13 @@ parser. [test]
 
 **RND-4. Whole-message Copy** is available on a bubble and on an error line, not while a
 turn is in flight (gaps item 2). It copies the raw `text`. It is reached by press and
-hold, as on iOS, not by a control on every row: on the web, a `contextmenu` event (a
-long press on Android Chrome and Firefox, a right-click, the context-menu key) opens a
-one-item Copy menu. On a touch screen the copyable element is not text-selectable, so
-the hold cannot also start a selection; with a mouse, a reader who has selected part
-of the text gets the browser's own menu instead. [test]
+hold, not by a control on every row. On a finished reply the hold selects words (RND-6)
+and the whole-message copy is in the selection's popup. On the user's own bubble and an
+error line it opens a Copy menu: on the web from a `contextmenu` event (a long press on
+Android Chrome and Firefox, a right-click, the context-menu key), and there the element
+is not text-selectable on a touch screen, so the hold cannot also start a selection. A
+right-click on a reply opens the same menu; a reader who has selected part of the text
+gets the browser's own instead. [test]
 *Why:* the error string is exactly what gets pasted into a debugging session. The web
 first shipped a "Copy" link beside every reply; Mike asked for the iOS gesture on the
 Android emulator (2026-10-02).
@@ -1040,6 +1042,13 @@ the DOM from the parse tree and never set `innerHTML` from model text; link only
 and error text are plain text.
 *Why:* replies quote email and web pages, which makes them attacker-influenced input, and
 a script in the page can approve tools.
+
+**RND-6. Words in a finished reply can be selected in place and quoted**
+(`docs/tasks/quote-reply.md`). Not while it streams. Reply comes first in the popup, and
+the words go to the composer as a chip that can be taken off. One quote per message: a
+second replaces the first. A poll tick must not drop a selection. Turning a streamed
+reply into selectable text must not change its height, or the chat jumps as it
+finishes. [test]
 
 ## 13. Hazards a browser adds [derived]
 

@@ -1,5 +1,5 @@
 {
-  "_readme": "What the user is told changed. Policy and format: docs/tasks/whats-new.md. Add an entry in the same PR as the change; ids only go up and are never reused. 5 is skipped (a retired device test entry): the next id is 59.",
+  "_readme": "What the user is told changed. Policy and format: docs/tasks/whats-new.md. Add an entry in the same PR as the change; ids only go up and are never reused. 5 is skipped (a retired device test entry): the next id is 60.",
   "entries": [
     {
       "id": 1,
@@ -399,6 +399,13 @@
       "part": "app",
       "category": "feature",
       "text": "Marlow now knows whether you're writing from an iPhone, an iPad, an Android device or a computer, and whether the window is wide, so it can tell you where to tap on that one. The app sends only that, never your device's name or exact model."
+    },
+    {
+      "id": 59,
+      "date": "2027-01-02",
+      "part": "server",
+      "category": "feature",
+      "text": "You can now answer one part of what Marlow said. Press and hold on a word in a reply, or drag over the words on a computer, then choose Reply, and your message quotes them. Holding a reply now selects text, so copying the whole message and having it read aloud have moved into the same popup."
     }
   ]
 }

@@ -153,6 +153,9 @@ export interface SendMessageBody {
   /** "Talk about it" on a to-do (docs/tasks/todos-and-reminders.md). Like
    * `idea_id`: absent for a normal send, and never both. */
   todo_id?: string;
+  /** The words a message answers, selected in one of Marlow's replies
+   * (docs/tasks/quote-reply.md). Never with either id. */
+  quoted_text?: string;
   /** Spoken in voice mode; the reply will be read aloud. Absent for a typed
    * message (server `MessageRequest.spoken`). */
   spoken?: true;

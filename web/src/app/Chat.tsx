@@ -11,7 +11,7 @@ import { presenceOf } from "../lib/presence";
 import { action, endsFollowing, FollowTracker, isFarFromBottom, replyHasWords } from "../lib/replyFollow";
 import { banners } from "../lib/statusStrip";
 import * as UsageFormat from "../lib/usageFormat";
-import type { ChatMessage } from "../lib/types";
+import type { ChatMessage, WordsQuote } from "../lib/types";
 import { BrowserSpeech } from "../lib/browserSpeech";
 import { canRecord } from "../lib/segmentRecorder";
 import { Composer, type ComposerVoice } from "./Composer";
@@ -25,6 +25,7 @@ import { PermissionCard } from "./PermissionCard";
 import { ReadingContext, ReadingPane, type Reading } from "./ReadingPane";
 import { FaceImage } from "./Face";
 import { PresenceHeader } from "./Header";
+import { SelectionBar } from "./SelectionBar";
 import { Settings } from "./Settings";
 import { TodosPanel } from "./TodosPanel";
 import { useIdeas } from "./useIdeas";
@@ -190,6 +191,14 @@ export function Chat({
   const talkAbout = (todo: Todo) => {
     if (!docks) setSheet(null);
     setTalking(todo);
+    setQuoting(null);
+  };
+  // Words selected in a reply, staged the same way (docs/tasks/quote-reply.md).
+  // A new object each time, so the same words again focus the field again.
+  const [quoting, setQuoting] = useState<WordsQuote | null>(null);
+  const quote = (text: string) => {
+    setQuoting({ text });
+    setTalking(null);
   };
 
   // Beside the chat a panel's button stays in reach, so it closes it too.
@@ -552,6 +561,7 @@ export function Chat({
           </div>
         )}
         {reading !== null && !voiceOpen && <ReadingPill preparing={preparing} onStop={() => reader?.stop()} />}
+        <SelectionBar onReply={quote} textOf={(id) => messages.find((m) => m.id === id)?.text} reader={reader} />
         {far && (
           <button type="button" className="jump" aria-label="Jump to latest" onClick={jump} data-testid="jump">
             ↓{unseen && <span className="unseen-dot" data-testid="unseen-dot" />}
@@ -574,7 +584,7 @@ export function Chat({
             onNotNow={() => ideas.dismiss(ideas.spotlight!.id, null)}
           />
         )}
-        <Composer store={store} voice={composerVoice} todo={talking} onTodo={setTalking} />
+        <Composer store={store} voice={composerVoice} todo={talking} onTodo={setTalking} quoted={quoting} onQuoted={setQuoting} />
       </footer>
     </div>
 

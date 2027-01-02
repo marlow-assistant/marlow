@@ -736,6 +736,15 @@ describe("quote on a Do it row", () => {
     expect(rows[0].quote).not.toHaveProperty("idea_id");
   });
 
+  test("selected words decode as {text}; blank words are no quote", () => {
+    const rows = decodePage({
+      rows: [wire({ seq: 1, quote: { text: "Take the ferry." } }), wire({ seq: 2, quote: { text: "" } }), wire({ seq: 3, quote: { text: 7 } })],
+      latest_seq: 3,
+      has_more: false,
+    }).rows;
+    expect(rows.map((r) => r.quote)).toEqual([{ text: "Take the ferry." }, null, null]);
+  });
+
   test("the server row keeps the quote the optimistic bubble already had", () => {
     const user: ChatMessage = { ...localUser("Do it"), quote: Q };
     const pending = placeholder("t1", { pairedWith: user });
